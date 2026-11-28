@@ -1,0 +1,177 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import { getAppSessionUser, hasAnyAdminUser } from "../../lib/app/auth";
+
+export const prerender = false;
+
+const existingUser = await getAppSessionUser(Astro.cookies);
+if (existingUser) {
+  return Astro.redirect("/app");
+}
+
+const hasAdmin = await hasAnyAdminUser();
+---
+
+<AppLayout title={hasAdmin ? "Sign in — Adaptif App" : "Initial Setup — Adaptif App"}>
+  <section class="auth-shell">
+    <div class="app-card auth-card">
+      <div class="auth-header">
+        <span class="app-brand-tag">{hasAdmin ? "ADAPTIF WORKSPACE" : "FIRST RUN"}</span>
+        <h1 class="auth-title">
+          {hasAdmin ? "Sign in to your workspace" : "Create your Admin account"}
+        </h1>
+        <p class="auth-subtitle">
+          {hasAdmin
+            ? "Enter your email and password to access your brands, tickets, and chats."
+            : "No admin account exists yet. Set up your primary account to manage Adaptif App."}
+        </p>
+      </div>
+
+      <form id="auth-form" class="auth-form" data-mode={hasAdmin ? "login" : "setup"}>
+        {!hasAdmin && (
+          <div class="field">
+            <label for="name">Full name</label>
+            <input id="name" name="name" type="text" class="app-input" placeholder="Nestor" required />
+          </div>
+        )}
+
+        <div class="field">
+          <label for="email">Email address</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            class="app-input"
+            placeholder="you@adaptif.com"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            class="app-input"
+            placeholder={hasAdmin ? "••••••••" : "At least 8 characters"}
+            minlength={hasAdmin ? 1 : 8}
+            required
+          />
+        </div>
+
+        <div id="auth-error" class="auth-error" hidden></div>
+
+        <button id="auth-submit" type="submit" class="app-btn-primary auth-submit">
+          {hasAdmin ? "Sign in" : "Create Admin & Enter"}
+        </button>
+      </form>
+    </div>
+  </section>
+</AppLayout>
+
+<script is:inline>
+  const form = document.getElementById("auth-form");
+  const errorBox = document.getElementById("auth-error");
+  const submitBtn = document.getElementById("auth-submit");
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    errorBox.hidden = true;
+    submitBtn.disabled = true;
+
+    const mode = form.dataset.mode;
+    const endpoint = mode === "setup" ? "/api/app/auth/setup" : "/api/app/auth/login";
+    const formData = new FormData(form);
+    const payload = Object.fromEntries(formData.entries());
+
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errorBox.textContent = data.error || "No se pudo iniciar sesión.";
+        errorBox.hidden = false;
+        submitBtn.disabled = false;
+        return;
+      }
+      window.location.href = "/app";
+    } catch {
+      errorBox.textContent = "Error de conexión. Intenta nuevamente.";
+      errorBox.hidden = false;
+      submitBtn.disabled = false;
+    }
+  });
+</script>
+
+<style>
+  .auth-shell {
+    min-height: calc(100vh - 100px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 0;
+  }
+
+  .auth-card {
+    width: 100%;
+    max-width: 440px;
+    padding: 34px;
+  }
+
+  .auth-header {
+    margin-bottom: 24px;
+  }
+
+  .auth-title {
+    font-family: var(--font-family-display);
+    font-size: 2.3rem;
+    font-weight: 400;
+    letter-spacing: -0.03em;
+    margin: 12px 0 8px;
+    color: var(--color-text-white);
+  }
+
+  .auth-subtitle {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+  }
+
+  .auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field label {
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+  }
+
+  .auth-error {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    font-size: 0.85rem;
+  }
+
+  .auth-submit {
+    width: 100%;
+    margin-top: 6px;
+    padding: 12px 20px;
+  }
+</style>

@@ -1,0 +1,410 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import { getAppSessionUser } from "../../lib/app/auth";
+import { ensureAppSchema, getAppSql } from "../../lib/app/db";
+import { hasPermission } from "../../lib/app/permissions";
+
+export const prerender = false;
+
+const user = await getAppSessionUser(Astro.cookies);
+if (!user) {
+  return Astro.redirect("/app/login");
+}
+
+await ensureAppSchema();
+const sql = getAppSql();
+
+const canSeeAllClients =
+  user.role !== "client" && hasPermission(user, "view_all_clients");
+
+const clients = canSeeAllClients
+  ? await sql`
+      SELECT c.*, a.name AS account_name, COUNT(t.id)::int AS ticket_count
+      FROM app_clients c
+      LEFT JOIN app_client_accounts a ON a.id = c.account_id
+      LEFT JOIN app_tickets t ON t.client_id = c.id AND t.parent_ticket_id IS NULL
+      GROUP BY c.id, a.name
+      ORDER BY a.name ASC NULLS LAST, c.name ASC
+    `
+  : await sql`
+      SELECT DISTINCT c.*, a.name AS account_name, COUNT(t.id)::int AS ticket_count
+      FROM app_clients c
+      LEFT JOIN app_client_accounts a ON a.id = c.account_id
+      LEFT JOIN app_client_members cm ON cm.client_id = c.id AND cm.user_id = ${user.id}
+      LEFT JOIN app_account_members am ON am.account_id = c.account_id AND am.user_id = ${user.id}
+      LEFT JOIN app_tickets t
+        ON t.client_id = c.id
+       AND t.parent_ticket_id IS NULL
+       AND (${user.role !== "client"} OR t.is_internal_only = false)
+      WHERE cm.user_id IS NOT NULL OR am.user_id IS NOT NULL
+      GROUP BY c.id, a.name
+      ORDER BY a.name ASC NULLS LAST, c.name ASC
+    `;
+
+const canManageClients = hasPermission(user, "manage_clients");
+---
+
+<AppLayout title="Workspace — Adaptif App" user={user} activeSection="workspace">
+  <div class="ws-header">
+    <div>
+      <span class="app-brand-tag">
+        {user.role === "admin"
+          ? "GLOBAL OVERVIEW · ADAPTIF"
+          : user.role === "employee"
+            ? "ADAPTIF TEAM"
+            : "CLIENT PORTAL"}
+      </span>
+      <h1 class="ws-title">
+        {user.role === "client" ? "Your Brand Workspace" : "Clients & Projects"}
+      </h1>
+      <p class="ws-sub">
+        {user.role === "client"
+          ? "View your brand profile, tickets, and the chats you're included in."
+          : "Select a brand to open its Board, List, Calendar, and Chat views."}
+      </p>
+    </div>
+
+    {canManageClients && (
+      <button id="open-new-client-btn" type="button" class="app-btn-primary">
+        + New Brand
+      </button>
+    )}
+  </div>
+
+  {clients.length === 0 ? (
+    <div class="app-card ws-empty">
+      <h3>{user.role === "client" ? "No brand assigned yet" : "No brands created yet"}</h3>
+      <p>
+        {user.role === "client"
+          ? "Ask the Adaptif team to assign you to your brand."
+          : "Create your first brand to start organizing Tickets, Sub-tickets, and Chats."}
+      </p>
+    </div>
+  ) : (
+    <div class="clients-grid">
+      {clients.map((c: any) => (
+        <div class="app-card client-card client-card-link">
+          <a href={`/app/c/${c.slug}`} data-astro-prefetch="hover" class="client-card-main-link">
+            <div class="client-card-top">
+              <div class="client-avatar" style={`background:${c.brand_color || "#48C8FF"}22;border-color:${c.brand_color || "#48C8FF"}66;color:${c.brand_color || "#48C8FF"}`}>
+                {String(c.name || "C").slice(0, 2).toUpperCase()}
+              </div>
+              <div class="client-meta">
+                <h2 class="client-name">{c.name}</h2>
+                <span class="client-slug">{c.account_name ? `${c.account_name} · /${c.slug}` : `/${c.slug}`}</span>
+              </div>
+              <span class="client-ticket-pill">{c.ticket_count} tickets</span>
+            </div>
+
+            {c.description && <p class="client-desc">{c.description}</p>}
+          </a>
+
+          <div class="client-card-footer">
+            {c.website_url ? (
+              <span class="client-web-link">
+                {c.website_url.replace(/^https?:\/\//, "")}
+              </span>
+            ) : <span></span>}
+            <div class="client-view-pills">
+              <a href={`/app/brands/${c.slug}`} data-astro-prefetch="hover" class="client-view-pill">Profile</a>
+              <a href={`/app/c/${c.slug}?view=kanban`} data-astro-prefetch="hover" class="client-view-pill">Board</a>
+              <a href={`/app/c/${c.slug}?view=list`} data-astro-prefetch="hover" class="client-view-pill">List</a>
+              <a href={`/app/c/${c.slug}?view=calendar`} data-astro-prefetch="hover" class="client-view-pill">Calendar</a>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )}
+
+  {canManageClients && (
+    <dialog id="new-client-dialog" class="app-dialog">
+      <form id="new-client-form" class="app-card dialog-card">
+        <div class="dialog-head">
+          <h2>New Brand</h2>
+          <button type="button" id="close-new-client-btn" class="app-btn-ghost">Close</button>
+        </div>
+
+        <div class="field">
+          <label for="client-name">Brand name</label>
+          <input id="client-name" name="name" type="text" class="app-input" placeholder="e.g. Acme Studio" required />
+        </div>
+
+        <div class="field">
+          <label for="client-desc">Short description</label>
+          <textarea id="client-desc" name="description" class="app-textarea" rows="2" placeholder="Project scope or brand notes"></textarea>
+        </div>
+
+        <div class="field-row">
+          <div class="field" style="flex:1;">
+            <label for="client-web">Website</label>
+            <input id="client-web" name="websiteUrl" type="url" class="app-input" placeholder="https://..." />
+          </div>
+          <div class="field" style="width:110px;">
+            <label for="client-color">Color</label>
+            <input id="client-color" name="brandColor" type="color" class="app-input" value="#48C8FF" style="height:42px;padding:4px;" />
+          </div>
+        </div>
+
+        <div id="new-client-error" class="form-error" hidden></div>
+
+        <button type="submit" class="app-btn-primary" style="width:100%;">Create Brand</button>
+      </form>
+    </dialog>
+  )}
+
+<script is:inline data-astro-rerun>
+  (() => {
+    const openBtn = document.getElementById("open-new-client-btn");
+    const closeBtn = document.getElementById("close-new-client-btn");
+    const dialog = document.getElementById("new-client-dialog");
+    const form = document.getElementById("new-client-form");
+    const errorBox = document.getElementById("new-client-error");
+
+    if (openBtn && !openBtn.dataset.bound) {
+      openBtn.dataset.bound = "1";
+      openBtn.addEventListener("click", () => dialog?.showModal());
+    }
+    if (closeBtn && !closeBtn.dataset.bound) {
+      closeBtn.dataset.bound = "1";
+      closeBtn.addEventListener("click", () => dialog?.close());
+    }
+
+    if (form && !form.dataset.bound) {
+      form.dataset.bound = "1";
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        errorBox.hidden = true;
+        const payload = Object.fromEntries(new FormData(form).entries());
+        const res = await fetch("/api/app/clients", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errorBox.textContent = data.error || "Failed to create brand.";
+          errorBox.hidden = false;
+          return;
+        }
+        window.location.reload();
+      });
+    }
+  })();
+</script>
+</AppLayout>
+
+<style>
+  .ws-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+
+  .ws-title {
+    font-family: var(--font-family-display);
+    font-size: 2.6rem;
+    font-weight: 400;
+    letter-spacing: -0.03em;
+    margin: 10px 0 6px;
+  }
+
+  .ws-sub {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 0.95rem;
+  }
+
+  .ws-empty {
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--color-text-secondary);
+  }
+
+  .clients-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 18px;
+  }
+
+  .client-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .client-card-link {
+    text-decoration: none;
+    color: inherit;
+    transition: transform 0.18s ease, border-color 0.18s ease;
+  }
+
+  .client-card-link:hover {
+    transform: translateY(-2px);
+    border-color: rgba(72, 200, 255, 0.45);
+  }
+
+  .client-card-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .client-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    border: 1px solid;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.9rem;
+    flex-shrink: 0;
+  }
+
+  .client-meta {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .client-name {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 600;
+    color: var(--color-text-white);
+  }
+
+  .client-slug {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+  }
+
+  .client-ticket-pill {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(72, 200, 255, 0.12);
+    color: var(--color-brand-cyan);
+    border: 1px solid rgba(72, 200, 255, 0.25);
+    white-space: nowrap;
+  }
+
+  .client-desc {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+  }
+
+  .client-card-footer {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: var(--border-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .client-web-link {
+    font-size: 0.78rem;
+    color: var(--color-brand-cyan);
+    text-decoration: none;
+  }
+
+  .client-card-main-link {
+    text-decoration: none;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1;
+  }
+
+  .client-view-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .client-view-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    color: var(--color-text-secondary);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .client-view-pill:hover {
+    color: var(--color-brand-cyan);
+    background: rgba(72, 200, 255, 0.14);
+    border-color: rgba(72, 200, 255, 0.38);
+  }
+
+  .app-dialog {
+    border: none;
+    background: transparent;
+    padding: 0;
+    max-width: 480px;
+    width: calc(100% - 32px);
+  }
+
+  .app-dialog::backdrop {
+    background: rgba(1, 3, 7, 0.78);
+    backdrop-filter: blur(8px);
+  }
+
+  .dialog-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .dialog-head h2 {
+    margin: 0;
+    font-size: 1.2rem;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field label {
+    font-size: 0.8rem;
+    color: var(--color-text-secondary);
+  }
+
+  .field-row {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+  }
+
+  .form-error {
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    font-size: 0.84rem;
+  }
+</style>

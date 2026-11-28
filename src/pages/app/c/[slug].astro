@@ -1,0 +1,789 @@
+---
+import AppLayout from "../../../layouts/AppLayout.astro";
+import { getAppSessionUser } from "../../../lib/app/auth";
+import { getClientBySlugForUser } from "../../../lib/app/access";
+import { ensureAppSchema, getAppSql } from "../../../lib/app/db";
+import { hasPermission } from "../../../lib/app/permissions";
+
+export const prerender = false;
+
+const user = await getAppSessionUser(Astro.cookies);
+if (!user) {
+  return Astro.redirect("/app/login");
+}
+
+const slug = Astro.params.slug || "";
+const client = await getClientBySlugForUser(user, slug);
+if (!client) {
+  return Astro.redirect("/app");
+}
+
+await ensureAppSchema();
+const sql = getAppSql();
+const clientId = Number(client.id);
+const showInternal = user.role !== "client" && hasPermission(user, "view_all_tickets");
+
+const [statuses, tickets, members] = await Promise.all([
+  sql`
+    SELECT id, name, slug, color, position
+    FROM app_statuses
+    WHERE client_id = ${clientId} OR client_id IS NULL
+    ORDER BY position ASC, id ASC
+  `,
+  sql`
+    SELECT t.*,
+           u.name AS assignee_name,
+           u.email AS assignee_email,
+           s.name AS status_name,
+           s.color AS status_color,
+           s.slug AS status_slug
+    FROM app_tickets t
+    LEFT JOIN app_users u ON u.id = t.assignee_id
+    LEFT JOIN app_statuses s ON s.id = t.status_id
+    WHERE t.client_id = ${clientId}
+      AND (${showInternal} OR t.is_internal_only = false)
+    ORDER BY t.position ASC, t.created_at DESC
+  `,
+  sql`
+    SELECT DISTINCT u.id, u.name, u.email, u.role
+    FROM app_users u
+    LEFT JOIN app_client_members cm ON cm.user_id = u.id AND cm.client_id = ${clientId}
+    WHERE u.is_active = true
+      AND (cm.client_id IS NOT NULL OR u.role IN ('admin', 'employee'))
+    ORDER BY u.name ASC
+  `,
+]);
+
+const canCreate = hasPermission(user, "create_tickets");
+const canEdit = hasPermission(user, "edit_tickets");
+const canDelete = hasPermission(user, "delete_tickets");
+---
+
+<AppLayout title={`${client.name} — Adaptif App`} user={user} activeSection="workspace">
+  <div class="c-header">
+    <div class="c-brand-row">
+      <div
+        class="c-avatar"
+        style={`background:${client.brand_color || "#48C8FF"}22;border-color:${client.brand_color || "#48C8FF"}66;color:${client.brand_color || "#48C8FF"}`}
+      >
+        {String(client.name).slice(0, 2).toUpperCase()}
+      </div>
+      <div>
+        <h1 class="c-title">{client.name}</h1>
+      </div>
+    </div>
+
+    <div class="c-actions">
+      <a href={`/app/brands/${client.slug}`} data-astro-prefetch="hover" class="app-btn-ghost" style="white-space:nowrap;">
+        Brand Profile
+      </a>
+      <div class="view-tabs" role="tablist" aria-label="Views">
+        <button type="button" class="view-tab is-active" data-view="kanban">Board</button>
+        <button type="button" class="view-tab" data-view="list">List</button>
+        <button type="button" class="view-tab" data-view="calendar">Calendar</button>
+      </div>
+
+      {canCreate && (
+        <button id="btn-new-ticket" type="button" class="app-btn-primary">
+          + New Ticket
+        </button>
+      )}
+    </div>
+  </div>
+
+  <!-- VIEW: KANBAN -->
+  <section id="view-kanban" class="view-panel">
+    <div id="kanban-board" class="kanban-board"></div>
+  </section>
+
+  <!-- VIEW: LIST -->
+  <section id="view-list" class="view-panel" hidden>
+    <div id="list-board" class="list-board"></div>
+  </section>
+
+  <!-- VIEW: CALENDAR -->
+  <section id="view-calendar" class="view-panel" hidden>
+    <div class="cal-toolbar">
+      <button id="cal-prev" type="button" class="app-btn-ghost">← Previous</button>
+      <h2 id="cal-month-label" class="cal-month-label"></h2>
+      <button id="cal-next" type="button" class="app-btn-ghost">Next →</button>
+    </div>
+    <div id="calendar-grid" class="calendar-grid"></div>
+  </section>
+
+  <!-- NEW TICKET MODAL -->
+  {canCreate && (
+    <dialog id="new-ticket-dialog" class="app-dialog">
+      <form id="new-ticket-form" class="app-card dialog-card">
+        <div class="dialog-head">
+          <h2>New Ticket</h2>
+          <button type="button" id="close-new-ticket" class="app-btn-ghost">Close</button>
+        </div>
+
+        <div class="field">
+          <label for="nt-title">Ticket title</label>
+          <input id="nt-title" name="title" type="text" class="app-input" placeholder="e.g. Homepage & Hero Design" required />
+        </div>
+
+        <div class="field">
+          <label for="nt-desc">Description</label>
+          <textarea id="nt-desc" name="description" data-richtext="description" class="app-textarea" rows="3" placeholder="Details, links, or deliverables"></textarea>
+        </div>
+
+        <div class="field-row">
+          <div class="field" style="flex:1;">
+            <label for="nt-status">Status</label>
+            <select id="nt-status" name="statusId" class="app-select">
+              {statuses.map((s: any) => (
+                <option value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+          <div class="field" style="flex:1;">
+            <label for="nt-priority">Priority</label>
+            <select id="nt-priority" name="priority" class="app-select">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field" style="flex:1;">
+            <label for="nt-assignee">Assignee</label>
+            <select id="nt-assignee" name="assigneeId" class="app-select">
+              <option value="">Unassigned</option>
+              {members.map((m: any) => (
+                <option value={m.id}>{m.name} ({m.role})</option>
+              ))}
+            </select>
+          </div>
+          <div class="field" style="flex:1;">
+            <label for="nt-due">Due date</label>
+            <input id="nt-due" name="dueDate" type="date" class="app-input" />
+          </div>
+        </div>
+
+        {user.role !== "client" && (
+          <label class="internal-check">
+            <input type="checkbox" name="isInternalOnly" />
+            <span>Adaptif internal only (hide from client)</span>
+          </label>
+        )}
+
+        <button type="submit" class="app-btn-primary" style="width:100%;">Create Ticket</button>
+      </form>
+    </dialog>
+  )}
+
+  <!-- UNIFIED TICKET SIDE PANEL / FULL-SCREEN DOCK (380px panel, below topbar) -->
+  <div id="ticket-dock" class="tfs-dock" hidden>
+    <div id="ticket-dock-inner" class="tfs-dock-inner"></div>
+  </div>
+
+<script
+  is:inline
+  data-astro-rerun
+  define:vars={{
+    clientId,
+    clientSlug: client.slug,
+    clientName: client.name,
+    initialStatuses: statuses,
+    initialTickets: tickets,
+    membersList: members,
+    userRole: user.role,
+    canCreate,
+    canEdit,
+    canDelete,
+  }}
+>
+  (() => {
+    const cfg = {
+      mode: "brand",
+      clientId,
+      clientSlug,
+      clientName,
+      initialStatuses,
+      initialTickets,
+      membersList,
+      userRole,
+      canCreate,
+      canEdit,
+      canDelete,
+    };
+    if (window.AdaptifBoardWorkspace) {
+      window.AdaptifBoardWorkspace.mount(cfg);
+    } else {
+      window.__adaptifPendingBoardConfig = cfg;
+    }
+  })();
+</script>
+</AppLayout>
+
+<style is:global>
+  .c-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: 58px;
+    box-sizing: border-box;
+    margin: -28px -32px 20px;
+    padding: 0 32px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  }
+
+  .c-brand-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .c-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    border: 1px solid;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .c-title {
+    font-family: var(--font-family-body);
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
+  .c-desc {
+    margin: 4px 0 0;
+    font-size: 0.85rem;
+    color: var(--color-text-secondary);
+  }
+
+  .c-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .view-tabs {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--glass-bg-card);
+    border: var(--border-hairline);
+    gap: 4px;
+  }
+
+  .view-tab {
+    padding: 7px 16px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font-size: 0.84rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .view-tab.is-active {
+    background: rgba(72, 200, 255, 0.16);
+    color: var(--color-brand-cyan);
+  }
+
+  /* KANBAN */
+  .kanban-board {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 14px;
+    overflow-x: auto;
+    margin: 0 -32px;
+    padding: 0 32px 12px;
+  }
+
+  .k-col {
+    flex: 1 0 245px;
+    min-width: 245px;
+    min-height: calc(100vh - 158px);
+    max-height: calc(100vh - 158px);
+    background: rgba(4, 9, 26, 0.55);
+    border: var(--border-hairline);
+    border-radius: 16px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .k-col-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 4px 8px;
+    border-bottom: var(--border-hairline);
+  }
+
+  .k-col-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .k-col-name {
+    font-size: 0.88rem;
+    font-weight: 600;
+    flex: 1;
+  }
+
+  .k-col-count {
+    font-size: 0.74rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .k-col-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+    border-radius: 10px;
+    transition: background 0.15s ease;
+  }
+
+  .k-col-cards.is-drag-over {
+    background: rgba(72, 200, 255, 0.08);
+  }
+
+  .k-card {
+    flex-shrink: 0;
+  }
+
+  .k-card.is-dragging {
+    opacity: 0.45;
+  }
+
+  .k-drop-indicator {
+    position: relative;
+    height: 3px;
+    margin: 2px 0;
+    border-radius: 999px;
+    background: #48C8FF;
+    box-shadow: 0 0 12px rgba(72, 200, 255, 0.85);
+    pointer-events: none;
+    animation: kDropIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .k-drop-indicator::before,
+  .k-drop-indicator::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #48C8FF;
+    transform: translateY(-50%);
+    box-shadow: 0 0 8px rgba(72, 200, 255, 0.9);
+  }
+
+  .k-drop-indicator::before {
+    left: -2px;
+  }
+
+  .k-drop-indicator::after {
+    right: -2px;
+  }
+
+  @keyframes kDropIn {
+    from {
+      opacity: 0;
+      transform: scaleX(0.75);
+    }
+    to {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+  }
+
+  .k-card-badges {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .k-card-title {
+    font-size: 0.9rem;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--color-text-white);
+  }
+
+  .k-card-meta {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .meta-pill {
+    font-size: 0.72rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .prio-badge {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .prio-low { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; }
+  .prio-medium { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; }
+  .prio-high { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
+  .prio-urgent { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+
+  .internal-badge {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(167, 139, 250, 0.18);
+    color: #c4b5fd;
+    white-space: nowrap;
+  }
+
+  /* LIST */
+  .list-board {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .l-group {
+    padding: 16px 20px;
+  }
+
+  .l-group-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .l-empty {
+    font-size: 0.84rem;
+    color: var(--color-text-muted);
+    padding: 8px 0;
+  }
+
+  .l-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .l-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(2, 5, 14, 0.5);
+    border: var(--border-hairline);
+    flex-wrap: wrap;
+  }
+
+  .l-row.is-sub {
+    margin-left: 26px;
+    background: rgba(2, 5, 14, 0.35);
+  }
+
+  .l-row-title {
+    background: none;
+    border: none;
+    color: var(--color-text-white);
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+    padding: 0;
+  }
+
+  .l-row-title:hover {
+    color: var(--color-brand-cyan);
+  }
+
+  .l-row-cols {
+    display: grid;
+    grid-template-columns: 110px 88px 140px 90px;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .status-dot-pill {
+    font-size: 0.72rem;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid;
+    white-space: nowrap;
+  }
+
+  .l-assignee,
+  .l-due {
+    font-size: 0.8rem;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  /* CALENDAR */
+  .cal-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .cal-month-label {
+    margin: 0;
+    font-family: var(--font-family-display);
+    font-size: 1.7rem;
+    font-weight: 400;
+  }
+
+  .calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .cal-head {
+    text-align: center;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    padding: 6px;
+  }
+
+  .cal-cell {
+    min-height: 110px;
+    background: rgba(4, 9, 26, 0.6);
+    border: var(--border-hairline);
+    border-radius: 12px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .cal-cell.is-empty {
+    opacity: 0.3;
+  }
+
+  .cal-day-num {
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+  }
+
+  .cal-items {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .cal-ticket-pill {
+    text-align: left;
+    background: rgba(72, 200, 255, 0.1);
+    border: none;
+    border-radius: 6px;
+    padding: 4px 7px;
+    color: var(--color-text-primary);
+    font-size: 0.74rem;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* DRAWER */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(1, 3, 7, 0.56);
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .drawer-backdrop[hidden] {
+    display: none;
+  }
+
+  .drawer-panel {
+    width: 100%;
+    max-width: 540px;
+    height: 100vh;
+    border-radius: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .drawer-body {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  .drawer-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 16px;
+    border-top: var(--border-hairline);
+  }
+
+  .drawer-section:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+
+  .drawer-title-input {
+    font-size: 1.08rem;
+    font-weight: 600;
+  }
+
+  .drawer-sec-title {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--color-brand-cyan);
+  }
+
+  .sub-list,
+  .att-list,
+  .comments-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sub-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  .sub-open-btn {
+    background: none;
+    border: none;
+    color: var(--color-text-primary);
+    font-size: 0.86rem;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .sub-open-btn:hover {
+    color: var(--color-brand-cyan);
+  }
+
+  .att-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: var(--border-hairline);
+    color: var(--color-brand-cyan);
+    font-size: 0.82rem;
+    text-decoration: none;
+  }
+
+  .inline-add-form {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .comment-item {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: var(--border-hairline);
+  }
+
+  .comment-item.is-internal {
+    border-color: rgba(167, 139, 250, 0.35);
+    background: rgba(167, 139, 250, 0.08);
+  }
+
+  .comment-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    margin-bottom: 4px;
+  }
+
+  .comment-item p {
+    margin: 0;
+    font-size: 0.86rem;
+    color: var(--color-text-secondary);
+  }
+
+  .drawer-comment-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .internal-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+  }
+</style>

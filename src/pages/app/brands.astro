@@ -1,0 +1,205 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import { getAppSessionUser } from "../../lib/app/auth";
+import { ensureAppSchema, getAppSql } from "../../lib/app/db";
+import { hasPermission } from "../../lib/app/permissions";
+
+export const prerender = false;
+
+const user = await getAppSessionUser(Astro.cookies);
+if (!user) {
+  return Astro.redirect("/app/login");
+}
+
+await ensureAppSchema();
+const sql = getAppSql();
+
+const canSeeAllClients =
+  user.role !== "client" && hasPermission(user, "view_all_clients");
+const showInternal = user.role !== "client" && hasPermission(user, "view_all_tickets");
+
+const brands = canSeeAllClients
+  ? await sql`
+      SELECT c.*,
+             a.name AS account_name,
+             a.slug AS account_slug,
+             COUNT(DISTINCT t.id) FILTER (WHERE t.parent_ticket_id IS NULL)::int AS ticket_count,
+             COUNT(DISTINCT t.id) FILTER (
+               WHERE t.parent_ticket_id IS NULL AND COALESCE(s.slug, '') <> 'done'
+             )::int AS open_ticket_count
+      FROM app_clients c
+      LEFT JOIN app_client_accounts a ON a.id = c.account_id
+      LEFT JOIN app_tickets t ON t.client_id = c.id
+      LEFT JOIN app_statuses s ON s.id = t.status_id
+      GROUP BY c.id, a.name, a.slug
+      ORDER BY c.name ASC
+    `
+  : await sql`
+      SELECT DISTINCT c.*,
+             a.name AS account_name,
+             a.slug AS account_slug,
+             COUNT(DISTINCT t.id) FILTER (
+               WHERE t.parent_ticket_id IS NULL
+                 AND (${showInternal} OR t.is_internal_only = false)
+             )::int AS ticket_count,
+             COUNT(DISTINCT t.id) FILTER (
+               WHERE t.parent_ticket_id IS NULL
+                 AND (${showInternal} OR t.is_internal_only = false)
+                 AND COALESCE(s.slug, '') <> 'done'
+             )::int AS open_ticket_count
+      FROM app_clients c
+      LEFT JOIN app_client_accounts a ON a.id = c.account_id
+      LEFT JOIN app_account_members am ON am.account_id = c.account_id AND am.user_id = ${user.id}
+      LEFT JOIN app_client_members cm ON cm.client_id = c.id AND cm.user_id = ${user.id}
+      LEFT JOIN app_tickets t ON t.client_id = c.id
+      LEFT JOIN app_statuses s ON s.id = t.status_id
+      WHERE am.user_id IS NOT NULL OR cm.user_id IS NOT NULL
+      GROUP BY c.id, a.name, a.slug
+      ORDER BY c.name ASC
+    `;
+---
+
+<AppLayout title="Brands — Adaptif App" user={user} activeSection="workspace">
+  <div class="cl-header">
+    <div>
+      <h1 class="cl-title">Brands</h1>
+      <p class="cl-sub">
+        Select a brand to open its technical profile, team, and tickets.
+      </p>
+    </div>
+
+    <div class="cl-toolbar">
+      <div class="cl-search-wrap">
+        <svg class="cl-search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
+        <input
+          id="brands-filter-input"
+          type="search"
+          class="app-input cl-search-input"
+          placeholder="Filter brands or clients..."
+          autocomplete="off"
+          aria-label="Filter brands"
+        />
+      </div>
+
+      <div id="brands-view-tabs" class="view-tabs" role="tablist" aria-label="Brands layout view">
+        <button type="button" class="view-tab" data-dir-view="cards" role="tab" aria-selected="false">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Cards</span>
+        </button>
+        <button type="button" class="view-tab is-active" data-dir-view="list" role="tab" aria-selected="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span>List</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  {brands.length === 0 ? (
+    <div class="cp-empty">
+      <h3>No brands available</h3>
+      <p>Brands will appear here once they are created and assigned.</p>
+    </div>
+  ) : (
+    <>
+      <div id="brands-list" class="cp-brands-list">
+        {brands.map((b: any) => {
+          const websiteDisplay = b.website_url ? String(b.website_url).replace(/^https?:\/\//i, "") : "";
+          const searchHaystack = `${b.name} ${b.slug} ${b.account_name || ""} ${websiteDisplay} ${b.description || ""}`.toLowerCase();
+          return (
+            <div class="cp-brand-card" data-search={searchHaystack}>
+              <a href={`/app/brands/${b.slug}`} data-astro-prefetch="hover" class="cp-brand-main">
+                <div class="cp-brand-top">
+                  <div
+                    class="cp-brand-avatar"
+                    style={`background:${b.brand_color || "#48C8FF"}22;border-color:${b.brand_color || "#48C8FF"}66;color:${b.brand_color || "#48C8FF"}`}
+                  >
+                    {String(b.name || "B").slice(0, 2).toUpperCase()}
+                  </div>
+                  <div class="cp-brand-meta">
+                    <div class="cp-brand-title-line">
+                      <h2 class="cp-brand-name">{b.name}</h2>
+                      <span class="cp-brand-slug">/{b.slug}</span>
+                      {b.account_name && (
+                        <span class="cp-brand-web">· {b.account_name}</span>
+                      )}
+                      {websiteDisplay && (
+                        <span class="cp-brand-web cp-brand-domain">{websiteDisplay}</span>
+                      )}
+                    </div>
+                    {b.description && <p class="cp-brand-desc">{b.description}</p>}
+                  </div>
+                </div>
+              </a>
+
+              <div class="cp-brand-right">
+                <span class="cp-brand-ticket-pill">{b.ticket_count} tickets</span>
+                <div class="cp-view-pills">
+                  <a href={`/app/c/${b.slug}?view=kanban`} data-astro-prefetch="hover" class="cp-view-pill">Board</a>
+                  <a href={`/app/c/${b.slug}?view=list`} data-astro-prefetch="hover" class="cp-view-pill">List</a>
+                  <a href={`/app/c/${b.slug}?view=calendar`} data-astro-prefetch="hover" class="cp-view-pill">Calendar</a>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div id="brands-no-results" class="cp-empty" hidden>
+        <p>No brands match your search.</p>
+      </div>
+    </>
+  )}
+
+<script is:inline>
+  (function () {
+    function initBrandsPage() {
+      const input = document.getElementById("brands-filter-input");
+      const list = document.getElementById("brands-list");
+      const empty = document.getElementById("brands-no-results");
+      const tabsWrap = document.getElementById("brands-view-tabs");
+
+      if (tabsWrap && list) {
+        const setView = (mode) => {
+          const isCards = mode === "cards";
+          list.classList.toggle("is-cards", isCards);
+          tabsWrap.querySelectorAll(".view-tab").forEach((btn) => {
+            const active = btn.getAttribute("data-dir-view") === mode;
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-selected", String(active));
+          });
+          try {
+            localStorage.setItem("adaptif_brands_view", mode);
+          } catch {}
+        };
+
+        let saved = "list";
+        try {
+          saved = localStorage.getItem("adaptif_brands_view") || "list";
+        } catch {}
+        setView(saved === "cards" ? "cards" : "list");
+      }
+
+      if (input && list && !input.dataset.bound) {
+        input.dataset.bound = "1";
+        input.addEventListener("input", () => {
+          const q = input.value.trim().toLowerCase();
+          const rows = Array.from(list.querySelectorAll(".cp-brand-card"));
+          let visible = 0;
+          for (const row of rows) {
+            const match = !q || (row.getAttribute("data-search") || "").includes(q);
+            row.style.display = match ? "" : "none";
+            if (match) visible++;
+          }
+          list.style.display = visible > 0 ? "" : "none";
+          if (empty) empty.hidden = visible > 0;
+        });
+      }
+    }
+
+    initBrandsPage();
+  })();
+</script>
+</AppLayout>

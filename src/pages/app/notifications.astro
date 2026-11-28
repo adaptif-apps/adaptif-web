@@ -1,0 +1,367 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import { getAppSessionUser } from "../../lib/app/auth";
+import { ensureAppSchema, getAppSql } from "../../lib/app/db";
+
+export const prerender = false;
+
+const user = await getAppSessionUser(Astro.cookies);
+if (!user) {
+  return Astro.redirect("/app/login");
+}
+
+await ensureAppSchema();
+const sql = getAppSql();
+
+const notifications = await sql`
+  SELECT n.*,
+         u.name AS actor_name,
+         u.role AS actor_role,
+         c.name AS brand_name,
+         c.slug AS brand_slug,
+         c.brand_color
+  FROM app_notifications n
+  LEFT JOIN app_users u ON u.id = n.actor_id
+  LEFT JOIN app_clients c ON c.id = n.client_id
+  WHERE n.user_id = ${user.id}
+  ORDER BY n.created_at DESC
+  LIMIT 150
+`;
+
+const nowMs = Date.now();
+const isSnoozed = (n: any) => n.snoozed_until && new Date(n.snoozed_until).getTime() > nowMs;
+
+const counts = {
+  important: notifications.filter((n: any) => !n.is_cleared && !isSnoozed(n) && n.bucket === "important").length,
+  other: notifications.filter((n: any) => !n.is_cleared && !isSnoozed(n) && n.bucket === "other").length,
+  snoozed: notifications.filter((n: any) => !n.is_cleared && isSnoozed(n)).length,
+  cleared: notifications.filter((n: any) => n.is_cleared).length,
+};
+
+function kindLabel(kind: string): string {
+  const map: Record<string, string> = {
+    assigned: "Assigned",
+    mention: "Mention",
+    comment: "Comment",
+    status: "Status",
+    priority: "Priority",
+    due_date: "Due date",
+    attachment: "Attachment",
+    created: "Created",
+    chat_dm: "Direct",
+    chat_room: "Chat",
+  };
+  return map[kind] || "Update";
+}
+
+function formatRelTime(iso: any): string {
+  if (!iso) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return "Just now";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+---
+
+<AppLayout title="Notifications — Adaptif App" user={user} activeSection="workspace">
+  <div class="cl-header">
+    <div>
+      <h1 class="cl-title">Notifications</h1>
+      <p class="cl-sub">
+        Stay on top of assignments, comments, mentions, and updates across your brands.
+      </p>
+    </div>
+
+    <div class="nt-toolbar">
+      <button id="nt-unread-toggle" type="button" class="app-btn-ghost nt-filter-btn" aria-pressed="false">
+        Unread only
+      </button>
+      <button id="nt-mark-all-btn" type="button" class="app-btn-ghost nt-filter-btn">
+        Mark all read
+      </button>
+      <button id="nt-clear-all-btn" type="button" class="app-btn-ghost nt-filter-btn">
+        Clear all
+      </button>
+      <a href="/app/notifications/preferences" data-astro-prefetch="hover" class="app-btn-ghost nt-filter-btn np-prefs-link">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Preferences</span>
+      </a>
+    </div>
+  </div>
+
+  <div class="nt-tabs-bar">
+    <div id="nt-tabs" class="view-tabs" role="tablist" aria-label="Notification categories">
+      <button type="button" class="view-tab is-active" data-nt-tab="important" role="tab" aria-selected="true">
+        <span>Important</span>
+        <span class="nt-tab-count" data-nt-count="important">{counts.important}</span>
+      </button>
+      <button type="button" class="view-tab" data-nt-tab="other" role="tab" aria-selected="false">
+        <span>Other</span>
+        <span class="nt-tab-count" data-nt-count="other">{counts.other}</span>
+      </button>
+      <button type="button" class="view-tab" data-nt-tab="snoozed" role="tab" aria-selected="false">
+        <span>Snoozed</span>
+        <span class="nt-tab-count" data-nt-count="snoozed">{counts.snoozed}</span>
+      </button>
+      <button type="button" class="view-tab" data-nt-tab="cleared" role="tab" aria-selected="false">
+        <span>Cleared</span>
+        <span class="nt-tab-count" data-nt-count="cleared">{counts.cleared}</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="nt-list" class="nt-list">
+    {notifications.map((n: any) => {
+      const snoozed = isSnoozed(n);
+      const tab = n.is_cleared ? "cleared" : snoozed ? "snoozed" : n.bucket === "other" ? "other" : "important";
+      const initials = String(n.actor_name || "SY").slice(0, 2).toUpperCase();
+      return (
+        <div
+          class={`nt-row ${n.is_read ? "is-read" : "is-unread"}`}
+          data-nt-id={String(n.id)}
+          data-nt-tab={tab}
+          data-nt-bucket={n.bucket || "important"}
+          data-nt-read={n.is_read ? "1" : "0"}
+        >
+          <a href={n.href || "/app"} class="nt-main-link">
+            <span class="nt-dot" aria-hidden="true"></span>
+            <span class="nt-avatar">{initials}</span>
+            <div class="nt-content">
+              <div class="nt-title-line">
+                <span class="nt-title">{n.title}</span>
+                <span class={`nt-kind-pill kind-${n.kind}`}>{kindLabel(String(n.kind))}</span>
+                {n.brand_name && (
+                  <span class="nt-brand-chip">
+                    <span class="cp-brand-dot" style={`background:${n.brand_color || "#48C8FF"}`}></span>
+                    <span>{n.brand_name}</span>
+                  </span>
+                )}
+              </div>
+              {n.body && <p class="nt-body">{n.body}</p>}
+            </div>
+          </a>
+
+          <div class="nt-right">
+            <span class="nt-time">{formatRelTime(n.created_at)}</span>
+            <div class="nt-actions">
+              <button
+                type="button"
+                class="nt-act-btn"
+                data-nt-action="toggle-read"
+                title={n.is_read ? "Mark as unread" : "Mark as read"}
+                aria-label={n.is_read ? "Mark as unread" : "Mark as read"}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              {tab !== "cleared" && (
+                <button
+                  type="button"
+                  class="nt-act-btn"
+                  data-nt-action="snooze-1h"
+                  title="Snooze 1 hour"
+                  aria-label="Snooze 1 hour"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </button>
+              )}
+              {tab === "cleared" ? (
+                <button
+                  type="button"
+                  class="nt-act-btn"
+                  data-nt-action="restore"
+                  title="Move back to inbox"
+                  aria-label="Move back to inbox"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  class="nt-act-btn"
+                  data-nt-action="clear"
+                  title="Clear notification"
+                  aria-label="Clear notification"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    })}
+  </div>
+
+  <div id="nt-empty" class="cp-empty" hidden>
+    <p id="nt-empty-text">You're all caught up! No notifications here.</p>
+  </div>
+
+<script is:inline>
+  (function () {
+    function initNotificationsPage() {
+      const tabsEl = document.getElementById("nt-tabs");
+      const listEl = document.getElementById("nt-list");
+      const emptyEl = document.getElementById("nt-empty");
+      const unreadToggle = document.getElementById("nt-unread-toggle");
+      const markAllBtn = document.getElementById("nt-mark-all-btn");
+      const clearAllBtn = document.getElementById("nt-clear-all-btn");
+      if (!tabsEl || !listEl) return;
+
+      let activeTab = "important";
+      let unreadOnly = false;
+
+      const updateCountsAndFilter = () => {
+        const rows = Array.from(listEl.querySelectorAll(".nt-row"));
+        const counts = { important: 0, other: 0, snoozed: 0, cleared: 0 };
+        let visible = 0;
+
+        for (const row of rows) {
+          const t = row.getAttribute("data-nt-tab") || "important";
+          if (counts[t] !== undefined) counts[t]++;
+          const isRead = row.getAttribute("data-nt-read") === "1";
+          const show = t === activeTab && (!unreadOnly || !isRead);
+          row.style.display = show ? "" : "none";
+          if (show) visible++;
+        }
+
+        Object.keys(counts).forEach((k) => {
+          const badge = tabsEl.querySelector(`[data-nt-count="${k}"]`);
+          if (badge) badge.textContent = String(counts[k]);
+        });
+
+        listEl.style.display = visible > 0 ? "" : "none";
+        if (emptyEl) emptyEl.hidden = visible > 0;
+        window.__adaptifRefreshNotifBadge?.();
+      };
+
+      tabsEl.querySelectorAll(".view-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeTab = btn.getAttribute("data-nt-tab") || "important";
+          tabsEl.querySelectorAll(".view-tab").forEach((b) => {
+            const on = b === btn;
+            b.classList.toggle("is-active", on);
+            b.setAttribute("aria-selected", String(on));
+          });
+          updateCountsAndFilter();
+        });
+      });
+
+      unreadToggle?.addEventListener("click", () => {
+        unreadOnly = !unreadOnly;
+        unreadToggle.classList.toggle("is-active", unreadOnly);
+        unreadToggle.setAttribute("aria-pressed", String(unreadOnly));
+        updateCountsAndFilter();
+      });
+
+      markAllBtn?.addEventListener("click", async () => {
+        const bucket = activeTab === "important" || activeTab === "other" ? activeTab : undefined;
+        listEl.querySelectorAll(`.nt-row[data-nt-tab="${activeTab}"]`).forEach((row) => {
+          row.setAttribute("data-nt-read", "1");
+          row.classList.remove("is-unread");
+          row.classList.add("is-read");
+        });
+        updateCountsAndFilter();
+        await fetch("/api/app/notifications", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "mark_all_read", bucket }),
+        });
+        window.__adaptifRefreshNotifBadge?.();
+      });
+
+      clearAllBtn?.addEventListener("click", async () => {
+        const bucket = activeTab === "important" || activeTab === "other" ? activeTab : undefined;
+        listEl.querySelectorAll(`.nt-row[data-nt-tab="${activeTab}"]`).forEach((row) => {
+          row.setAttribute("data-nt-tab", "cleared");
+          row.setAttribute("data-nt-read", "1");
+          row.classList.remove("is-unread");
+          row.classList.add("is-read");
+        });
+        updateCountsAndFilter();
+        await fetch("/api/app/notifications", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "clear_all", bucket }),
+        });
+        window.__adaptifRefreshNotifBadge?.();
+      });
+
+      listEl.addEventListener("click", async (e) => {
+        const link = e.target.closest?.(".nt-main-link");
+        const row = e.target.closest?.(".nt-row");
+        if (!row) return;
+        const id = row.getAttribute("data-nt-id");
+
+        if (link && row.getAttribute("data-nt-read") === "0") {
+          row.setAttribute("data-nt-read", "1");
+          row.classList.remove("is-unread");
+          row.classList.add("is-read");
+          fetch(`/api/app/notifications/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ isRead: true }),
+          }).then(() => window.__adaptifRefreshNotifBadge?.());
+          return;
+        }
+
+        const btn = e.target.closest?.("[data-nt-action]");
+        if (!btn) return;
+        e.preventDefault();
+        const act = btn.getAttribute("data-nt-action");
+
+        if (act === "toggle-read") {
+          const nextRead = row.getAttribute("data-nt-read") !== "1";
+          row.setAttribute("data-nt-read", nextRead ? "1" : "0");
+          row.classList.toggle("is-read", nextRead);
+          row.classList.toggle("is-unread", !nextRead);
+          updateCountsAndFilter();
+          await fetch(`/api/app/notifications/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ isRead: nextRead }),
+          });
+        } else if (act === "clear") {
+          row.setAttribute("data-nt-tab", "cleared");
+          row.setAttribute("data-nt-read", "1");
+          row.classList.remove("is-unread");
+          row.classList.add("is-read");
+          updateCountsAndFilter();
+          await fetch(`/api/app/notifications/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ isCleared: true, isRead: true }),
+          });
+        } else if (act === "restore") {
+          const origBucket = row.getAttribute("data-nt-bucket") || "important";
+          row.setAttribute("data-nt-tab", origBucket);
+          updateCountsAndFilter();
+          await fetch(`/api/app/notifications/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ isCleared: false, snoozedUntil: null }),
+          });
+        } else if (act === "snooze-1h") {
+          const until = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+          row.setAttribute("data-nt-tab", "snoozed");
+          updateCountsAndFilter();
+          await fetch(`/api/app/notifications/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ snoozedUntil: until }),
+          });
+        }
+        window.__adaptifRefreshNotifBadge?.();
+      });
+
+      updateCountsAndFilter();
+    }
+
+    initNotificationsPage();
+  })();
+</script>
+</AppLayout>

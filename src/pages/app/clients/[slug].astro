@@ -1,0 +1,417 @@
+---
+import AppLayout from "../../../layouts/AppLayout.astro";
+import { getAppSessionUser } from "../../../lib/app/auth";
+import { ensureAppSchema, getAppSql } from "../../../lib/app/db";
+import { hasPermission } from "../../../lib/app/permissions";
+
+export const prerender = false;
+
+const user = await getAppSessionUser(Astro.cookies);
+if (!user) {
+  return Astro.redirect("/app/login");
+}
+
+const slug = Astro.params.slug || "";
+await ensureAppSchema();
+const sql = getAppSql();
+
+const accountRows = await sql`
+  SELECT *
+  FROM app_client_accounts
+  WHERE slug = ${slug}
+  LIMIT 1
+`;
+const account = accountRows[0];
+if (!account) {
+  return Astro.redirect("/app/clients");
+}
+
+const accountId = Number(account.id);
+const canSeeAllClients =
+  user.role !== "client" && hasPermission(user, "view_all_clients");
+const showInternal = user.role !== "client" && hasPermission(user, "view_all_tickets");
+
+const [accountMemberRows, brandAccessRows] = await Promise.all([
+  sql`
+    SELECT 1 FROM app_account_members
+    WHERE account_id = ${accountId} AND user_id = ${user.id}
+    LIMIT 1
+  `,
+  sql`
+    SELECT c.id
+    FROM app_clients c
+    INNER JOIN app_client_members cm ON cm.client_id = c.id
+    WHERE c.account_id = ${accountId} AND cm.user_id = ${user.id}
+    LIMIT 1
+  `,
+]);
+
+const isAccountMember = accountMemberRows.length > 0;
+const hasBrandAccess = brandAccessRows.length > 0;
+if (!canSeeAllClients && !isAccountMember && !hasBrandAccess) {
+  return Astro.redirect("/app/clients");
+}
+
+const restrictToAssignedBrands = !canSeeAllClients && !isAccountMember;
+
+const [brands, tickets, members, chatRooms] = await Promise.all([
+  restrictToAssignedBrands
+    ? sql`
+        SELECT c.*,
+               COUNT(t.id) FILTER (
+                 WHERE t.parent_ticket_id IS NULL
+                   AND (${showInternal} OR t.is_internal_only = false)
+               )::int AS ticket_count
+        FROM app_clients c
+        INNER JOIN app_client_members cm ON cm.client_id = c.id AND cm.user_id = ${user.id}
+        LEFT JOIN app_tickets t ON t.client_id = c.id
+        WHERE c.account_id = ${accountId}
+        GROUP BY c.id
+        ORDER BY c.name ASC
+      `
+    : sql`
+        SELECT c.*,
+               COUNT(t.id) FILTER (
+                 WHERE t.parent_ticket_id IS NULL
+                   AND (${showInternal} OR t.is_internal_only = false)
+               )::int AS ticket_count
+        FROM app_clients c
+        LEFT JOIN app_tickets t ON t.client_id = c.id
+        WHERE c.account_id = ${accountId}
+        GROUP BY c.id
+        ORDER BY c.name ASC
+      `,
+
+  restrictToAssignedBrands
+    ? sql`
+        SELECT t.id, t.title, t.priority, t.due_date, t.created_at, t.is_internal_only,
+               c.id AS brand_id, c.name AS brand_name, c.slug AS brand_slug, c.brand_color,
+               s.name AS status_name, s.slug AS status_slug, s.color AS status_color,
+               u.name AS assignee_name
+        FROM app_tickets t
+        INNER JOIN app_clients c ON c.id = t.client_id
+        INNER JOIN app_client_members cm ON cm.client_id = c.id AND cm.user_id = ${user.id}
+        LEFT JOIN app_statuses s ON s.id = t.status_id
+        LEFT JOIN app_users u ON u.id = t.assignee_id
+        WHERE c.account_id = ${accountId}
+          AND t.parent_ticket_id IS NULL
+          AND (${showInternal} OR t.is_internal_only = false)
+        ORDER BY t.created_at DESC
+      `
+    : sql`
+        SELECT t.id, t.title, t.priority, t.due_date, t.created_at, t.is_internal_only,
+               c.id AS brand_id, c.name AS brand_name, c.slug AS brand_slug, c.brand_color,
+               s.name AS status_name, s.slug AS status_slug, s.color AS status_color,
+               u.name AS assignee_name
+        FROM app_tickets t
+        INNER JOIN app_clients c ON c.id = t.client_id
+        LEFT JOIN app_statuses s ON s.id = t.status_id
+        LEFT JOIN app_users u ON u.id = t.assignee_id
+        WHERE c.account_id = ${accountId}
+          AND t.parent_ticket_id IS NULL
+          AND (${showInternal} OR t.is_internal_only = false)
+        ORDER BY t.created_at DESC
+      `,
+
+  sql`
+    SELECT DISTINCT u.id, u.name, u.email, u.role
+    FROM app_users u
+    LEFT JOIN app_account_members am ON am.user_id = u.id AND am.account_id = ${accountId}
+    LEFT JOIN app_client_members cm ON cm.user_id = u.id
+    LEFT JOIN app_clients c ON c.id = cm.client_id AND c.account_id = ${accountId}
+    WHERE u.is_active = true
+      AND (am.account_id IS NOT NULL OR c.id IS NOT NULL)
+    ORDER BY u.name ASC
+  `,
+
+  sql`
+    SELECT id, name
+    FROM app_chat_rooms
+    WHERE account_id = ${accountId}
+    ORDER BY id ASC
+    LIMIT 1
+  `,
+]);
+
+const openTicketsCount = tickets.filter((t: any) => String(t.status_slug || "") !== "done").length;
+const chatRoom = chatRooms[0] || null;
+const uniqueStatuses = Array.from(
+  new Map(
+    tickets
+      .filter((t: any) => t.status_name)
+      .map((t: any) => [String(t.status_slug || t.status_name), { name: String(t.status_name), slug: String(t.status_slug || t.status_name) }])
+  ).values()
+);
+
+const createdDateLabel = account.created_at
+  ? new Date(account.created_at).toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    })
+  : "";
+---
+
+<AppLayout title={`${account.name} — Client Profile`} user={user} activeSection="workspace">
+  <div class="cp-breadcrumb">
+    <a href="/app/clients" data-astro-prefetch="hover" class="app-btn-ghost cp-back-btn">
+      ← Clients
+    </a>
+  </div>
+
+  <!-- CLIENT PROFILE CARD -->
+  <section class="cp-profile-card">
+    <div class="cp-profile-top">
+      <div class="cp-profile-identity">
+        <div class="cp-avatar">
+          {String(account.name || "CL").slice(0, 2).toUpperCase()}
+        </div>
+        <div>
+          <div class="cp-title-row">
+            <h1 class="cp-title">{account.name}</h1>
+            <span class={`cp-status-pill ${account.status === "active" ? "is-active" : ""}`}>
+              {account.status || "active"}
+            </span>
+          </div>
+          <div class="cp-meta-line">
+            <span>/{account.slug}</span>
+            {account.contact_email && (
+              <>
+                <span class="cp-sep">·</span>
+                <a href={`mailto:${account.contact_email}`} class="cp-email-link">{account.contact_email}</a>
+              </>
+            )}
+            {createdDateLabel && (
+              <>
+                <span class="cp-sep">·</span>
+                <span>Client since {createdDateLabel}</span>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {chatRoom && (
+        <a href={`/app/chat/${chatRoom.id}`} data-astro-prefetch="hover" class="app-btn-primary cp-chat-btn">
+          Open Client Chat
+        </a>
+      )}
+    </div>
+
+    <div class="cp-kpi-grid">
+      <div class="cp-kpi">
+        <span class="cp-kpi-label">Brands</span>
+        <strong class="cp-kpi-val">{brands.length}</strong>
+      </div>
+      <div class="cp-kpi">
+        <span class="cp-kpi-label">Open Tickets</span>
+        <strong class="cp-kpi-val">{openTicketsCount}</strong>
+      </div>
+      <div class="cp-kpi">
+        <span class="cp-kpi-label">Total Tickets</span>
+        <strong class="cp-kpi-val">{tickets.length}</strong>
+      </div>
+      <div class="cp-kpi">
+        <span class="cp-kpi-label">Assigned Members</span>
+        <strong class="cp-kpi-val">{members.length}</strong>
+      </div>
+    </div>
+
+    {members.length > 0 && (
+      <div class="cp-members-row">
+        <span class="cp-members-label">Team & Contacts</span>
+        <div class="cp-members-list">
+          {members.map((m: any) => (
+            <span class="cp-member-chip" title={m.email}>
+              <span class="cp-member-initials">{String(m.name || "U").slice(0, 2).toUpperCase()}</span>
+              <span>{m.name}</span>
+              <span class="cp-member-role">{m.role}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+    )}
+  </section>
+
+  <!-- BRANDS SECTION -->
+  <section class="cp-section">
+    <div class="cp-section-head">
+      <h2 class="cp-section-title">Brands</h2>
+      <span class="cp-section-count">{brands.length}</span>
+    </div>
+
+    {brands.length === 0 ? (
+      <div class="cp-empty">
+        <p>No brands associated with this client yet.</p>
+      </div>
+    ) : (
+      <div class="cp-brands-list">
+        {brands.map((b: any) => (
+          <div class="cp-brand-card">
+            <a href={`/app/brands/${b.slug}`} data-astro-prefetch="hover" class="cp-brand-main">
+              <div class="cp-brand-top">
+                <div
+                  class="cp-brand-avatar"
+                  style={`background:${b.brand_color || "#48C8FF"}22;border-color:${b.brand_color || "#48C8FF"}66;color:${b.brand_color || "#48C8FF"}`}
+                >
+                  {String(b.name || "B").slice(0, 2).toUpperCase()}
+                </div>
+                <div class="cp-brand-meta">
+                  <div class="cp-brand-title-line">
+                    <h3 class="cp-brand-name">{b.name}</h3>
+                    <span class="cp-brand-slug">/{b.slug}</span>
+                    {b.website_url && (
+                      <span class="cp-brand-web">· {String(b.website_url).replace(/^https?:\/\//, "")}</span>
+                    )}
+                  </div>
+                  {b.description && <p class="cp-brand-desc">{b.description}</p>}
+                </div>
+              </div>
+            </a>
+
+            <div class="cp-brand-right">
+              <span class="cp-brand-ticket-pill">{b.ticket_count} tickets</span>
+              <div class="cp-view-pills">
+                <a href={`/app/c/${b.slug}?view=kanban`} data-astro-prefetch="hover" class="cp-view-pill">Board</a>
+                <a href={`/app/c/${b.slug}?view=list`} data-astro-prefetch="hover" class="cp-view-pill">List</a>
+                <a href={`/app/c/${b.slug}?view=calendar`} data-astro-prefetch="hover" class="cp-view-pill">Calendar</a>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    )}
+  </section>
+
+  <!-- TICKETS SECTION -->
+  <section class="cp-section">
+    <div class="cp-section-head">
+      <div class="cp-section-head-left">
+        <h2 class="cp-section-title">Tickets</h2>
+        <span class="cp-section-count">{tickets.length}</span>
+      </div>
+
+      {tickets.length > 0 && (
+        <div class="cp-ticket-filters">
+          <input
+            id="ct-search"
+            type="search"
+            class="app-input cp-filter-input"
+            placeholder="Filter tickets..."
+            aria-label="Filter client tickets"
+          />
+          {brands.length > 1 && (
+            <select id="ct-brand-filter" class="app-select cp-filter-select" aria-label="Filter by brand">
+              <option value="">All brands</option>
+              {brands.map((b: any) => (
+                <option value={String(b.id)}>{b.name}</option>
+              ))}
+            </select>
+          )}
+          {uniqueStatuses.length > 1 && (
+            <select id="ct-status-filter" class="app-select cp-filter-select" aria-label="Filter by status">
+              <option value="">All statuses</option>
+              {uniqueStatuses.map((s) => (
+                <option value={s.slug}>{s.name}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+    </div>
+
+    {tickets.length === 0 ? (
+      <div class="cp-empty">
+        <p>No tickets found for this client.</p>
+      </div>
+    ) : (
+      <div id="ct-list" class="cp-tickets-card">
+        <div class="cp-ticket-header" aria-hidden="true">
+          <span class="cp-ticket-main">Ticket</span>
+          <div class="cp-ticket-meta">
+            <span class="cp-ticket-brand-head">Brand</span>
+            <span>Status</span>
+            <span>Priority</span>
+            <span>Assignee</span>
+            <span class="cp-ticket-due-head">Due Date</span>
+          </div>
+        </div>
+        {tickets.map((t: any) => {
+          const prio = String(t.priority || "medium").toLowerCase();
+          const dueLabel = t.due_date ? String(t.due_date).slice(0, 10) : "";
+          return (
+            <a
+              href={`/app/t/${t.id}`}
+              data-astro-prefetch="hover"
+              class="cp-ticket-row"
+              data-brand-id={String(t.brand_id)}
+              data-status-slug={String(t.status_slug || t.status_name || "")}
+              data-search={`${t.title} ${t.brand_name} ${t.assignee_name || ""} ${t.status_name || ""}`.toLowerCase()}
+            >
+              <div class="cp-ticket-main">
+                <span
+                  class="cp-status-dot"
+                  style={`background:${t.status_color || "#48C8FF"}`}
+                  title={t.status_name || "Status"}
+                ></span>
+                <span class="cp-ticket-title">{t.title}</span>
+              </div>
+
+              <div class="cp-ticket-meta">
+                <span class="cp-ticket-brand">
+                  <span class="cp-brand-dot" style={`background:${t.brand_color || "#48C8FF"}`}></span>
+                  <span>{t.brand_name}</span>
+                </span>
+                <span class="cp-ticket-status">{t.status_name || "—"}</span>
+                <span class={`cp-prio-badge prio-${prio}`}>{prio}</span>
+                <span class="cp-ticket-assignee">{t.assignee_name || "Unassigned"}</span>
+                <span class="cp-ticket-due">{dueLabel}</span>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+    )}
+
+    <div id="ct-no-results" class="cp-empty" hidden>
+      <p>No tickets match your filters.</p>
+    </div>
+  </section>
+
+<script is:inline>
+  (function () {
+    const searchEl = document.getElementById("ct-search");
+    const brandEl = document.getElementById("ct-brand-filter");
+    const statusEl = document.getElementById("ct-status-filter");
+    const listEl = document.getElementById("ct-list");
+    const emptyEl = document.getElementById("ct-no-results");
+    if (!listEl || listEl.dataset.bound === "1") return;
+    listEl.dataset.bound = "1";
+
+    const apply = () => {
+      const q = (searchEl?.value || "").trim().toLowerCase();
+      const brandId = brandEl?.value || "";
+      const statusSlug = statusEl?.value || "";
+      const rows = Array.from(listEl.querySelectorAll(".cp-ticket-row"));
+      let visible = 0;
+
+      for (const row of rows) {
+        const matchQ = !q || (row.getAttribute("data-search") || "").includes(q);
+        const matchB = !brandId || row.getAttribute("data-brand-id") === brandId;
+        const matchS = !statusSlug || row.getAttribute("data-status-slug") === statusSlug;
+        const ok = matchQ && matchB && matchS;
+        row.style.display = ok ? "" : "none";
+        if (ok) visible++;
+      }
+
+      listEl.style.display = visible > 0 ? "" : "none";
+      if (emptyEl) emptyEl.hidden = visible > 0;
+    };
+
+    searchEl?.addEventListener("input", apply);
+    brandEl?.addEventListener("change", apply);
+    statusEl?.addEventListener("change", apply);
+  })();
+</script>
+</AppLayout>
+

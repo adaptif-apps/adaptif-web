@@ -1,0 +1,671 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import { getAppSessionUser } from "../../lib/app/auth";
+import { ensureAppSchema, getAppSql } from "../../lib/app/db";
+import {
+  APP_PERMISSION_DEFINITIONS,
+  getDefaultPermissionsForRole,
+  hasPermission,
+  normalizePermissions,
+  type AppRole,
+} from "../../lib/app/permissions";
+
+export const prerender = false;
+
+const user = await getAppSessionUser(Astro.cookies);
+if (!user) {
+  return Astro.redirect("/app/login");
+}
+
+const canManagePermissions = hasPermission(user, "manage_permissions");
+const canSendInvitations = hasPermission(user, "send_invitations");
+
+if (!canManagePermissions && !canSendInvitations) {
+  return Astro.redirect("/app");
+}
+
+await ensureAppSchema();
+const sql = getAppSql();
+
+const [clients, users, invitations] = await Promise.all([
+  sql`SELECT id, name, slug FROM app_clients ORDER BY name ASC`,
+  canManagePermissions
+    ? sql`
+        SELECT u.id, u.email, u.name, u.role, u.permissions, u.is_active,
+               COALESCE(
+                 json_agg(cm.client_id) FILTER (WHERE cm.client_id IS NOT NULL),
+                 '[]'::json
+               ) AS client_ids
+        FROM app_users u
+        LEFT JOIN app_client_members cm ON cm.user_id = u.id
+        GROUP BY u.id
+        ORDER BY u.created_at ASC
+      `
+    : Promise.resolve([]),
+  canSendInvitations
+    ? sql`
+        SELECT i.id, i.email, i.name, i.role, i.status, i.token, i.created_at, c.name AS client_name
+        FROM app_invitations i
+        LEFT JOIN app_clients c ON c.id = i.client_id
+        ORDER BY i.created_at DESC
+        LIMIT 25
+      `
+    : Promise.resolve([]),
+]);
+
+const defaultClientPerms = getDefaultPermissionsForRole("client");
+const defaultEmployeePerms = getDefaultPermissionsForRole("employee");
+---
+
+<AppLayout title="Settings & Permissions — Adaptif App" user={user} activeSection="admin">
+  <div class="c-header">
+    <div class="c-brand-row">
+      <h1 class="c-title">Settings &amp; Permissions</h1>
+    </div>
+  </div>
+
+  <div class="adm-shell">
+    {canSendInvitations && (
+      <section class="adm-section">
+        <h2 class="section-title">Send Email Invitation</h2>
+        <p class="section-desc">
+          Invite a client right after payment (assigned Client role automatically) or add Adaptif team members.
+        </p>
+
+        <form id="invite-form" class="invite-form">
+          <div class="form-row-2">
+            <div class="field">
+              <label for="inv-email">Email address</label>
+              <input id="inv-email" name="email" type="email" class="app-input" placeholder="client@brand.com" required />
+            </div>
+            <div class="field">
+              <label for="inv-name">Name (optional)</label>
+              <input id="inv-name" name="name" type="text" class="app-input" placeholder="Contact name" />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="field">
+              <label for="inv-role">Access level</label>
+              <select id="inv-role" name="role" class="app-select">
+                <option value="client" selected>Client</option>
+                <option value="employee">Employee (Adaptif Team)</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="inv-client">Assigned Brand</label>
+              <select id="inv-client" name="clientId" class="app-select">
+                <option value="">— Select brand —</option>
+                {clients.map((c: any) => (
+                  <option value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div class="perm-box">
+            <div class="perm-box-title">Permissions included in this invitation</div>
+            <div id="inv-perms-grid" class="perms-grid">
+              {APP_PERMISSION_DEFINITIONS.map((perm) => (
+                <label class="perm-check">
+                  <input
+                    type="checkbox"
+                    name={`perm_${perm.key}`}
+                    data-perm-key={perm.key}
+                    checked={Boolean(defaultClientPerms[perm.key])}
+                  />
+                  <span>
+                    <strong>{perm.label}</strong>
+                    <small>{perm.description}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div id="inv-feedback" class="inv-feedback" hidden></div>
+
+          <button type="submit" class="app-btn-primary" style="align-self:flex-start;">
+            Send Invitation &amp; Generate Link
+          </button>
+        </form>
+
+        {invitations.length > 0 && (
+          <div class="recent-invites">
+            <h3>Recent invitations</h3>
+            <div class="invite-list">
+              {invitations.map((inv: any) => (
+                <div class="invite-item">
+                  <div>
+                    <strong>{inv.email}</strong>
+                    <span class="invite-meta">
+                      {inv.role} {inv.client_name ? `· ${inv.client_name}` : ""}
+                    </span>
+                  </div>
+                  <div class="invite-actions">
+                    <span class={`status-pill status-${inv.status}`}>{inv.status}</span>
+                    {inv.status === "pending" && (
+                      <button
+                        type="button"
+                        class="app-btn-ghost copy-invite-btn"
+                        data-invite-path={`/app/invite/${inv.token}`}
+                      >
+                        Copy link
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    )}
+
+    {canManagePermissions && (
+      <section class="adm-section">
+        <h2 class="section-title">User &amp; Permission Matrix</h2>
+        <p class="section-desc">
+          Check or uncheck individual permissions and save changes per user.
+        </p>
+
+        <div class="users-list">
+          {users.map((u: any) => {
+            const role = (u.role as AppRole) || "client";
+            const perms = normalizePermissions(role, u.permissions);
+            return (
+              <div class="user-perm-card" data-user-id={u.id}>
+                <div class="user-perm-head">
+                  <div class="adm-user-id">
+                    <span class="adm-user-avatar">{String(u.name || "").split(/\s+/).slice(0, 2).map((w: string) => w[0]?.toUpperCase() || "").join("")}</span>
+                    <div>
+                      <div class="user-perm-name">{u.name}</div>
+                      <div class="user-perm-email">{u.email}</div>
+                    </div>
+                  </div>
+                  <div class="user-perm-controls">
+                    <select class="app-select user-role-select" style="width:auto;padding:6px 10px;font-size:0.82rem;">
+                      <option value="admin" selected={role === "admin"}>Admin</option>
+                      <option value="employee" selected={role === "employee"}>Employee</option>
+                      <option value="client" selected={role === "client"}>Client</option>
+                    </select>
+                    <label class="active-toggle">
+                      <input type="checkbox" class="user-active-check" checked={Boolean(u.is_active)} />
+                      <span>Active</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="perms-grid">
+                  {APP_PERMISSION_DEFINITIONS.map((perm) => (
+                    <label class="perm-check compact">
+                      <input
+                        type="checkbox"
+                        class="user-perm-check"
+                        data-perm-key={perm.key}
+                        checked={Boolean(perms[perm.key])}
+                        disabled={role === "admin"}
+                      />
+                      <span>
+                        <strong>{perm.label}</strong>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+
+                <div class="user-perm-footer">
+                  <span class="user-save-status"></span>
+                  <button type="button" class="app-btn-primary save-user-perms-btn" style="padding:7px 16px;font-size:0.8rem;">
+                    Save permissions
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    )}
+  </div>
+
+<script
+  is:inline
+  data-astro-rerun
+  define:vars={{
+    defaultClientPerms,
+    defaultEmployeePerms,
+  }}
+>
+  (() => {
+    const invRoleSelect = document.getElementById("inv-role");
+    const invPermsGrid = document.getElementById("inv-perms-grid");
+    if (invRoleSelect && !invRoleSelect.dataset.bound) {
+      invRoleSelect.dataset.bound = "1";
+      invRoleSelect.addEventListener("change", () => {
+        const role = invRoleSelect.value;
+        const checks = invPermsGrid?.querySelectorAll("input[type='checkbox']") || [];
+        checks.forEach((cb) => {
+          const key = cb.dataset.permKey;
+          if (role === "admin") {
+            cb.checked = true;
+          } else if (role === "employee") {
+            cb.checked = Boolean(defaultEmployeePerms[key]);
+          } else {
+            cb.checked = Boolean(defaultClientPerms[key]);
+          }
+        });
+      });
+    }
+
+    const inviteForm = document.getElementById("invite-form");
+    const invFeedback = document.getElementById("inv-feedback");
+    if (inviteForm && !inviteForm.dataset.bound) {
+      inviteForm.dataset.bound = "1";
+      inviteForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        invFeedback.hidden = true;
+
+        const formData = new FormData(inviteForm);
+        const permissions = {};
+        invPermsGrid?.querySelectorAll("input[type='checkbox']").forEach((cb) => {
+          permissions[cb.dataset.permKey] = cb.checked;
+        });
+
+        const payload = {
+          email: formData.get("email"),
+          name: formData.get("name"),
+          role: formData.get("role"),
+          clientId: formData.get("clientId") ? Number(formData.get("clientId")) : null,
+          permissions,
+        };
+
+        const res = await fetch("/api/app/invitations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        invFeedback.hidden = false;
+
+        if (!res.ok) {
+          invFeedback.className = "inv-feedback is-error";
+          invFeedback.textContent = data.error || "Failed to send invitation.";
+          return;
+        }
+
+        invFeedback.className = "inv-feedback is-ok";
+        invFeedback.textContent = "";
+        const prefix = data.emailSent
+          ? "Invitation email sent. Direct link: "
+          : `Invitation created (${data.emailError || "no email"}). Share this link: `;
+        invFeedback.appendChild(document.createTextNode(prefix));
+        const codeEl = document.createElement("code");
+        codeEl.textContent = String(data.inviteUrl || "");
+        invFeedback.appendChild(codeEl);
+      });
+    }
+
+    document.querySelectorAll(".copy-invite-btn").forEach((btn) => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", async () => {
+        try {
+          const url = window.location.origin + btn.dataset.invitePath;
+          await navigator.clipboard.writeText(url);
+          const old = btn.textContent;
+          btn.textContent = "Copied ✓";
+          setTimeout(() => (btn.textContent = old), 1800);
+        } catch {}
+      });
+    });
+
+    document.querySelectorAll(".user-perm-card").forEach((card) => {
+      if (card.dataset.bound) return;
+      card.dataset.bound = "1";
+      const userId = Number(card.dataset.userId);
+      const roleSelect = card.querySelector(".user-role-select");
+      const activeCheck = card.querySelector(".user-active-check");
+      const saveBtn = card.querySelector(".save-user-perms-btn");
+      const statusEl = card.querySelector(".user-save-status");
+      const permChecks = card.querySelectorAll(".user-perm-check");
+
+      roleSelect?.addEventListener("change", () => {
+        const isAdmin = roleSelect.value === "admin";
+        permChecks.forEach((cb) => {
+          cb.disabled = isAdmin;
+          if (isAdmin) cb.checked = true;
+        });
+      });
+
+      saveBtn?.addEventListener("click", async () => {
+        saveBtn.disabled = true;
+        statusEl.textContent = "Saving...";
+        const permissions = {};
+        permChecks.forEach((cb) => {
+          permissions[cb.dataset.permKey] = cb.checked;
+        });
+
+        const res = await fetch("/api/app/users", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId,
+            role: roleSelect.value,
+            isActive: activeCheck.checked,
+            permissions,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        saveBtn.disabled = false;
+        if (!res.ok) {
+          statusEl.textContent = data.error || "Error";
+          statusEl.style.color = "#fca5a5";
+          return;
+        }
+        statusEl.textContent = "Saved ✓";
+        statusEl.style.color = "#6ee7b7";
+        setTimeout(() => (statusEl.textContent = ""), 2200);
+      });
+    });
+  })();
+</script>
+</AppLayout>
+
+<style>
+  .c-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: 58px;
+    box-sizing: border-box;
+    margin: -28px -32px 0;
+    padding: 0 32px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  }
+
+  .c-brand-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .c-title {
+    font-family: var(--font-family-body);
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0;
+    color: var(--color-text-white);
+  }
+
+  .adm-shell {
+    max-width: 960px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .adm-section {
+    padding: 28px 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  }
+
+  .adm-section:last-child {
+    border-bottom: none;
+  }
+
+  .section-title {
+    margin: 0 0 4px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--color-text-white);
+  }
+
+  .section-desc {
+    margin: 0 0 20px;
+    font-size: 0.85rem;
+    color: var(--color-text-secondary);
+  }
+
+  .invite-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .form-row-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field label {
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+  }
+
+  .perm-box {
+    padding: 12px 0 4px;
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+  }
+
+  .perm-box-title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-text-muted);
+    margin-bottom: 10px;
+  }
+
+  .perms-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 6px 14px;
+  }
+
+  .perm-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 7px 6px;
+    border-radius: 8px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: background-color 140ms ease;
+  }
+
+  .perm-check:hover {
+    background: rgba(255, 255, 255, 0.035);
+  }
+
+  .perm-check input {
+    margin-top: 2px;
+    accent-color: #48C8FF;
+  }
+
+  .perm-check strong {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--color-text-primary);
+  }
+
+  .perm-check small {
+    display: block;
+    font-size: 0.73rem;
+    color: var(--color-text-muted);
+    line-height: 1.35;
+    margin-top: 2px;
+  }
+
+  .adm-user-id {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .adm-user-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    background: rgba(72, 200, 255, 0.14);
+    border: 1px solid rgba(72, 200, 255, 0.32);
+    color: #7dd3fc;
+    font-size: 0.75rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .inv-feedback {
+    padding: 11px 14px;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    word-break: break-all;
+  }
+
+  .inv-feedback.is-ok {
+    background: rgba(52, 211, 153, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    color: #a7f3d0;
+  }
+
+  .inv-feedback.is-error {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+  }
+
+  .recent-invites {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: var(--border-hairline);
+  }
+
+  .recent-invites h3 {
+    margin: 0 0 12px;
+    font-size: 0.95rem;
+  }
+
+  .invite-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .invite-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.025);
+    border: var(--border-hairline);
+    flex-wrap: wrap;
+  }
+
+  .invite-meta {
+    display: block;
+    font-size: 0.76rem;
+    color: var(--color-text-muted);
+  }
+
+  .invite-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .status-pill {
+    font-size: 0.72rem;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .status-pending {
+    background: rgba(251, 191, 36, 0.14);
+    color: #fde68a;
+  }
+
+  .status-accepted {
+    background: rgba(52, 211, 153, 0.14);
+    color: #6ee7b7;
+  }
+
+  .users-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .user-perm-card {
+    padding: 20px 0;
+    border-radius: 0;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .user-perm-card:last-child {
+    border-bottom: none;
+  }
+
+  .user-perm-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .user-perm-name {
+    font-weight: 600;
+    font-size: 0.96rem;
+  }
+
+  .user-perm-email {
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+  }
+
+  .user-perm-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .active-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .user-perm-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+  }
+
+  .user-save-status {
+    font-size: 0.8rem;
+  }
+</style>

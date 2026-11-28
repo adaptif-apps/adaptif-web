@@ -1,0 +1,180 @@
+---
+import AppLayout from "../../../layouts/AppLayout.astro";
+import { ensureAppSchema, getAppSql } from "../../../lib/app/db";
+
+export const prerender = false;
+
+const token = Astro.params.token || "";
+await ensureAppSchema();
+const sql = getAppSql();
+
+const rows = await sql`
+  SELECT i.*, c.name AS client_name
+  FROM app_invitations i
+  LEFT JOIN app_clients c ON c.id = i.client_id
+  WHERE i.token = ${token}
+  LIMIT 1
+`;
+
+const inv = rows[0] || null;
+const isExpired = inv ? new Date(inv.expires_at).getTime() < Date.now() : false;
+const isValid = Boolean(inv && inv.status === "pending" && !isExpired);
+---
+
+<AppLayout title="Accept Invitation — Adaptif App">
+  <section class="invite-shell">
+    <div class="app-card invite-card">
+      {!inv ? (
+        <div>
+          <span class="app-brand-tag">INVITATION</span>
+          <h1 class="invite-title">Invalid link</h1>
+          <p class="invite-sub">We couldn't find this invitation. Ask your Adaptif administrator for a new link.</p>
+        </div>
+      ) : !isValid ? (
+        <div>
+          <span class="app-brand-tag">INVITATION</span>
+          <h1 class="invite-title">Invitation expired or used</h1>
+          <p class="invite-sub">This invitation has already been used or expired. If you already created your account, sign in below.</p>
+          <a href="/app/login" class="app-btn-primary" style="margin-top: 16px; text-decoration: none;">
+            Go to Sign In
+          </a>
+        </div>
+      ) : (
+        <div>
+          <span class="app-brand-tag">WELCOME TO ADAPTIF</span>
+          <h1 class="invite-title">
+            {inv.client_name ? `${inv.client_name} Portal` : "Join Adaptif App"}
+          </h1>
+          <p class="invite-sub">
+            Invitation for <strong>{inv.email}</strong> · Role:{" "}
+            <strong>{inv.role === "admin" ? "Admin" : inv.role === "employee" ? "Adaptif Team" : "Client"}</strong>
+          </p>
+
+          <form id="accept-form" class="invite-form">
+            <input type="hidden" name="token" value={token} />
+
+            <div class="field">
+              <label for="name">Your name</label>
+              <input
+                id="name"
+                name="name"
+                type="text"
+                class="app-input"
+                value={inv.name || ""}
+                placeholder="e.g. Sarah Johnson"
+                required
+              />
+            </div>
+
+            <div class="field">
+              <label for="password">Create your password</label>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                class="app-input"
+                placeholder="At least 8 characters"
+                minlength="8"
+                required
+              />
+            </div>
+
+            <div id="invite-error" class="invite-error" hidden></div>
+
+            <button id="invite-submit" type="submit" class="app-btn-primary" style="width: 100%; padding: 12px 20px;">
+              Activate my access →
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  </section>
+</AppLayout>
+
+<script is:inline>
+  const form = document.getElementById("accept-form");
+  const errorBox = document.getElementById("invite-error");
+  const submitBtn = document.getElementById("invite-submit");
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    errorBox.hidden = true;
+    submitBtn.disabled = true;
+
+    const payload = Object.fromEntries(new FormData(form).entries());
+    try {
+      const res = await fetch("/api/app/invitations/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errorBox.textContent = data.error || "No se pudo activar tu cuenta.";
+        errorBox.hidden = false;
+        submitBtn.disabled = false;
+        return;
+      }
+      window.location.href = "/app";
+    } catch {
+      errorBox.textContent = "Error de conexión.";
+      errorBox.hidden = false;
+      submitBtn.disabled = false;
+    }
+  });
+</script>
+
+<style>
+  .invite-shell {
+    min-height: calc(100vh - 100px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .invite-card {
+    width: 100%;
+    max-width: 460px;
+    padding: 34px;
+  }
+
+  .invite-title {
+    font-family: var(--font-family-display);
+    font-size: 2.2rem;
+    font-weight: 400;
+    margin: 12px 0 8px;
+  }
+
+  .invite-sub {
+    color: var(--color-text-secondary);
+    font-size: 0.92rem;
+    line-height: 1.5;
+    margin: 0 0 22px;
+  }
+
+  .invite-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field label {
+    font-size: 0.82rem;
+    color: var(--color-text-secondary);
+  }
+
+  .invite-error {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    font-size: 0.85rem;
+  }
+</style>

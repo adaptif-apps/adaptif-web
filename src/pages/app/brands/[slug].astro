@@ -1,0 +1,475 @@
+---
+import AppLayout from "../../../layouts/AppLayout.astro";
+import { getAppSessionUser } from "../../../lib/app/auth";
+import { getClientBySlugForUser } from "../../../lib/app/access";
+import { ensureAppSchema, getAppSql } from "../../../lib/app/db";
+import { hasPermission } from "../../../lib/app/permissions";
+
+export const prerender = false;
+
+const user = await getAppSessionUser(Astro.cookies);
+if (!user) {
+  return Astro.redirect("/app/login");
+}
+
+const slug = Astro.params.slug || "";
+const brand = await getClientBySlugForUser(user, slug);
+if (!brand) {
+  return Astro.redirect("/app");
+}
+
+await ensureAppSchema();
+const sql = getAppSql();
+const brandId = Number(brand.id);
+const showInternal = user.role !== "client" && hasPermission(user, "view_all_tickets");
+const canManageClients = hasPermission(user, "manage_clients");
+
+const [accountRows, tickets, members, chatRooms] = await Promise.all([
+  brand.account_id
+    ? sql`
+        SELECT id, name, slug, contact_email, status
+        FROM app_client_accounts
+        WHERE id = ${Number(brand.account_id)}
+        LIMIT 1
+      `
+    : Promise.resolve([]),
+
+  sql`
+    SELECT t.id, t.title, t.priority, t.due_date, t.created_at, t.is_internal_only,
+           s.name AS status_name, s.slug AS status_slug, s.color AS status_color,
+           u.name AS assignee_name
+    FROM app_tickets t
+    LEFT JOIN app_statuses s ON s.id = t.status_id
+    LEFT JOIN app_users u ON u.id = t.assignee_id
+    WHERE t.client_id = ${brandId}
+      AND t.parent_ticket_id IS NULL
+      AND (${showInternal} OR t.is_internal_only = false)
+    ORDER BY t.created_at DESC
+  `,
+
+  sql`
+    SELECT DISTINCT u.id, u.name, u.email, u.role
+    FROM app_users u
+    LEFT JOIN app_client_members cm ON cm.user_id = u.id AND cm.client_id = ${brandId}
+    LEFT JOIN app_account_members am ON am.user_id = u.id AND am.account_id = ${brand.account_id ? Number(brand.account_id) : -1}
+    WHERE u.is_active = true
+      AND (cm.client_id IS NOT NULL OR am.account_id IS NOT NULL)
+    ORDER BY u.name ASC
+  `,
+
+  sql`
+    SELECT id, name
+    FROM app_chat_rooms
+    WHERE client_id = ${brandId}
+    ORDER BY id ASC
+    LIMIT 1
+  `,
+]);
+
+const account = accountRows[0] || null;
+const chatRoom = chatRooms[0] || null;
+const doneTicketsCount = tickets.filter((t: any) => String(t.status_slug || "") === "done").length;
+const openTicketsCount = tickets.length - doneTicketsCount;
+
+const uniqueStatuses = Array.from(
+  new Map(
+    tickets
+      .filter((t: any) => t.status_name)
+      .map((t: any) => [
+        String(t.status_slug || t.status_name),
+        { name: String(t.status_name), slug: String(t.status_slug || t.status_name) },
+      ])
+  ).values()
+);
+
+const createdDateLabel = brand.created_at
+  ? new Date(brand.created_at).toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    })
+  : "";
+
+const websiteHref = brand.website_url
+  ? /^https?:\/\//i.test(String(brand.website_url))
+    ? String(brand.website_url)
+    : `https://${brand.website_url}`
+  : "";
+const websiteDisplay = brand.website_url
+  ? String(brand.website_url).replace(/^https?:\/\//i, "")
+  : "";
+const brandColor = String(brand.brand_color || "#48C8FF");
+---
+
+<AppLayout title={`${brand.name} — Brand Profile`} user={user} activeSection="workspace">
+  <div class="cp-breadcrumb">
+    {account ? (
+      <a href={`/app/clients/${account.slug}`} data-astro-prefetch="hover" class="app-btn-ghost cp-back-btn">
+        ← {account.name}
+      </a>
+    ) : (
+      <a href="/app/clients" data-astro-prefetch="hover" class="app-btn-ghost cp-back-btn">
+        ← Clients
+      </a>
+    )}
+  </div>
+
+  <!-- BRAND PROFILE CARD -->
+  <section class="cp-profile-card">
+    <div class="cp-profile-top">
+      <div class="cp-profile-identity">
+        <div
+          class="cp-avatar"
+          style={`background:${brandColor}22;border-color:${brandColor}66;color:${brandColor}`}
+        >
+          {String(brand.name || "BR").slice(0, 2).toUpperCase()}
+        </div>
+        <div>
+          <div class="cp-title-row">
+            <h1 class="cp-title">{brand.name}</h1>
+            <span class={`cp-status-pill ${brand.status === "active" ? "is-active" : ""}`}>
+              {brand.status || "active"}
+            </span>
+          </div>
+          <div class="cp-meta-line">
+            <span>/{brand.slug}</span>
+            {account && (
+              <>
+                <span class="cp-sep">·</span>
+                <a href={`/app/clients/${account.slug}`} data-astro-prefetch="hover" class="cp-email-link">
+                  {account.name}
+                </a>
+              </>
+            )}
+            {websiteDisplay && (
+              <>
+                <span class="cp-sep">·</span>
+                <a href={websiteHref} target="_blank" rel="noopener noreferrer" class="cp-email-link">
+                  {websiteDisplay}
+                </a>
+              </>
+            )}
+            {createdDateLabel && (
+              <>
+                <span class="cp-sep">·</span>
+                <span>Created {createdDateLabel}</span>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div class="bp-actions">
+        <div class="cp-view-pills">
+          <a href={`/app/c/${brand.slug}?view=kanban`} data-astro-prefetch="hover" class="cp-view-pill">Board</a>
+          <a href={`/app/c/${brand.slug}?view=list`} data-astro-prefetch="hover" class="cp-view-pill">List</a>
+          <a href={`/app/c/${brand.slug}?view=calendar`} data-astro-prefetch="hover" class="cp-view-pill">Calendar</a>
+        </div>
+        {chatRoom && (
+          <a href={`/app/chat/${chatRoom.id}`} data-astro-prefetch="hover" class="app-btn-ghost bp-action-btn">
+            Brand Chat
+          </a>
+        )}
+        {canManageClients && (
+          <button id="bp-edit-btn" type="button" class="app-btn-primary bp-action-btn">
+            Edit Brand
+          </button>
+        )}
+      </div>
+    </div>
+
+    {brand.description && (
+      <p class="bp-description">{brand.description}</p>
+    )}
+
+    <div class="cp-kpi-grid">
+      <div class="cp-kpi">
+        <span class="cp-kpi-label">Open Tickets</span>
+        <strong class="cp-kpi-val">{openTicketsCount}</strong>
+      </div>
+      <div class="cp-kpi">
+        <span class="cp-kpi-label">Completed</span>
+        <strong class="cp-kpi-val">{doneTicketsCount}</strong>
+      </div>
+      <div class="cp-kpi">
+        <span class="cp-kpi-label">Total Tickets</span>
+        <strong class="cp-kpi-val">{tickets.length}</strong>
+      </div>
+      <div class="cp-kpi">
+        <span class="cp-kpi-label">Assigned Members</span>
+        <strong class="cp-kpi-val">{members.length}</strong>
+      </div>
+    </div>
+
+    <!-- TECHNICAL SHEET DETAILS -->
+    <div class="bp-specs-grid">
+      <div class="bp-spec-item">
+        <span class="bp-spec-label">Brand Color</span>
+        <span class="bp-spec-val bp-color-val">
+          <span class="bp-color-swatch" style={`background:${brandColor}`}></span>
+          <code>{brandColor}</code>
+        </span>
+      </div>
+      <div class="bp-spec-item">
+        <span class="bp-spec-label">Website</span>
+        <span class="bp-spec-val">
+          {websiteDisplay ? (
+            <a href={websiteHref} target="_blank" rel="noopener noreferrer" class="cp-email-link">
+              {websiteDisplay}
+            </a>
+          ) : (
+            <span class="bp-muted">Not set</span>
+          )}
+        </span>
+      </div>
+      <div class="bp-spec-item">
+        <span class="bp-spec-label">Client Account</span>
+        <span class="bp-spec-val">
+          {account ? (
+            <a href={`/app/clients/${account.slug}`} data-astro-prefetch="hover" class="cp-email-link">
+              {account.name}
+            </a>
+          ) : (
+            <span class="bp-muted">Unassigned</span>
+          )}
+        </span>
+      </div>
+      <div class="bp-spec-item">
+        <span class="bp-spec-label">Primary Contact</span>
+        <span class="bp-spec-val">
+          {account?.contact_email ? (
+            <a href={`mailto:${account.contact_email}`} class="cp-email-link">
+              {account.contact_email}
+            </a>
+          ) : (
+            <span class="bp-muted">Not set</span>
+          )}
+        </span>
+      </div>
+    </div>
+
+    {members.length > 0 && (
+      <div class="cp-members-row">
+        <span class="cp-members-label">Team & Contacts</span>
+        <div class="cp-members-list">
+          {members.map((m: any) => (
+            <span class="cp-member-chip" title={m.email}>
+              <span class="cp-member-initials">{String(m.name || "U").slice(0, 2).toUpperCase()}</span>
+              <span>{m.name}</span>
+              <span class="cp-member-role">{m.role}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+    )}
+  </section>
+
+  <!-- TICKETS SECTION -->
+  <section class="cp-section">
+    <div class="cp-section-head">
+      <div class="cp-section-head-left">
+        <h2 class="cp-section-title">Tickets</h2>
+        <span class="cp-section-count">{tickets.length}</span>
+      </div>
+
+      {tickets.length > 0 && (
+        <div class="cp-ticket-filters">
+          <input
+            id="bt-search"
+            type="search"
+            class="app-input cp-filter-input"
+            placeholder="Filter tickets..."
+            aria-label="Filter brand tickets"
+          />
+          {uniqueStatuses.length > 1 && (
+            <select id="bt-status-filter" class="app-select cp-filter-select" aria-label="Filter by status">
+              <option value="">All statuses</option>
+              {uniqueStatuses.map((s) => (
+                <option value={s.slug}>{s.name}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+    </div>
+
+    {tickets.length === 0 ? (
+      <div class="cp-empty">
+        <p>No tickets found for this brand.</p>
+      </div>
+    ) : (
+      <div id="bt-list" class="cp-tickets-card">
+        <div class="cp-ticket-header" aria-hidden="true">
+          <span class="cp-ticket-main">Ticket</span>
+          <div class="cp-ticket-meta">
+            <span>Status</span>
+            <span>Priority</span>
+            <span>Assignee</span>
+            <span class="cp-ticket-due-head">Due Date</span>
+          </div>
+        </div>
+        {tickets.map((t: any) => {
+          const prio = String(t.priority || "medium").toLowerCase();
+          const dueLabel = t.due_date ? String(t.due_date).slice(0, 10) : "";
+          return (
+            <a
+              href={`/app/t/${t.id}`}
+              data-astro-prefetch="hover"
+              class="cp-ticket-row"
+              data-status-slug={String(t.status_slug || t.status_name || "")}
+              data-search={`${t.title} ${t.assignee_name || ""} ${t.status_name || ""}`.toLowerCase()}
+            >
+              <div class="cp-ticket-main">
+                <span
+                  class="cp-status-dot"
+                  style={`background:${t.status_color || "#48C8FF"}`}
+                  title={t.status_name || "Status"}
+                ></span>
+                <span class="cp-ticket-title">{t.title}</span>
+              </div>
+
+              <div class="cp-ticket-meta">
+                <span class="cp-ticket-status">{t.status_name || "—"}</span>
+                <span class={`cp-prio-badge prio-${prio}`}>{prio}</span>
+                <span class="cp-ticket-assignee">{t.assignee_name || "Unassigned"}</span>
+                <span class="cp-ticket-due">{dueLabel}</span>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+    )}
+
+    <div id="bt-no-results" class="cp-empty" hidden>
+      <p>No tickets match your filters.</p>
+    </div>
+  </section>
+
+  {canManageClients && (
+    <dialog id="bp-edit-dialog" class="app-dialog">
+      <form id="bp-edit-form" class="app-card dialog-card" data-brand-id={String(brand.id)}>
+        <div class="dialog-head">
+          <h2>Edit Brand Profile</h2>
+          <button type="button" id="bp-edit-close" class="app-btn-ghost">Close</button>
+        </div>
+
+        <div class="field">
+          <label for="bp-name">Brand name</label>
+          <input id="bp-name" name="name" type="text" class="app-input" value={brand.name} required />
+        </div>
+
+        <div class="field">
+          <label for="bp-desc">Description</label>
+          <textarea id="bp-desc" name="description" class="app-textarea" rows="3">{brand.description || ""}</textarea>
+        </div>
+
+        <div class="field-row">
+          <div class="field" style="flex:1;">
+            <label for="bp-web">Website URL</label>
+            <input id="bp-web" name="websiteUrl" type="text" class="app-input" value={brand.website_url || ""} placeholder="https://example.com" />
+          </div>
+          <div class="field" style="width:120px;">
+            <label for="bp-color">Color</label>
+            <input id="bp-color" name="brandColor" type="color" class="app-input bp-color-input" value={brandColor} />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="bp-status">Status</label>
+          <select id="bp-status" name="status" class="app-select">
+            <option value="active" selected={brand.status === "active"}>Active</option>
+            <option value="paused" selected={brand.status === "paused"}>Paused</option>
+            <option value="archived" selected={brand.status === "archived"}>Archived</option>
+          </select>
+        </div>
+
+        <p id="bp-edit-err" class="bp-form-err" hidden></p>
+
+        <button type="submit" class="app-btn-primary" style="width:100%;">Save Changes</button>
+      </form>
+    </dialog>
+  )}
+
+<script is:inline>
+  (function () {
+    const searchEl = document.getElementById("bt-search");
+    const statusEl = document.getElementById("bt-status-filter");
+    const listEl = document.getElementById("bt-list");
+    const emptyEl = document.getElementById("bt-no-results");
+
+    if (listEl && listEl.dataset.bound !== "1") {
+      listEl.dataset.bound = "1";
+      const apply = () => {
+        const q = (searchEl?.value || "").trim().toLowerCase();
+        const statusSlug = statusEl?.value || "";
+        const rows = Array.from(listEl.querySelectorAll(".cp-ticket-row"));
+        let visible = 0;
+
+        for (const row of rows) {
+          const matchQ = !q || (row.getAttribute("data-search") || "").includes(q);
+          const matchS = !statusSlug || row.getAttribute("data-status-slug") === statusSlug;
+          const ok = matchQ && matchS;
+          row.style.display = ok ? "" : "none";
+          if (ok) visible++;
+        }
+
+        listEl.style.display = visible > 0 ? "" : "none";
+        if (emptyEl) emptyEl.hidden = visible > 0;
+      };
+
+      searchEl?.addEventListener("input", apply);
+      statusEl?.addEventListener("change", apply);
+    }
+
+    const editBtn = document.getElementById("bp-edit-btn");
+    const dialog = document.getElementById("bp-edit-dialog");
+    const closeBtn = document.getElementById("bp-edit-close");
+    const form = document.getElementById("bp-edit-form");
+    const errEl = document.getElementById("bp-edit-err");
+
+    if (editBtn && !editBtn.dataset.bound) {
+      editBtn.dataset.bound = "1";
+      editBtn.addEventListener("click", () => dialog?.showModal());
+    }
+    if (closeBtn && !closeBtn.dataset.bound) {
+      closeBtn.dataset.bound = "1";
+      closeBtn.addEventListener("click", () => dialog?.close());
+    }
+
+    if (form && !form.dataset.bound) {
+      form.dataset.bound = "1";
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (errEl) errEl.hidden = true;
+
+        const brandId = form.getAttribute("data-brand-id");
+        const fd = new FormData(form);
+        const payload = {
+          name: String(fd.get("name") || "").trim(),
+          description: String(fd.get("description") || "").trim(),
+          websiteUrl: String(fd.get("websiteUrl") || "").trim(),
+          brandColor: String(fd.get("brandColor") || "#48C8FF").trim(),
+          status: String(fd.get("status") || "active").trim(),
+        };
+
+        const res = await fetch(`/api/app/clients/${brandId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          if (errEl) {
+            errEl.textContent = data?.error || "Error saving changes.";
+            errEl.hidden = false;
+          }
+          return;
+        }
+
+        window.location.reload();
+      });
+    }
+  })();
+</script>
+</AppLayout>

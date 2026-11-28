@@ -1,0 +1,342 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import { getAppSessionUser } from "../../lib/app/auth";
+import { canAccessClient } from "../../lib/app/access";
+import { ensureAppSchema, getAppSql } from "../../lib/app/db";
+import { hasPermission } from "../../lib/app/permissions";
+
+export const prerender = false;
+
+const user = await getAppSessionUser(Astro.cookies);
+if (!user) {
+  return Astro.redirect("/app/login");
+}
+
+await ensureAppSchema();
+const sql = getAppSql();
+
+const allBrands = await sql`
+  SELECT c.id, c.name, c.slug, c.brand_color, acc.name AS account_name
+  FROM app_clients c
+  LEFT JOIN app_client_accounts acc ON acc.id = c.account_id
+  WHERE c.status = 'active'
+  ORDER BY acc.name ASC NULLS LAST, c.name ASC
+`;
+
+const accessibleBrands: any[] = [];
+for (const b of allBrands) {
+  if (await canAccessClient(user, Number(b.id))) {
+    accessibleBrands.push(b);
+  }
+}
+
+const brandIds = accessibleBrands.map((b) => Number(b.id));
+const showInternal = user.role !== "client" && hasPermission(user, "view_all_tickets");
+
+const [statuses, tickets, members] = brandIds.length
+  ? await Promise.all([
+      sql`
+        SELECT id, client_id, name, slug, color, position
+        FROM app_statuses
+        WHERE client_id = ANY(${brandIds}) OR client_id IS NULL
+        ORDER BY position ASC, id ASC
+      `,
+      sql`
+        SELECT t.*,
+               u.name AS assignee_name,
+               s.name AS status_name,
+               s.slug AS status_slug,
+               s.color AS status_color,
+               c.name AS client_name,
+               c.slug AS client_slug,
+               c.brand_color AS client_color,
+               acc.name AS account_name
+        FROM app_tickets t
+        INNER JOIN app_clients c ON c.id = t.client_id
+        LEFT JOIN app_client_accounts acc ON acc.id = c.account_id
+        LEFT JOIN app_users u ON u.id = t.assignee_id
+        LEFT JOIN app_statuses s ON s.id = t.status_id
+        WHERE t.client_id = ANY(${brandIds})
+          AND (${showInternal} OR t.is_internal_only = false)
+        ORDER BY t.position ASC, t.created_at DESC
+      `,
+      sql`
+        SELECT DISTINCT u.id, u.name, u.role
+        FROM app_users u
+        LEFT JOIN app_client_members cm ON cm.user_id = u.id AND cm.client_id = ANY(${brandIds})
+        WHERE u.is_active = true
+          AND (cm.client_id IS NOT NULL OR u.role IN ('admin', 'employee'))
+        ORDER BY u.name ASC
+      `,
+    ])
+  : [[], [], []];
+
+const canCreate = hasPermission(user, "create_tickets") && accessibleBrands.length > 0;
+const canEdit = hasPermission(user, "edit_tickets");
+const canDelete = hasPermission(user, "delete_tickets");
+---
+
+<AppLayout title="Views — All Brands · Adaptif App" user={user} activeSection="workspace">
+  <div class="c-header">
+    <div class="c-brand-row">
+      <select id="views-brand-filter" class="app-select views-title-select" aria-label="Filter by brand">
+        <option value="">All Brands</option>
+        {accessibleBrands.map((b: any) => (
+          <option value={String(b.id)}>
+            {b.account_name ? `${b.account_name} › ${b.name}` : b.name}
+          </option>
+        ))}
+      </select>
+    </div>
+
+    <div class="c-actions">
+      <div class="view-tabs" role="tablist" aria-label="Views">
+        <button type="button" class="view-tab is-active" data-view="kanban">Board</button>
+        <button type="button" class="view-tab" data-view="list">List</button>
+        <button type="button" class="view-tab" data-view="calendar">Calendar</button>
+      </div>
+
+      {canCreate && (
+        <button id="btn-new-ticket" type="button" class="app-btn-primary">
+          + New Ticket
+        </button>
+      )}
+    </div>
+  </div>
+
+  <!-- VIEW: BOARD -->
+  <section id="view-kanban" class="view-panel">
+    <div id="kanban-board" class="kanban-board"></div>
+  </section>
+
+  <!-- VIEW: LIST -->
+  <section id="view-list" class="view-panel" hidden>
+    <div id="list-board" class="list-board"></div>
+  </section>
+
+  <!-- VIEW: CALENDAR -->
+  <section id="view-calendar" class="view-panel" hidden>
+    <div class="cal-toolbar">
+      <button id="cal-prev" type="button" class="app-btn-ghost">← Previous</button>
+      <h2 id="cal-month-label" class="cal-month-label"></h2>
+      <button id="cal-next" type="button" class="app-btn-ghost">Next →</button>
+    </div>
+    <div id="calendar-grid" class="calendar-grid"></div>
+  </section>
+
+  <!-- NEW TICKET MODAL -->
+  {canCreate && (
+    <dialog id="new-ticket-dialog" class="app-dialog">
+      <form id="new-ticket-form" class="app-card dialog-card">
+        <div class="dialog-head">
+          <h2>New Ticket</h2>
+          <button type="button" id="close-new-ticket" class="app-btn-ghost">Close</button>
+        </div>
+
+        <div class="field">
+          <label for="nt-brand">Brand</label>
+          <select id="nt-brand" name="clientId" class="app-select">
+            {accessibleBrands.map((b: any) => (
+              <option value={b.id}>{b.account_name ? `${b.account_name} › ${b.name}` : b.name}</option>
+            ))}
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="nt-title">Ticket title</label>
+          <input id="nt-title" name="title" type="text" class="app-input" placeholder="e.g. Homepage & Hero Design" required />
+        </div>
+
+        <div class="field">
+          <label for="nt-desc">Description</label>
+          <textarea id="nt-desc" name="description" data-richtext="description" class="app-textarea" rows="3" placeholder="Details, links, or deliverables"></textarea>
+        </div>
+
+        <div class="field-row">
+          <div class="field" style="flex:1;">
+            <label for="nt-status">Status</label>
+            <select id="nt-status" name="statusId" class="app-select"></select>
+          </div>
+          <div class="field" style="flex:1;">
+            <label for="nt-priority">Priority</label>
+            <select id="nt-priority" name="priority" class="app-select">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field" style="flex:1;">
+            <label for="nt-assignee">Assignee</label>
+            <select id="nt-assignee" name="assigneeId" class="app-select">
+              <option value="">Unassigned</option>
+              {members.map((m: any) => (
+                <option value={m.id}>{m.name}</option>
+              ))}
+            </select>
+          </div>
+          <div class="field" style="flex:1;">
+            <label for="nt-due">Due date</label>
+            <input id="nt-due" name="dueDate" type="date" class="app-input" />
+          </div>
+        </div>
+
+        {user.role !== "client" && (
+          <label class="internal-check">
+            <input type="checkbox" name="isInternalOnly" />
+            <span>Internal only (hidden from client)</span>
+          </label>
+        )}
+
+        <p id="nt-error" class="form-error" hidden></p>
+        <div class="dialog-foot">
+          <button type="submit" class="app-btn-primary">Create ticket</button>
+        </div>
+      </form>
+    </dialog>
+  )}
+
+  <!-- UNIFIED TICKET VIEW DOCK (Side Panel <-> Full-Screen Split-Pane) -->
+  <aside id="ticket-dock" class="tfs-dock" aria-label="Ticket workspace" hidden>
+    <div id="ticket-dock-inner" class="tfs-dock-inner"></div>
+  </aside>
+
+  <script
+    is:inline
+    data-astro-rerun
+    define:vars={{
+      initialTickets: tickets,
+      initialStatuses: statuses,
+      membersList: members,
+      brandsList: accessibleBrands,
+      userRole: user.role,
+      canEdit,
+      canDelete,
+      canCreate,
+    }}
+  >
+    (() => {
+      const cfg = {
+        mode: "global",
+        initialTickets,
+        initialStatuses,
+        membersList,
+        brandsList,
+        userRole,
+        canEdit,
+        canDelete,
+        canCreate,
+      };
+      if (window.AdaptifBoardWorkspace) {
+        window.AdaptifBoardWorkspace.mount(cfg);
+      } else {
+        window.__adaptifPendingBoardConfig = cfg;
+      }
+    })();
+  </script>
+</AppLayout>
+
+<style is:global>
+  .views-title-select.app-cselect-trigger {
+    width: auto;
+    border: none;
+    background-color: transparent;
+    padding: 4px 28px 4px 4px;
+    font-family: var(--font-family-body);
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--color-text-white);
+    background-position: right 4px center;
+    border-radius: 8px;
+    transition: background-color 150ms ease;
+  }
+
+  .views-title-select.app-cselect-trigger:hover,
+  .views-title-select.app-cselect-trigger.is-open {
+    background-color: rgba(255, 255, 255, 0.05);
+    box-shadow: none;
+  }
+
+  .v-brand-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px 2px 3px;
+    border-radius: 9999px;
+    background: rgba(15, 23, 42, 0.7);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .v-brand-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    border: 1px solid;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.56rem;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .l-row.l-row-global {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) 150px 96px 150px 96px;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+    color: var(--color-text-primary);
+  }
+
+  .l-row-global .l-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+    color: var(--color-text-white);
+  }
+
+  .l-row-global .v-brand-chip,
+  .l-row-global .prio-badge {
+    justify-self: start;
+  }
+
+  .l-row-global .l-assignee {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.82rem;
+    color: var(--color-text-secondary);
+  }
+
+  .l-row-global .l-due {
+    text-align: right;
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 860px) {
+    .l-row-global {
+      grid-template-columns: 1fr auto;
+    }
+    .l-row-global .l-assignee,
+    .l-row-global .l-due {
+      display: none;
+    }
+  }
+</style>

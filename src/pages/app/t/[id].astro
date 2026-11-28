@@ -1,0 +1,1045 @@
+---
+import AppLayout from "../../../layouts/AppLayout.astro";
+import { getAppSessionUser } from "../../../lib/app/auth";
+import { canAccessClient } from "../../../lib/app/access";
+import { ensureAppSchema, getAppSql } from "../../../lib/app/db";
+import { hasPermission } from "../../../lib/app/permissions";
+import { sanitizeRichHtml } from "../../../lib/app/richtext";
+import { getTicketLinkIconSvg, normalizeTicketLinks, renderTicketLinkIconHtml } from "../../../lib/app/ticketLinks";
+
+export const prerender = false;
+
+const user = await getAppSessionUser(Astro.cookies);
+if (!user) {
+  return Astro.redirect("/app/login");
+}
+
+const ticketId = Number(Astro.params.id);
+if (!ticketId) {
+  return Astro.redirect("/app");
+}
+
+await ensureAppSchema();
+const sql = getAppSql();
+
+const rows = await sql`
+  SELECT t.*,
+         c.name AS client_name,
+         c.slug AS client_slug,
+         c.brand_color AS client_color,
+         c.website_url AS client_website_url,
+         acc.name AS account_name,
+         cr.id AS brand_chat_room_id,
+         pt.title AS parent_title,
+         u.name AS assignee_name,
+         s.name AS status_name,
+         s.color AS status_color
+  FROM app_tickets t
+  INNER JOIN app_clients c ON c.id = t.client_id
+  LEFT JOIN app_client_accounts acc ON acc.id = c.account_id
+  LEFT JOIN LATERAL (
+    SELECT id FROM app_chat_rooms
+    WHERE client_id = t.client_id AND type = 'client'
+    ORDER BY id ASC
+    LIMIT 1
+  ) cr ON true
+  LEFT JOIN app_tickets pt ON pt.id = t.parent_ticket_id
+  LEFT JOIN app_users u ON u.id = t.assignee_id
+  LEFT JOIN app_statuses s ON s.id = t.status_id
+  WHERE t.id = ${ticketId}
+  LIMIT 1
+`;
+
+const ticket = rows[0];
+if (!ticket) {
+  return Astro.redirect("/app");
+}
+
+const allowed = await canAccessClient(user, Number(ticket.client_id));
+const showInternal = user.role !== "client" && hasPermission(user, "view_all_tickets");
+if (!allowed || (ticket.is_internal_only && !showInternal)) {
+  return Astro.redirect("/app");
+}
+
+const clientId = Number(ticket.client_id);
+const [statuses, subTickets, comments, attachments, members, activityRows, watcherRows, watcherCountRows] = await Promise.all([
+  sql`
+    SELECT id, name, slug, color, position
+    FROM app_statuses
+    WHERE client_id = ${clientId} OR client_id IS NULL
+    ORDER BY position ASC, id ASC
+  `,
+  sql`
+    SELECT t.*, u.name AS assignee_name, s.name AS status_name, s.color AS status_color
+    FROM app_tickets t
+    LEFT JOIN app_users u ON u.id = t.assignee_id
+    LEFT JOIN app_statuses s ON s.id = t.status_id
+    WHERE t.parent_ticket_id = ${ticketId}
+      AND (${showInternal} OR t.is_internal_only = false)
+    ORDER BY t.position ASC, t.created_at ASC
+  `,
+  sql`
+    SELECT c.*, u.name AS author_name, u.role AS author_role
+    FROM app_ticket_comments c
+    LEFT JOIN app_users u ON u.id = c.user_id
+    WHERE c.ticket_id = ${ticketId}
+      AND (${user.role !== "client"} OR c.is_internal = false)
+    ORDER BY c.created_at ASC
+  `,
+  sql`
+    SELECT a.*, u.name AS uploader_name
+    FROM app_ticket_attachments a
+    LEFT JOIN app_users u ON u.id = a.uploaded_by
+    WHERE a.ticket_id = ${ticketId}
+    ORDER BY a.created_at DESC
+  `,
+  sql`
+    SELECT DISTINCT u.id, u.name, u.email, u.role
+    FROM app_users u
+    LEFT JOIN app_client_members cm ON cm.user_id = u.id AND cm.client_id = ${clientId}
+    WHERE u.is_active = true
+      AND (cm.client_id IS NOT NULL OR u.role IN ('admin', 'employee'))
+    ORDER BY u.name ASC
+  `,
+  sql`
+    SELECT act.*, u.name AS actor_name, u.role AS actor_role
+    FROM app_ticket_activity act
+    LEFT JOIN app_users u ON u.id = act.user_id
+    WHERE act.ticket_id = ${ticketId}
+      AND (${user.role !== "client"} OR act.is_internal = false)
+    ORDER BY act.created_at ASC
+  `,
+  sql`
+    SELECT muted FROM app_ticket_watchers
+    WHERE ticket_id = ${ticketId} AND user_id = ${user.id}
+    LIMIT 1
+  `,
+  sql`
+    SELECT COUNT(*)::int AS cnt FROM app_ticket_watchers
+    WHERE ticket_id = ${ticketId} AND muted = false
+  `,
+]);
+
+const watchState = watcherRows[0] ? (watcherRows[0].muted ? "muted" : "watching") : "default";
+const watcherCount = Number(watcherCountRows[0]?.cnt || 0);
+
+const canCreate = hasPermission(user, "create_tickets");
+const canEdit = hasPermission(user, "edit_tickets");
+const canDelete = hasPermission(user, "delete_tickets");
+const formattedDueDate = ticket.due_date
+  ? ticket.due_date instanceof Date
+    ? ticket.due_date.toISOString().slice(0, 10)
+    : String(ticket.due_date).slice(0, 10)
+  : "";
+
+const ticketLinks = normalizeTicketLinks(ticket.links);
+const brandChatRoomId = ticket.brand_chat_room_id ? Number(ticket.brand_chat_room_id) : null;
+const brandWebsiteUrl = String(ticket.client_website_url || "").trim();
+const safeBrandSite = brandWebsiteUrl
+  ? (/^https?:\/\//i.test(brandWebsiteUrl) ? brandWebsiteUrl : `https://${brandWebsiteUrl}`)
+  : "";
+
+let closeHref = `/app/c/${ticket.client_slug}`;
+const refererHeader = Astro.request.headers.get("referer");
+if (refererHeader) {
+  try {
+    const refUrl = new URL(refererHeader);
+    if (
+      refUrl.origin === Astro.url.origin &&
+      refUrl.pathname.startsWith("/app") &&
+      !refUrl.pathname.startsWith(`/app/t/${ticketId}`) &&
+      !refUrl.pathname.startsWith("/app/login")
+    ) {
+      closeHref = refUrl.pathname + refUrl.search;
+    }
+  } catch {}
+}
+
+type TimelineItem = {
+  kind: "comment" | "update";
+  id: string;
+  actor: string;
+  summary?: string;
+  bodyHtml?: string;
+  plainText: string;
+  isInternal: boolean;
+  createdAt: string;
+  count?: number;
+  items?: Array<{ actor: string; summary: string; createdAt: string }>;
+};
+
+const rawTimeline: TimelineItem[] = [
+  ...activityRows.map((a: any) => ({
+    kind: "update" as const,
+    id: `act-${a.id}`,
+    actor: a.actor_name || "Team",
+    summary: a.summary || a.action,
+    plainText: `${a.actor_name || "Team"} ${a.summary || a.action}`.toLowerCase(),
+    isInternal: Boolean(a.is_internal),
+    createdAt: a.created_at ? new Date(a.created_at).toISOString() : "",
+    count: 1,
+    items: [
+      {
+        actor: a.actor_name || "Team",
+        summary: a.summary || a.action,
+        createdAt: a.created_at ? new Date(a.created_at).toISOString() : "",
+      },
+    ],
+  })),
+  ...comments.map((c: any) => ({
+    kind: "comment" as const,
+    id: `cmt-${c.id}`,
+    actor: c.author_name || "User",
+    bodyHtml: sanitizeRichHtml(c.body),
+    plainText: `${c.author_name || "User"} ${String(c.body || "").replace(/<[^>]+>/g, " ")}`.toLowerCase(),
+    isInternal: Boolean(c.is_internal),
+    createdAt: c.created_at ? new Date(c.created_at).toISOString() : "",
+  })),
+].sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
+
+const timeline: TimelineItem[] = [];
+for (const item of rawTimeline) {
+  const prev = timeline[timeline.length - 1];
+  if (
+    item.kind === "update" &&
+    prev &&
+    prev.kind === "update" &&
+    prev.actor === item.actor &&
+    prev.summary === item.summary &&
+    prev.isInternal === item.isInternal
+  ) {
+    prev.count = (prev.count || 1) + 1;
+    if (!prev.items) prev.items = [];
+    if (item.items) prev.items.push(...item.items);
+    if (item.createdAt) prev.createdAt = item.createdAt;
+  } else {
+    timeline.push({ ...item, items: item.items ? [...item.items] : undefined });
+  }
+}
+
+if (timeline.length === 0 || !activityRows.some((a: any) => a.action === "created" || a.action === "subticket_created")) {
+  timeline.unshift({
+    kind: "update",
+    id: "act-init",
+    actor: "System",
+    summary: "created this ticket",
+    plainText: "system created this ticket",
+    isInternal: false,
+    createdAt: ticket.created_at ? new Date(ticket.created_at).toISOString() : "",
+    count: 1,
+  });
+}
+
+function formatShortTime(iso: string): string {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
+---
+
+<AppLayout title={`${ticket.title} — ${ticket.client_name} · Adaptif App`} user={user} activeSection="workspace">
+  <div class="tfs-workspace">
+    <!-- LEFT PRIMARY DOCUMENT PANE (Non-bento ClickUp Task View) -->
+    <div class="tfs-main-pane">
+      <div class="tfs-header">
+        <div class="tfs-breadcrumb">
+          <a href={`/app/c/${ticket.client_slug}`} data-astro-prefetch="hover" class="app-btn-ghost">
+            ← {ticket.account_name ? `${ticket.account_name} › ${ticket.client_name}` : ticket.client_name}
+          </a>
+          {ticket.parent_ticket_id && (
+            <a href={`/app/t/${ticket.parent_ticket_id}`} data-astro-prefetch="hover" class="app-btn-ghost">
+              {ticket.parent_title || "Parent ticket"}
+            </a>
+          )}
+          <span class="app-brand-tag">{ticket.parent_ticket_id ? "SUB-TICKET" : "TICKET"}</span>
+        </div>
+
+        <div class="tfs-actions">
+          <div id="tfs-watch-controls" class="tfs-watch-group" data-watch-state={watchState} data-watcher-count={String(watcherCount)}>
+            <button
+              id="tfs-watch-btn"
+              type="button"
+              class={`app-btn-ghost tfs-watch-btn ${watchState === "watching" ? "is-watching" : ""}`}
+              aria-pressed={watchState === "watching" ? "true" : "false"}
+              title={watchState === "watching" ? "Following this ticket" : "Watch this ticket"}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span id="tfs-watch-label">{watchState === "watching" ? `Following · ${watcherCount}` : `Watch · ${watcherCount}`}</span>
+            </button>
+            <button
+              id="tfs-mute-btn"
+              type="button"
+              class={`app-btn-ghost tfs-watch-btn ${watchState === "muted" ? "is-muted" : ""}`}
+              aria-pressed={watchState === "muted" ? "true" : "false"}
+              title={watchState === "muted" ? "Notifications muted for this ticket" : "Mute notifications for this ticket"}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+              <span id="tfs-mute-label">{watchState === "muted" ? "Muted" : "Mute"}</span>
+            </button>
+          </div>
+          {canDelete && (
+            <button id="tfs-delete-btn" type="button" class="app-btn-ghost" style="color:#fca5a5;border-color:rgba(239,68,68,0.35);">
+              Delete
+            </button>
+          )}
+        </div>
+      </div>
+
+      <form id="tfs-edit-form" class="tfs-doc-form">
+        <input
+          id="tfs-title"
+          name="title"
+          type="text"
+          class="tfs-title-bare"
+          value={ticket.title}
+          aria-label="Ticket title"
+          disabled={!canEdit}
+        />
+
+        <!-- Inline ClickUp-style Properties Strip -->
+        <div class="tfs-props-strip">
+          <div class="tfs-prop-item">
+            <label for="tfs-status" class="tfs-prop-label">Status</label>
+            <select id="tfs-status" name="statusId" class="app-select tfs-prop-control" disabled={!canEdit}>
+              {statuses.map((s: any) => (
+                <option value={s.id} selected={Number(s.id) === Number(ticket.status_id)}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+
+          <div class="tfs-prop-item">
+            <label for="tfs-priority" class="tfs-prop-label">Priority</label>
+            <select id="tfs-priority" name="priority" class="app-select tfs-prop-control" disabled={!canEdit}>
+              <option value="low" selected={ticket.priority === "low"}>Low</option>
+              <option value="medium" selected={ticket.priority === "medium"}>Medium</option>
+              <option value="high" selected={ticket.priority === "high"}>High</option>
+              <option value="urgent" selected={ticket.priority === "urgent"}>Urgent</option>
+            </select>
+          </div>
+
+          <div class="tfs-prop-item">
+            <label for="tfs-assignee" class="tfs-prop-label">Assignee</label>
+            <select id="tfs-assignee" name="assigneeId" class="app-select tfs-prop-control" disabled={!canEdit}>
+              <option value="">Unassigned</option>
+              {members.map((m: any) => (
+                <option value={m.id} selected={Number(m.id) === Number(ticket.assignee_id)}>{m.name}</option>
+              ))}
+            </select>
+          </div>
+
+          <div class="tfs-prop-item">
+            <label for="tfs-due" class="tfs-prop-label">Due date</label>
+            <input id="tfs-due" name="dueDate" type="date" class="app-input tfs-prop-control" value={formattedDueDate} disabled={!canEdit} />
+          </div>
+        </div>
+
+        <section class="tfs-section" id="tfs-links-section">
+          <div class="tfs-section-head">
+            <h2 class="tfs-section-label">Links</h2>
+            {canEdit && (
+              <button type="button" id="tfs-link-toggle" class="tfs-link-add-btn">+ Add link</button>
+            )}
+          </div>
+          <div id="tfs-links-grid" class="tfs-links-grid">
+            {brandChatRoomId && (
+              <div class="tfs-link-pill is-brand">
+                <a href={`/app/chat/${brandChatRoomId}`}>
+                  <Fragment set:html={getTicketLinkIconSvg("chat")} />
+                  <span>Brand Chat</span>
+                </a>
+              </div>
+            )}
+            {safeBrandSite && (
+              <div class="tfs-link-pill is-brand">
+                <a href={safeBrandSite} target="_blank" rel="noopener">
+                  <Fragment set:html={renderTicketLinkIconHtml("website", safeBrandSite)} />
+                  <span>Website</span>
+                </a>
+              </div>
+            )}
+            {ticketLinks.map((lnk, idx) => (
+              <div class="tfs-link-pill" data-link-idx={idx}>
+                <a href={lnk.url} target="_blank" rel="noopener">
+                  <Fragment set:html={renderTicketLinkIconHtml(lnk.label, lnk.url)} />
+                  <span>{lnk.label}</span>
+                </a>
+                {canEdit && (
+                  <button type="button" class="tfs-link-remove" data-remove-idx={idx} title="Remove link" aria-label={`Remove ${lnk.label}`}>
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+            {!brandChatRoomId && !safeBrandSite && ticketLinks.length === 0 && (
+              <p class="l-empty">No links yet.</p>
+            )}
+          </div>
+          {canEdit && (
+            <div id="tfs-links-composer" class="tfs-links-composer" hidden>
+              <div class="tfs-link-presets">
+                <button type="button" class="tfs-link-preset" data-preset="Storage">Storage</button>
+                <button type="button" class="tfs-link-preset" data-preset="Content">Content</button>
+                <button type="button" class="tfs-link-preset" data-preset="Design">Design</button>
+                <button type="button" class="tfs-link-preset" data-preset="Report">Report</button>
+              </div>
+              <div class="tfs-links-fields">
+                <input id="tfs-link-label" type="text" class="app-input" placeholder="Label (e.g. Storage)" />
+                <input id="tfs-link-url" type="text" class="app-input" placeholder="https://..." />
+                <button type="button" id="tfs-link-submit" class="app-btn-secondary">Add</button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <div class="tfs-section">
+          <div class="tfs-section-head">
+            <label for="tfs-desc" class="tfs-section-label">Description</label>
+            {canEdit && <span id="tfs-save-status" class="user-save-status"></span>}
+          </div>
+          <textarea
+            id="tfs-desc"
+            name="description"
+            data-richtext="description"
+            class="app-textarea"
+            rows="6"
+            placeholder="Add context, deliverables, or links..."
+            disabled={!canEdit}
+          >{ticket.description}</textarea>
+        </div>
+      </form>
+
+      {!ticket.parent_ticket_id && (
+        <section class="tfs-section">
+          <h2 class="tfs-section-label">Sub-tickets ({subTickets.length})</h2>
+          <div class="sub-list">
+            {subTickets.length === 0 ? (
+              <p class="l-empty">No sub-tickets yet.</p>
+            ) : (
+              subTickets.map((st: any) => (
+                <div class="sub-item">
+                  <a href={`/app/t/${st.id}`} data-astro-prefetch="hover" class="sub-open-btn" style="text-decoration:none;">
+                    ↳ {st.title}
+                  </a>
+                  <span class="status-dot-pill" style={`border-color:${st.status_color || "#48C8FF"}55;color:${st.status_color || "#48C8FF"}`}>
+                    {st.status_name}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+
+          {canCreate && (
+            <form id="tfs-add-sub-form" class="inline-add-form">
+              <input name="title" type="text" class="app-input" placeholder="+ New sub-ticket..." required />
+              <button type="submit" class="app-btn-ghost">Add</button>
+            </form>
+          )}
+        </section>
+      )}
+
+      <section class="tfs-section">
+        <h2 class="tfs-section-label">Attachments ({attachments.length})</h2>
+        <div class="att-list">
+          {attachments.length === 0 ? (
+            <p class="l-empty">No attachments yet.</p>
+          ) : (
+            attachments.map((a: any) => (
+              <a href={a.file_url} target="_blank" rel="noopener" class="att-pill">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                <span>{a.file_name}</span>
+              </a>
+            ))
+          )}
+        </div>
+        <form id="tfs-att-form" class="inline-add-form">
+          <input type="file" name="file" class="app-input" style="padding:7px;" required />
+          <button type="submit" class="app-btn-ghost">Upload</button>
+        </form>
+      </section>
+    </div>
+
+    <!-- RIGHT CLICKUP-STYLE ACTIVITY PANEL -->
+    <aside class="tfs-activity-pane" aria-label="Activity">
+      <div class="tfs-act-head">
+        <h2 class="tfs-act-title">Activity</h2>
+        <div class="tfs-act-tools">
+          <button id="tfs-act-search-btn" type="button" class="tfs-act-icon-btn" title="Search comments" aria-label="Search comments">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </button>
+          <a id="tfs-collapse-panel-btn" href={`/app/c/${ticket.client_slug}?ticket=${ticketId}&mode=panel`} data-no-swr="1" data-astro-reload class="tfs-act-icon-btn" title="Collapse to side panel" aria-label="Collapse to side panel">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </a>
+          <a id="tfs-close-btn" href={closeHref} class="tfs-act-icon-btn" title="Close" aria-label="Close">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </a>
+        </div>
+      </div>
+
+      <div id="tfs-act-search-bar" class="tfs-act-search-bar" hidden>
+        <input id="tfs-act-search-input" type="search" class="app-input" placeholder="Search comments..." />
+      </div>
+
+      <div id="tfs-act-feed" class="tfs-act-feed">
+        {timeline.map((item) =>
+          item.kind === "update" ? (
+            <div
+              class={`tfs-act-event ${(item.count || 1) > 1 ? "is-group" : ""}`}
+              data-act-kind="update"
+              data-act-text={item.plainText}
+              data-act-key={`${item.actor}::${item.summary || ""}`}
+              data-act-count={item.count || 1}
+            >
+              <span class="tfs-act-dot" aria-hidden="true"></span>
+              <div class="tfs-act-event-body">
+                {(item.count || 1) > 1 ? (
+                  <button type="button" class="tfs-act-group-toggle" aria-expanded="false">
+                    <strong>{item.actor}</strong> {item.summary}
+                    <span class="tfs-act-repeat">
+                      ×{item.count}
+                      <svg class="tfs-act-group-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </span>
+                  </button>
+                ) : (
+                  <span>
+                    <strong>{item.actor}</strong> {item.summary}
+                  </span>
+                )}
+                {item.createdAt && <time class="tfs-act-time">{formatShortTime(item.createdAt)}</time>}
+                {(item.count || 1) > 1 && item.items && (
+                  <div class="tfs-act-group-drawer">
+                    <div class="tfs-act-group-drawer-inner">
+                      <div class="tfs-act-group-list">
+                        {item.items.map((sub) => (
+                          <div class="tfs-act-group-item">
+                            <span>{sub.summary}</span>
+                            {sub.createdAt && <time class="tfs-act-time">{formatShortTime(sub.createdAt)}</time>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div class={`tfs-act-comment ${item.isInternal ? "is-internal" : ""}`} data-act-kind="comment" data-act-text={item.plainText}>
+              <div class="tfs-act-comment-head">
+                <strong>{item.actor}</strong>
+                <div class="tfs-act-comment-meta">
+                  {item.isInternal && <span class="internal-badge">Internal note</span>}
+                  {item.createdAt && <time class="tfs-act-time">{formatShortTime(item.createdAt)}</time>}
+                </div>
+              </div>
+              <div class="rt-view tfs-act-comment-body" set:html={item.bodyHtml} />
+            </div>
+          )
+        )}
+      </div>
+
+      <form id="tfs-comment-form" class="tfs-act-composer">
+        <textarea name="body" data-richtext="comment" class="app-textarea" rows="2" placeholder="Write a comment..." required></textarea>
+        <div class="tfs-act-composer-foot">
+          {user.role !== "client" ? (
+            <label class="internal-check">
+              <input type="checkbox" name="isInternal" />
+              <span>Adaptif team only</span>
+            </label>
+          ) : (
+            <span></span>
+          )}
+          <button type="submit" class="app-btn-primary" style="padding:7px 14px;font-size:0.8rem;">Send</button>
+        </div>
+      </form>
+    </aside>
+  </div>
+
+<script is:inline data-astro-rerun define:vars={{ ticketId, clientId, clientSlug: ticket.client_slug, currentUserName: user.name, initialTicketLinks: ticketLinks, brandChatRoomId, safeBrandSite }}>
+  (() => {
+    const form = document.getElementById("tfs-edit-form");
+    if (!form || form.dataset.bound) return;
+    form.dataset.bound = "1";
+
+    const feed = document.getElementById("tfs-act-feed");
+    feed?.addEventListener("click", (e) => {
+      const toggle = e.target?.closest?.(".tfs-act-group-toggle");
+      if (!toggle) return;
+      const row = toggle.closest(".tfs-act-event.is-group");
+      if (!row) return;
+      const expanded = row.classList.toggle("is-expanded");
+      toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+    });
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const fmtNow = () => new Date().toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+    function appendActivityEvent(actor, summary) {
+      if (!feed) return;
+      const actKey = `${actor}::${summary}`;
+      const last = feed.lastElementChild;
+      if (last && last.dataset.actKind === "update" && last.dataset.actKey === actKey) {
+        const nextCount = Number(last.dataset.actCount || 1) + 1;
+        last.dataset.actCount = String(nextCount);
+        const span = last.querySelector(".tfs-act-event-body > span");
+        if (span) {
+          let badge = span.querySelector(".tfs-act-repeat");
+          if (!badge) {
+            badge = document.createElement("span");
+            badge.className = "tfs-act-repeat";
+            span.appendChild(badge);
+          }
+          badge.textContent = `×${nextCount}`;
+        }
+        const timeEl = last.querySelector(".tfs-act-time");
+        if (timeEl) timeEl.textContent = fmtNow();
+        feed.scrollTop = feed.scrollHeight;
+        return last;
+      }
+
+      const el = document.createElement("div");
+      el.className = "tfs-act-event";
+      el.dataset.actKind = "update";
+      el.dataset.actKey = actKey;
+      el.dataset.actCount = "1";
+      el.dataset.actText = `${actor} ${summary}`.toLowerCase();
+      el.innerHTML = `
+        <span class="tfs-act-dot" aria-hidden="true"></span>
+        <div class="tfs-act-event-body">
+          <span><strong>${esc(actor)}</strong> ${esc(summary)}</span>
+          <time class="tfs-act-time">${fmtNow()}</time>
+        </div>
+      `;
+      feed.appendChild(el);
+      feed.scrollTop = feed.scrollHeight;
+      return el;
+    }
+
+    function appendCommentItem(actor, bodyHtml, isInternal) {
+      if (!feed) return null;
+      const el = document.createElement("div");
+      el.className = `tfs-act-comment is-just-sent ${isInternal ? "is-internal" : ""}`;
+      el.dataset.actKind = "comment";
+      el.dataset.actText = `${actor} ${bodyHtml.replace(/<[^>]+>/g, " ")}`.toLowerCase();
+      el.innerHTML = `
+        <div class="tfs-act-comment-head">
+          <strong>${esc(actor)}</strong>
+          <div class="tfs-act-comment-meta">
+            ${isInternal ? `<span class="internal-badge">Internal note</span>` : ""}
+            <time class="tfs-act-time">${fmtNow()}</time>
+          </div>
+        </div>
+        <div class="rt-view tfs-act-comment-body">${bodyHtml}</div>
+      `;
+      feed.appendChild(el);
+      feed.scrollTop = feed.scrollHeight;
+      return el;
+    }
+
+    const statusEl = document.getElementById("tfs-save-status");
+    let tfsSaveTimer = null;
+    let tfsSaving = false;
+    let tfsQueued = false;
+    const readTfsPayload = () => {
+      const fd = new FormData(form);
+      return JSON.stringify({
+        title: fd.get("title"),
+        description: fd.get("description"),
+        statusId: Number(fd.get("statusId")),
+        priority: fd.get("priority"),
+        assigneeId: fd.get("assigneeId") ? Number(fd.get("assigneeId")) : null,
+        dueDate: fd.get("dueDate") || null,
+      });
+    };
+    let lastSavedPayload = readTfsPayload();
+
+    const performTfsAutosave = async (keepalive = false) => {
+      if (tfsSaveTimer) {
+        clearTimeout(tfsSaveTimer);
+        tfsSaveTimer = null;
+      }
+      if (tfsSaving) {
+        tfsQueued = true;
+        return;
+      }
+      const json = readTfsPayload();
+      if (json === lastSavedPayload) return;
+
+      tfsSaving = true;
+      lastSavedPayload = json;
+      if (statusEl && statusEl.textContent) statusEl.textContent = "";
+
+      const prevCount = feed
+        ? [...feed.querySelectorAll("[data-act-kind='update']")].reduce((acc, el) => acc + Number(el.dataset.actCount || 1), 0)
+        : 0;
+      try {
+        const res = await fetch(`/api/app/tickets/${ticketId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: json,
+          keepalive,
+        });
+        if (!res.ok) {
+          lastSavedPayload = "";
+          if (statusEl) {
+            statusEl.textContent = "Sync failed";
+            statusEl.style.color = "#fca5a5";
+          }
+          return;
+        }
+        if (!keepalive) {
+          const dRes = await fetch(`/api/app/tickets/${ticketId}`);
+          if (dRes.ok) {
+            const detail = await dRes.json();
+            const acts = Array.isArray(detail.activity) ? detail.activity : [];
+            if (acts.length > prevCount) {
+              acts.slice(prevCount).forEach((a) => appendActivityEvent(a.actor_name || currentUserName, a.summary || a.action));
+            }
+          }
+        }
+      } catch {
+        lastSavedPayload = "";
+        if (statusEl) {
+          statusEl.textContent = "Sync failed";
+          statusEl.style.color = "#fca5a5";
+        }
+      } finally {
+        tfsSaving = false;
+        if (tfsQueued) {
+          tfsQueued = false;
+          void performTfsAutosave(keepalive);
+        }
+      }
+    };
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void performTfsAutosave();
+    });
+    form.querySelectorAll("select, input[type='date']").forEach((el) => {
+      el.addEventListener("change", () => void performTfsAutosave());
+    });
+    form.querySelectorAll("input[name='title'], textarea[name='description']").forEach((el) => {
+      el.addEventListener("input", () => {
+        if (tfsSaveTimer) clearTimeout(tfsSaveTimer);
+        tfsSaveTimer = setTimeout(() => void performTfsAutosave(), 300);
+      });
+      el.addEventListener("blur", () => void performTfsAutosave());
+    });
+    window.addEventListener("pagehide", () => void performTfsAutosave(true), { once: true });
+
+    let tfsLinks = Array.isArray(initialTicketLinks) ? [...initialTicketLinks] : [];
+    const tfsLinksGrid = document.getElementById("tfs-links-grid");
+    const tfsLinksComposer = document.getElementById("tfs-links-composer");
+    const tfsLinkIcon = (label) => {
+      const k = String(label || "").toLowerCase();
+      if (k.includes("chat") || k.includes("slack") || k.includes("discord")) {
+        return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+      }
+      if (k.includes("almacen") || k.includes("storage") || k.includes("drive") || k.includes("carpeta") || k.includes("folder")) {
+        return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
+      }
+      if (k.includes("conten") || k.includes("copy") || k.includes("doc")) {
+        return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`;
+      }
+      if (k.includes("dise") || k.includes("design") || k.includes("figma") || k.includes("ui")) {
+        return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>`;
+      }
+      if (k.includes("report") || k.includes("informe") || k.includes("analytic") || k.includes("metric")) {
+        return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>`;
+      }
+      if (k.includes("web") || k.includes("site") || k.includes("sitio")) {
+        return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`;
+      }
+      return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
+    };
+    const tfsLinkIconHtml = (label, url) => {
+      const fallback = tfsLinkIcon(label);
+      try {
+        if (!/^https?:\/\//i.test(url)) return fallback;
+        const u = new URL(url);
+        if (!u.hostname || u.hostname === "localhost" || u.hostname.endsWith(".local")) return fallback;
+        const fav = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(u.hostname)}&sz=32`;
+        return `<img class="tfs-link-favicon" src="${fav}" width="14" height="14" alt="" loading="lazy" decoding="async" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';" /><span class="tfs-link-icon-fallback" style="display:none">${fallback}</span>`;
+      } catch {
+        return fallback;
+      }
+    };
+    const renderTfsLinks = () => {
+      if (!tfsLinksGrid) return;
+      const pills = [];
+      if (brandChatRoomId) {
+        pills.push(`<div class="tfs-link-pill is-brand"><a href="/app/chat/${brandChatRoomId}">${tfsLinkIcon("chat")}<span>Brand Chat</span></a></div>`);
+      }
+      if (safeBrandSite) {
+        pills.push(`<div class="tfs-link-pill is-brand"><a href="${esc(safeBrandSite)}" target="_blank" rel="noopener">${tfsLinkIconHtml("website", safeBrandSite)}<span>Website</span></a></div>`);
+      }
+      tfsLinks.forEach((lnk, idx) => {
+        pills.push(`<div class="tfs-link-pill" data-link-idx="${idx}"><a href="${esc(lnk.url)}" target="_blank" rel="noopener">${tfsLinkIconHtml(lnk.label, lnk.url)}<span>${esc(lnk.label)}</span></a><button type="button" class="tfs-link-remove" data-remove-idx="${idx}" title="Remove link" aria-label="Remove ${esc(lnk.label)}">×</button></div>`);
+      });
+      tfsLinksGrid.innerHTML = pills.length ? pills.join("") : `<p class="l-empty">No links yet.</p>`;
+    };
+    const syncTfsLinks = async (next) => {
+      tfsLinks = next;
+      renderTfsLinks();
+      await fetch(`/api/app/tickets/${ticketId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ links: tfsLinks }),
+      });
+    };
+    const tfsLinkLabelEl = document.getElementById("tfs-link-label");
+    const tfsLinkUrlEl = document.getElementById("tfs-link-url");
+    const submitTfsNewLink = async () => {
+      const label = String(tfsLinkLabelEl?.value || "").trim();
+      let url = String(tfsLinkUrlEl?.value || "").trim();
+      if (!label || !url) return;
+      if (!/^https?:\/\//i.test(url) && !url.startsWith("/")) url = `https://${url}`;
+      if (tfsLinkLabelEl) tfsLinkLabelEl.value = "";
+      if (tfsLinkUrlEl) tfsLinkUrlEl.value = "";
+      if (tfsLinksComposer) tfsLinksComposer.hidden = true;
+      await syncTfsLinks([...tfsLinks, { label, url }]);
+    };
+    document.getElementById("tfs-link-toggle")?.addEventListener("click", () => {
+      if (!tfsLinksComposer) return;
+      tfsLinksComposer.hidden = !tfsLinksComposer.hidden;
+      if (!tfsLinksComposer.hidden) tfsLinkLabelEl?.focus();
+    });
+    tfsLinksComposer?.querySelectorAll(".tfs-link-preset").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (tfsLinkLabelEl) {
+          tfsLinkLabelEl.value = btn.dataset.preset || "";
+          tfsLinkUrlEl?.focus();
+        }
+      });
+    });
+    document.getElementById("tfs-link-submit")?.addEventListener("click", () => void submitTfsNewLink());
+    [tfsLinkLabelEl, tfsLinkUrlEl].forEach((el) => {
+      el?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          void submitTfsNewLink();
+        }
+      });
+    });
+    tfsLinksGrid?.addEventListener("click", async (e) => {
+      const rm = e.target?.closest?.(".tfs-link-remove");
+      if (!rm) return;
+      const idx = Number(rm.dataset.removeIdx);
+      if (Number.isNaN(idx)) return;
+      await syncTfsLinks(tfsLinks.filter((_, i) => i !== idx));
+    });
+
+    document.getElementById("tfs-collapse-panel-btn")?.addEventListener("click", () => {
+      try {
+        const uid = document.body?.dataset?.appUserId || "0";
+        const uiKey = `adaptif_ui_${uid}`;
+        const raw = localStorage.getItem(uiKey);
+        const cur = raw ? JSON.parse(raw) : {};
+        localStorage.setItem(uiKey, JSON.stringify({ ...cur, ticketDockMode: "panel" }));
+      } catch {}
+    });
+
+    document.getElementById("tfs-delete-btn")?.addEventListener("click", async () => {
+      if (!confirm("Delete this ticket?")) return;
+      const r = await fetch(`/api/app/tickets/${ticketId}`, { method: "DELETE" });
+      if (r.ok) window.location.href = `/app/c/${clientSlug}`;
+    });
+
+    document.getElementById("tfs-add-sub-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const subForm = e.target;
+      const input = subForm.querySelector("input[name='title']");
+      const title = String(input?.value || "").trim();
+      if (!title) return;
+      if (input) input.value = "";
+
+      const subList = subForm.closest(".tfs-section")?.querySelector(".sub-list");
+      subList?.querySelector(".l-empty")?.remove();
+      const row = document.createElement("div");
+      row.className = "sub-item";
+      row.innerHTML = `<a href="#" class="sub-open-btn" style="text-decoration:none;">↳ ${esc(title)}</a><span class="status-dot-pill" style="border-color:#48C8FF55;color:#48C8FF">Backlog</span>`;
+      subList?.appendChild(row);
+      const secTitle = subForm.closest(".tfs-section")?.querySelector(".tfs-section-label");
+      if (secTitle && subList) secTitle.textContent = `Sub-tickets (${subList.querySelectorAll(".sub-item").length})`;
+      appendActivityEvent(currentUserName, `added sub-ticket "${title}"`);
+
+      const r = await fetch("/api/app/tickets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId, parentTicketId: ticketId, title }),
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const link = row.querySelector("a");
+        if (link && d.ticket?.id) link.setAttribute("href", `/app/t/${d.ticket.id}`);
+      } else {
+        row.remove();
+      }
+    });
+
+    document.getElementById("tfs-att-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const attForm = e.target;
+      const fileInput = attForm.querySelector("input[type='file']");
+      const file = fileInput?.files?.[0];
+      if (!file) return;
+      const fd = new FormData(attForm);
+      if (fileInput) fileInput.value = "";
+
+      const r = await fetch(`/api/app/tickets/${ticketId}/attachments`, {
+        method: "POST",
+        body: fd,
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const attList = attForm.closest(".tfs-section")?.querySelector(".att-list");
+        attList?.querySelector(".l-empty")?.remove();
+        const pill = document.createElement("a");
+        pill.className = "att-pill";
+        pill.target = "_blank";
+        pill.rel = "noopener";
+        pill.href = d.attachment?.file_url || "#";
+        pill.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><span>${esc(d.attachment?.file_name || file.name)}</span>`;
+        attList?.prepend(pill);
+        const secTitle = attForm.closest(".tfs-section")?.querySelector(".tfs-section-label");
+        if (secTitle && attList) secTitle.textContent = `Attachments (${attList.querySelectorAll(".att-pill").length})`;
+        appendActivityEvent(currentUserName, `attached ${file.name}`);
+      }
+    });
+
+    document.getElementById("tfs-comment-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const cForm = e.target;
+      const bodyField = cForm.querySelector("[name='body']");
+      const internalCb = cForm.querySelector("input[name='isInternal']");
+      const rawBody = String(bodyField?.value || "").trim();
+      if (!rawBody) return;
+      const isInternal = Boolean(internalCb?.checked);
+
+      // 0ms Optimistic UI update
+      const safeHtml = window.AdaptifRichText ? window.AdaptifRichText.sanitize(rawBody) : esc(rawBody);
+      const optimisticEl = appendCommentItem(currentUserName, safeHtml, isInternal);
+      if (window.AdaptifRichText && bodyField) {
+        window.AdaptifRichText.clearField(bodyField);
+      } else if (bodyField) {
+        bodyField.value = "";
+      }
+
+      const r = await fetch(`/api/app/tickets/${ticketId}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body: rawBody, isInternal }),
+      });
+      if (!r.ok && optimisticEl) {
+        optimisticEl.remove();
+        if (window.AdaptifRichText && bodyField) window.AdaptifRichText.setFieldValue(bodyField, rawBody);
+      }
+    });
+
+    // Activity search (comments only when searching)
+    const searchBtn = document.getElementById("tfs-act-search-btn");
+    const searchBar = document.getElementById("tfs-act-search-bar");
+    const searchInput = document.getElementById("tfs-act-search-input");
+
+    const applyActivityFilter = () => {
+      const q = (searchInput?.value || "").trim().toLowerCase();
+      feed?.querySelectorAll("[data-act-kind]").forEach((el) => {
+        if (!q) {
+          el.hidden = false;
+        } else {
+          const isComment = el.dataset.actKind === "comment";
+          const matchText = (el.dataset.actText || "").includes(q);
+          el.hidden = !(isComment && matchText);
+        }
+      });
+    };
+
+    searchBtn?.addEventListener("click", () => {
+      if (!searchBar) return;
+      searchBar.hidden = !searchBar.hidden;
+      searchBtn.classList.toggle("is-active", !searchBar.hidden);
+      if (!searchBar.hidden) searchInput?.focus();
+      else if (searchInput) {
+        searchInput.value = "";
+        applyActivityFilter();
+      }
+    });
+    searchInput?.addEventListener("input", applyActivityFilter);
+
+    const closeBtn = document.getElementById("tfs-close-btn");
+    if (closeBtn) {
+      try {
+        const lastUrl = sessionStorage.getItem("adaptif_last_non_ticket_url");
+        if (lastUrl && lastUrl.startsWith("/app") && !lastUrl.startsWith("/app/t/")) {
+          closeBtn.setAttribute("href", lastUrl);
+        }
+      } catch {}
+    }
+
+    const watchWrap = document.getElementById("tfs-watch-controls");
+    const watchBtn = document.getElementById("tfs-watch-btn");
+    const muteBtn = document.getElementById("tfs-mute-btn");
+    const watchLabel = document.getElementById("tfs-watch-label");
+    const muteLabel = document.getElementById("tfs-mute-label");
+
+    const applyWatchUi = (state, count) => {
+      if (!watchWrap) return;
+      watchWrap.setAttribute("data-watch-state", state);
+      watchWrap.setAttribute("data-watcher-count", String(count));
+      if (watchBtn && watchLabel) {
+        const isW = state === "watching";
+        watchBtn.classList.toggle("is-watching", isW);
+        watchBtn.setAttribute("aria-pressed", String(isW));
+        watchLabel.textContent = isW ? `Following · ${count}` : `Watch · ${count}`;
+      }
+      if (muteBtn && muteLabel) {
+        const isM = state === "muted";
+        muteBtn.classList.toggle("is-muted", isM);
+        muteBtn.setAttribute("aria-pressed", String(isM));
+        muteLabel.textContent = isM ? "Muted" : "Mute";
+      }
+    };
+
+    const updateWatchState = async (nextState) => {
+      const prevState = watchWrap?.getAttribute("data-watch-state") || "default";
+      const prevCount = Number(watchWrap?.getAttribute("data-watcher-count") || 0);
+      let optCount = prevCount;
+      if (prevState !== "watching" && nextState === "watching") optCount += 1;
+      else if (prevState === "watching" && nextState !== "watching") optCount = Math.max(0, optCount - 1);
+      applyWatchUi(nextState, optCount);
+
+      try {
+        const res = await fetch(`/api/app/tickets/${ticketId}/watch`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ state: nextState }),
+        });
+        if (res.ok) {
+          const d = await res.json();
+          applyWatchUi(d.state || nextState, Number(d.watcherCount ?? optCount));
+        } else {
+          applyWatchUi(prevState, prevCount);
+        }
+      } catch {
+        applyWatchUi(prevState, prevCount);
+      }
+    };
+
+    watchBtn?.addEventListener("click", () => {
+      const curr = watchWrap?.getAttribute("data-watch-state") || "default";
+      updateWatchState(curr === "watching" ? "default" : "watching");
+    });
+
+    muteBtn?.addEventListener("click", () => {
+      const curr = watchWrap?.getAttribute("data-watch-state") || "default";
+      updateWatchState(curr === "muted" ? "default" : "muted");
+    });
+  })();
+</script>
+</AppLayout>

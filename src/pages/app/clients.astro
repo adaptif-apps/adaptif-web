@@ -1,0 +1,248 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import { getAppSessionUser } from "../../lib/app/auth";
+import { ensureAppSchema, getAppSql } from "../../lib/app/db";
+import { hasPermission } from "../../lib/app/permissions";
+
+export const prerender = false;
+
+const user = await getAppSessionUser(Astro.cookies);
+if (!user) {
+  return Astro.redirect("/app/login");
+}
+
+await ensureAppSchema();
+const sql = getAppSql();
+
+const canSeeAllClients =
+  user.role !== "client" && hasPermission(user, "view_all_clients");
+const showInternal = user.role !== "client" && hasPermission(user, "view_all_tickets");
+
+const [accounts, brands] = await Promise.all([
+  canSeeAllClients
+    ? sql`
+        SELECT a.*,
+               COUNT(DISTINCT c.id)::int AS brand_count,
+               COUNT(DISTINCT t.id) FILTER (WHERE t.parent_ticket_id IS NULL)::int AS ticket_count,
+               COUNT(DISTINCT t.id) FILTER (WHERE t.parent_ticket_id IS NULL AND COALESCE(s.slug, '') <> 'done')::int AS open_ticket_count
+        FROM app_client_accounts a
+        LEFT JOIN app_clients c ON c.account_id = a.id
+        LEFT JOIN app_tickets t ON t.client_id = c.id
+        LEFT JOIN app_statuses s ON s.id = t.status_id
+        GROUP BY a.id
+        ORDER BY a.name ASC
+      `
+    : sql`
+        SELECT DISTINCT a.*,
+               COUNT(DISTINCT c.id)::int AS brand_count,
+               COUNT(DISTINCT t.id) FILTER (
+                 WHERE t.parent_ticket_id IS NULL
+                   AND (${showInternal} OR t.is_internal_only = false)
+               )::int AS ticket_count,
+               COUNT(DISTINCT t.id) FILTER (
+                 WHERE t.parent_ticket_id IS NULL
+                   AND (${showInternal} OR t.is_internal_only = false)
+                   AND COALESCE(s.slug, '') <> 'done'
+               )::int AS open_ticket_count
+        FROM app_client_accounts a
+        LEFT JOIN app_account_members am ON am.account_id = a.id AND am.user_id = ${user.id}
+        LEFT JOIN app_clients c ON c.account_id = a.id
+        LEFT JOIN app_client_members cm ON cm.client_id = c.id AND cm.user_id = ${user.id}
+        LEFT JOIN app_tickets t ON t.client_id = c.id
+        LEFT JOIN app_statuses s ON s.id = t.status_id
+        WHERE am.user_id IS NOT NULL OR cm.user_id IS NOT NULL
+        GROUP BY a.id
+        ORDER BY a.name ASC
+      `,
+  canSeeAllClients
+    ? sql`
+        SELECT id, account_id, name, slug, brand_color
+        FROM app_clients
+        WHERE account_id IS NOT NULL
+        ORDER BY name ASC
+      `
+    : sql`
+        SELECT DISTINCT c.id, c.account_id, c.name, c.slug, c.brand_color
+        FROM app_clients c
+        LEFT JOIN app_account_members am ON am.account_id = c.account_id AND am.user_id = ${user.id}
+        LEFT JOIN app_client_members cm ON cm.client_id = c.id AND cm.user_id = ${user.id}
+        WHERE c.account_id IS NOT NULL
+          AND (am.user_id IS NOT NULL OR cm.user_id IS NOT NULL)
+        ORDER BY c.name ASC
+      `,
+]);
+
+const brandsByAccount = new Map<number, any[]>();
+for (const b of brands) {
+  const aid = Number(b.account_id);
+  const list = brandsByAccount.get(aid) || [];
+  list.push(b);
+  brandsByAccount.set(aid, list);
+}
+---
+
+<AppLayout title="Clients — Adaptif App" user={user} activeSection="workspace">
+  <div class="cl-header">
+    <div>
+      <h1 class="cl-title">Clients</h1>
+      <p class="cl-sub">
+        Select a client to view their profile, associated brands, and all tickets.
+      </p>
+    </div>
+
+    <div class="cl-toolbar">
+      <div class="cl-search-wrap">
+        <svg class="cl-search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
+        <input
+          id="clients-filter-input"
+          type="search"
+          class="app-input cl-search-input"
+          placeholder="Filter clients or brands..."
+          autocomplete="off"
+          aria-label="Filter clients"
+        />
+      </div>
+
+      <div id="clients-view-tabs" class="view-tabs" role="tablist" aria-label="Clients layout view">
+        <button type="button" class="view-tab is-active" data-dir-view="cards" role="tab" aria-selected="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Cards</span>
+        </button>
+        <button type="button" class="view-tab" data-dir-view="list" role="tab" aria-selected="false">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span>List</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  {accounts.length === 0 ? (
+    <div class="app-card cl-empty">
+      <h3>No clients available</h3>
+      <p>Clients will appear here once they are created and assigned.</p>
+    </div>
+  ) : (
+    <>
+      <div id="clients-grid" class="cl-grid">
+        {accounts.map((acc: any) => {
+          const accBrands = brandsByAccount.get(Number(acc.id)) || [];
+          const searchHaystack = `${acc.name} ${acc.slug} ${acc.contact_email || ""} ${accBrands.map((b: any) => b.name).join(" ")}`.toLowerCase();
+          return (
+            <a
+              href={`/app/clients/${acc.slug}`}
+              data-astro-prefetch="hover"
+              class="app-card cl-card"
+              data-search={searchHaystack}
+            >
+              <div class="cl-card-top">
+                <div class="cl-avatar">
+                  {String(acc.name || "CL").slice(0, 2).toUpperCase()}
+                </div>
+                <div class="cl-meta">
+                  <h2 class="cl-name">{acc.name}</h2>
+                  <span class="cl-slug">/{acc.slug}</span>
+                </div>
+                <span class={`cl-status-pill ${acc.status === "active" ? "is-active" : ""}`}>
+                  {acc.status || "active"}
+                </span>
+              </div>
+
+              {acc.contact_email && (
+                <div class="cl-email">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                  <span>{acc.contact_email}</span>
+                </div>
+              )}
+
+              <div class="cl-brands-preview">
+                {accBrands.length === 0 ? (
+                  <span class="cl-no-brands">No brands linked yet</span>
+                ) : (
+                  accBrands.slice(0, 4).map((b: any) => (
+                    <span class="cl-brand-chip">
+                      <span class="cl-brand-dot" style={`background:${b.brand_color || "#48C8FF"}`}></span>
+                      <span>{b.name}</span>
+                    </span>
+                  ))
+                )}
+                {accBrands.length > 4 && (
+                  <span class="cl-brand-chip cl-brand-more">+{accBrands.length - 4}</span>
+                )}
+              </div>
+
+              <div class="cl-card-footer">
+                <div class="cl-stats">
+                  <span class="cl-stat"><strong>{acc.brand_count}</strong> {acc.brand_count === 1 ? "brand" : "brands"}</span>
+                  <span class="cl-stat-sep">·</span>
+                  <span class="cl-stat"><strong>{acc.open_ticket_count}</strong> open</span>
+                  <span class="cl-stat-sep">·</span>
+                  <span class="cl-stat"><strong>{acc.ticket_count}</strong> total tickets</span>
+                </div>
+                <span class="cl-open-arrow">View profile →</span>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+
+      <div id="clients-no-results" class="app-card cl-empty" hidden>
+        <h3>No matching clients</h3>
+        <p>Try another name, email, or brand keyword.</p>
+      </div>
+    </>
+  )}
+
+<script is:inline>
+  (function () {
+    function initClientsPage() {
+      const input = document.getElementById("clients-filter-input");
+      const grid = document.getElementById("clients-grid");
+      const empty = document.getElementById("clients-no-results");
+      const tabsWrap = document.getElementById("clients-view-tabs");
+
+      if (tabsWrap && grid) {
+        const setView = (mode) => {
+          const isList = mode === "list";
+          grid.classList.toggle("is-list", isList);
+          tabsWrap.querySelectorAll(".view-tab").forEach((btn) => {
+            const active = btn.getAttribute("data-dir-view") === mode;
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-selected", String(active));
+          });
+          try {
+            localStorage.setItem("adaptif_clients_view", mode);
+          } catch {}
+        };
+
+        let saved = "cards";
+        try {
+          saved = localStorage.getItem("adaptif_clients_view") || "cards";
+        } catch {}
+        setView(saved === "list" ? "list" : "cards");
+      }
+
+      if (input && grid && !input.dataset.bound) {
+        input.dataset.bound = "1";
+        input.addEventListener("input", () => {
+          const q = input.value.trim().toLowerCase();
+          const cards = Array.from(grid.querySelectorAll(".cl-card"));
+          let visible = 0;
+          for (const card of cards) {
+            const hay = card.getAttribute("data-search") || "";
+            const match = !q || hay.includes(q);
+            card.style.display = match ? "" : "none";
+            if (match) visible++;
+          }
+          if (empty) empty.hidden = visible > 0;
+        });
+      }
+    }
+
+    initClientsPage();
+  })();
+</script>
+</AppLayout>
+

@@ -1,0 +1,3268 @@
+---
+import { ClientRouter } from "astro:transitions";
+import "@fontsource/roboto/400.css";
+import "@fontsource/roboto/500.css";
+import "@fontsource/roboto/700.css";
+import "../styles/tokens.css";
+import "../styles/global.css";
+import "../styles/app.css";
+import type { AppSessionUser } from "../lib/app/auth";
+import { getSidebarDataForUser } from "../lib/app/sidebar";
+
+interface Props {
+  title?: string;
+  user?: AppSessionUser | null;
+  activeSection?: "workspace" | "admin" | "messages";
+}
+
+const {
+  title = "Adaptif App — Workspace",
+  user = null,
+  activeSection = "workspace",
+} = Astro.props;
+
+const sidebarData = user ? await getSidebarDataForUser(user) : null;
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("Vary", "Cookie");
+
+const roleLabel =
+  user?.role === "admin"
+    ? "Admin"
+    : user?.role === "employee"
+      ? "Adaptif Team"
+      : "Client";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>{title}</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <ClientRouter />
+    {user && (
+      <script is:inline type="speculationrules">
+        {
+          "prerender": [
+            {
+              "where": { "href_matches": "/app*" },
+              "eagerness": "moderate"
+            }
+          ]
+        }
+      </script>
+    )}
+  </head>
+  <body class="app-body" data-app-user-id={user ? String(user.id) : ""}>
+    {user && (
+      <header class="app-topbar">
+        <div class="app-topbar-left">
+          <a href="/app" class="app-brand" aria-label="Adaptif Home">
+            <img
+              src="/logo.svg"
+              alt="Adaptif"
+              class="app-brand-logo"
+              width="96"
+              height="28"
+              loading="eager"
+              decoding="async"
+            />
+          </a>
+        </div>
+
+        <div class="app-topbar-center">
+          <div id="app-global-search-wrap" class="app-gsearch-wrap">
+            <svg class="app-gsearch-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              id="app-global-search-input"
+              type="search"
+              class="app-gsearch-input"
+              placeholder="Search tickets, brands, chats..."
+              autocomplete="off"
+              aria-label="Global search"
+            />
+            <kbd class="app-gsearch-kbd">⌘K</kbd>
+            <div id="app-global-search-results" class="app-gsearch-results" hidden></div>
+          </div>
+        </div>
+
+        <div class="app-topbar-right">
+          <span id="app-sync-indicator" class="app-sync-pill" hidden>Syncing…</span>
+          <div class="app-user-pill">
+            <span class="app-user-name">{user.name}</span>
+            <span class={`app-role-badge role-${user.role}`}>{roleLabel}</span>
+          </div>
+          {(user.role === "admin" || user.permissions.manage_permissions || user.permissions.send_invitations) && (
+            <a
+              href="/app/admin"
+              data-astro-prefetch="hover"
+              class={`app-gear-btn ${activeSection === "admin" ? "is-active" : ""}`}
+              title="Admin & Permissions"
+              aria-label="Admin & Permissions"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </a>
+          )}
+          <button id="app-logout-btn" type="button" class="app-btn-ghost">
+            Sign out
+          </button>
+        </div>
+      </header>
+    )}
+
+    <div class={user ? "app-shell" : ""}>
+      {user && sidebarData && (
+        <aside id="app-sidebar" class="app-sidebar" aria-label="Panel lateral de Chats y Tickets">
+          <div class="sb-top">
+            <div class="sb-search-wrap">
+              <svg class="sb-search-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                id="sb-search"
+                type="search"
+                class="app-input sb-search"
+                placeholder="Filter..."
+                aria-label="Filter sidebar"
+              />
+            </div>
+            <button id="sb-sort-btn" type="button" class="sb-top-icon-btn sb-sort-btn" title="Order: Manual (drag)" aria-label="Switch order: Manual or A–Z">
+              <svg width="22" height="14" viewBox="0 0 24 14" aria-hidden="true"><text x="12" y="10.5" text-anchor="middle" fill="currentColor" font-size="9.5" font-weight="700" font-family="system-ui, -apple-system, sans-serif" letter-spacing="-0.3">A-Z</text></svg>
+            </button>
+            <button id="sb-collapse-btn" type="button" class="sb-top-icon-btn sb-collapse-btn" title="Collapse panel" aria-label="Collapse panel">
+              <svg class="sb-collapse-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+          </div>
+
+          <nav id="sb-rail" class="sb-rail" aria-label="Compact sidebar navigation">
+            <button type="button" class="sb-rail-btn" data-rail-sec="sec:general" aria-label="General" title="General">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+            </button>
+            <button type="button" class="sb-rail-btn" data-rail-sec="sec:views" aria-label="Views" title="Views">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+            </button>
+            <button type="button" class="sb-rail-btn" data-rail-sec="sec:chats" aria-label="Chats" title="Chats">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </button>
+            <button type="button" class="sb-rail-btn" data-rail-sec="sec:client" aria-label="Tickets" title="Tickets">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+            </button>
+            <div id="sb-rail-custom-groups" class="sb-rail-custom-groups"></div>
+          </nav>
+
+          <div id="sb-rail-flyout" class="sb-rail-flyout" aria-hidden="true"></div>
+          <div id="sb-rail-flyout-2" class="sb-rail-flyout sb-rail-flyout-2" aria-hidden="true"></div>
+          <div id="sb-rail-flyout-3" class="sb-rail-flyout sb-rail-flyout-3" aria-hidden="true"></div>
+
+          <div class="sb-scroll" data-sort-container="root">
+            <div class="sb-group-slot" data-cg-slot="top"></div>
+
+            <details class="sb-section-dropdown" data-persist-key="sec:general" data-sort-id="sec:general" data-sort-name="General" open>
+              <summary class="sb-section-title">
+                <span>General</span>
+                <svg class="sb-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              </summary>
+
+              <div class="sb-section-body">
+                <div class="sb-items">
+                  <a
+                    href="/app/notifications"
+                    data-astro-prefetch="hover"
+                    data-sb-view="notifications"
+                    class="sb-item sb-view-link"
+                    data-filter-text="notifications inbox alerts general"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                    <span class="sb-item-label">Notifications</span>
+                    <span id="sb-notif-badge" class="sb-count" hidden>0</span>
+                  </a>
+                  <a
+                    href="/app/clients"
+                    data-astro-prefetch="hover"
+                    data-sb-view="clients"
+                    class="sb-item sb-view-link"
+                    data-filter-text="clients accounts directory general"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+                    <span class="sb-item-label">Clients</span>
+                  </a>
+                  <a
+                    href="/app/brands"
+                    data-astro-prefetch="hover"
+                    data-sb-view="brands"
+                    class="sb-item sb-view-link"
+                    data-filter-text="brands directory general"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+                    <span class="sb-item-label">Brands</span>
+                  </a>
+                </div>
+              </div>
+            </details>
+
+            <details class="sb-section-dropdown" data-persist-key="sec:views" data-sort-id="sec:views" data-sort-name="Views" open>
+              <summary class="sb-section-title">
+                <span>Views</span>
+                <svg class="sb-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              </summary>
+
+              <div class="sb-section-body">
+                <div class="sb-items">
+                  <a
+                    href="/app/views?view=kanban"
+                    data-astro-prefetch="hover"
+                    data-sb-view="kanban"
+                    class="sb-item sb-view-link"
+                    data-filter-text="board kanban views"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="12" rx="1"/><rect x="17" y="3" width="4" height="15" rx="1"/></svg>
+                    <span class="sb-item-label">Board</span>
+                  </a>
+                  <a
+                    href="/app/views?view=list"
+                    data-astro-prefetch="hover"
+                    data-sb-view="list"
+                    class="sb-item sb-view-link"
+                    data-filter-text="list views"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                    <span class="sb-item-label">List</span>
+                  </a>
+                  <a
+                    href="/app/views?view=calendar"
+                    data-astro-prefetch="hover"
+                    data-sb-view="calendar"
+                    class="sb-item sb-view-link"
+                    data-filter-text="calendar views"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    <span class="sb-item-label">Calendar</span>
+                  </a>
+                </div>
+              </div>
+            </details>
+
+            <div class="sb-group-slot" data-cg-slot="views-chats"></div>
+
+            <details class="sb-section-dropdown" data-persist-key="sec:chats" data-sort-id="sec:chats" data-sort-name="Chats" open>
+              <summary class="sb-section-title">
+                <span>Chats</span>
+                <svg class="sb-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              </summary>
+
+              <div class="sb-section-body" data-sort-container="chats-groups">
+                <details class="sb-group" data-persist-key="grp:adaptif" data-sort-id="grp:adaptif" data-sort-name="Adaptif" open>
+                  <summary class="sb-group-head">
+                    <span>{user.role === "client" ? "Adaptif Team" : "Adaptif"}</span>
+                    <span class="sb-count">{sidebarData.adaptifUsers.length}</span>
+                  </summary>
+                  <div class="sb-items" data-sort-container="adaptif-users">
+                    {sidebarData.adaptifUsers.length === 0 ? (
+                      <div class="sb-loading">No other users yet</div>
+                    ) : (
+                      sidebarData.adaptifUsers.map((u) => (
+                        <button
+                          type="button"
+                          class="sb-item sb-dm-btn"
+                          data-user-id={u.id}
+                          data-room-id={u.roomId ? String(u.roomId) : ""}
+                          data-sort-id={`u:${u.id}`}
+                          data-sort-name={u.name}
+                          data-filter-text={u.name.toLowerCase()}
+                        >
+                          <span class="sb-dot sb-dot-cyan"></span>
+                          <span class="sb-item-label">{u.name}</span>
+                          {u.id === user.id && <span class="sb-subtag">You</span>}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </details>
+
+                <details class="sb-group" data-persist-key="grp:clients" data-sort-id="grp:clients" data-sort-name="Clients" open>
+                  <summary class="sb-group-head">
+                    <span>Clients</span>
+                    <span class="sb-count">{sidebarData.clientAccountRooms.length}</span>
+                  </summary>
+                  <div class="sb-items" data-sort-container="client-accounts-chat">
+                    {sidebarData.clientAccountRooms.length === 0 ? (
+                      <div class="sb-loading">No clients yet</div>
+                    ) : (
+                      sidebarData.clientAccountRooms.map((r) => (
+                        <a
+                          href={`/app/chat/${r.id}`}
+                          data-astro-prefetch="hover"
+                          class="sb-item"
+                          data-sort-id={`ar:${r.id}`}
+                          data-sort-name={r.name}
+                          data-filter-text={r.name.toLowerCase()}
+                        >
+                          <span class="sb-dot sb-dot-green"></span>
+                          <span class="sb-item-label">{r.name}</span>
+                        </a>
+                      ))
+                    )}
+                  </div>
+                </details>
+
+                <details class="sb-group" data-persist-key="grp:brands" data-sort-id="grp:brands" data-sort-name="Brands" open>
+                  <summary class="sb-group-head">
+                    <span>Brands</span>
+                    <span class="sb-count">{sidebarData.brandRooms.length}</span>
+                  </summary>
+                  <div class="sb-items" data-sort-container="brand-rooms">
+                    {sidebarData.brandRooms.map((r) => (
+                      <a
+                        href={`/app/chat/${r.id}`}
+                        data-astro-prefetch="hover"
+                        class="sb-item"
+                        data-sort-id={`r:${r.id}`}
+                        data-sort-name={r.name}
+                        data-filter-text={r.name.toLowerCase()}
+                      >
+                        <span class="sb-dot" style={`background:${r.brandColor}`}></span>
+                        <span class="sb-item-label">{r.name}</span>
+                      </a>
+                    ))}
+                  </div>
+                </details>
+              </div>
+            </details>
+
+            <div class="sb-group-slot" data-cg-slot="chats-clients"></div>
+
+            <details class="sb-section-dropdown" data-persist-key="sec:client" data-sort-id="sec:client" data-sort-name="Tickets" open>
+              <summary class="sb-section-title">
+                <span>Tickets</span>
+                <svg class="sb-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              </summary>
+
+              <div class="sb-section-body" data-sort-container="client-accounts">
+                {sidebarData.clientAccounts.map((acc) => (
+                  <details class="sb-group sb-client-account" data-persist-key={`acc:${acc.id}`} data-sort-id={`acc:${acc.id}`} data-sort-name={acc.name} data-filter-text={acc.name.toLowerCase()}>
+                    <summary class="sb-group-head">
+                      <span>{acc.name}</span>
+                      <span class="sb-count">{acc.brands.length}</span>
+                    </summary>
+                    <div class="sb-items" data-sort-container={`acc-brands:${acc.id}`}>
+                      {acc.brands.map((b) => (
+                        <details class="sb-brand-tree" data-persist-key={`brand:${b.id}`} data-sort-id={`brand:${b.id}`} data-sort-name={b.name} data-client-id={b.id} data-client-slug={b.slug} data-filter-text={`${acc.name} ${b.name}`.toLowerCase()}>
+                          <summary class="sb-item sb-brand-summary">
+                            <span class="sb-dot" style={`background:${b.brandColor}`}></span>
+                            <span class="sb-item-label">{b.name}</span>
+                            <svg class="sb-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                          </summary>
+                          <div class="sb-tickets-list" data-loaded="0">
+                            <div class="sb-loading">Loading tickets...</div>
+                          </div>
+                        </details>
+                      ))}
+                    </div>
+                  </details>
+                ))}
+
+                {sidebarData.unassignedBrands.length > 0 && (
+                  <details class="sb-group" data-persist-key="grp:unassigned" open>
+                    <summary class="sb-group-head">
+                      <span>Other Brands</span>
+                      <span class="sb-count">{sidebarData.unassignedBrands.length}</span>
+                    </summary>
+                    <div class="sb-items">
+                      {sidebarData.unassignedBrands.map((b) => (
+                        <details class="sb-brand-tree" data-persist-key={`brand:${b.id}`} data-client-id={b.id} data-client-slug={b.slug} data-filter-text={b.name.toLowerCase()}>
+                          <summary class="sb-item sb-brand-summary">
+                            <span class="sb-dot" style={`background:${b.brandColor}`}></span>
+                            <span class="sb-item-label">{b.name}</span>
+                            <svg class="sb-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                          </summary>
+                          <div class="sb-tickets-list" data-loaded="0">
+                            <div class="sb-loading">Loading tickets...</div>
+                          </div>
+                        </details>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </div>
+            </details>
+
+            <div class="sb-group-slot" data-cg-slot="bottom"></div>
+          </div>
+        </aside>
+      )}
+
+      <main class="app-main">
+        <slot />
+      </main>
+      {user && sidebarData && (
+        <>
+          <div id="sb-mobile-backdrop" class="sb-mobile-backdrop" aria-hidden="true"></div>
+          <div id="sb-mobile-drawer" class="sb-mobile-drawer" aria-hidden="true" role="dialog" aria-label="Navigation menu"></div>
+          <nav id="sb-mobile-bar" class="sb-mobile-bar" aria-label="Mobile navigation">
+            <button type="button" class="sb-mob-tab" data-mob-tab="sec:views">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+              <span>Views</span>
+            </button>
+            <button type="button" class="sb-mob-tab" data-mob-tab="sec:chats">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>Chats</span>
+            </button>
+            <button type="button" class="sb-mob-tab" data-mob-tab="sec:client">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+              <span>Tickets</span>
+            </button>
+            <button type="button" class="sb-mob-tab" data-mob-tab="search">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <span>Search</span>
+            </button>
+            <button type="button" id="sb-mob-groups-btn" class="sb-mob-tab" data-mob-tab="custom-groups" hidden>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+              <span>Groups</span>
+            </button>
+          </nav>
+        </>
+      )}
+    </div>
+    {user && (
+      <div id="app-img-lightbox" class="app-lightbox" role="dialog" aria-modal="true" aria-label="Image viewer" aria-hidden="true">
+        <div class="app-lb-head">
+          <span id="app-lb-title" class="app-lb-title"></span>
+          <span id="app-lb-count" class="app-lb-count"></span>
+          <a id="app-lb-open" href="#" target="_blank" rel="noopener" class="app-lb-btn" title="Open original" aria-label="Open original">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </a>
+          <button type="button" id="app-lb-close" class="app-lb-btn" aria-label="Close">×</button>
+        </div>
+        <div class="app-lb-stage">
+          <button type="button" id="app-lb-prev" class="app-lb-nav app-lb-prev" aria-label="Previous image">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <div id="app-lb-viewport" class="app-lb-viewport">
+            <div id="app-lb-track" class="app-lb-track"></div>
+          </div>
+          <button type="button" id="app-lb-next" class="app-lb-nav app-lb-next" aria-label="Next image">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
+      </div>
+    )}
+
+    {user && (
+      <script is:inline>
+        (() => {
+          if (window.__adaptifSwrInit) return;
+          window.__adaptifSwrInit = true;
+
+          // Unified Image Lightbox Carousel (Chat conversation images/GIFs & Ticket image attachments)
+          (() => {
+            let lbItems = [];
+            let lbIdx = 0;
+            const getLb = () => document.getElementById("app-img-lightbox");
+            const getTrack = () => document.getElementById("app-lb-track");
+            const escLb = (s) =>
+              String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+            const updateLbMeta = (animate = true) => {
+              const track = getTrack();
+              const curr = lbItems[lbIdx] || lbItems[0];
+              if (!curr) return;
+              const titleEl = document.getElementById("app-lb-title");
+              const countEl = document.getElementById("app-lb-count");
+              const openEl = document.getElementById("app-lb-open");
+              const prevEl = document.getElementById("app-lb-prev");
+              const nextEl = document.getElementById("app-lb-next");
+              if (titleEl) titleEl.textContent = curr.title || "Image";
+              if (countEl) countEl.textContent = `${lbIdx + 1} / ${lbItems.length}`;
+              if (openEl) openEl.href = curr.src;
+              const multi = lbItems.length > 1;
+              if (prevEl) prevEl.hidden = !multi;
+              if (nextEl) nextEl.hidden = !multi;
+              if (track) {
+                if (!animate) {
+                  track.style.transition = "none";
+                  track.style.transform = `translate3d(${-lbIdx * 100}%, 0, 0)`;
+                  void track.offsetWidth;
+                  track.style.transition = "";
+                } else {
+                  track.style.transition = "";
+                  track.style.transform = `translate3d(${-lbIdx * 100}%, 0, 0)`;
+                }
+              }
+            };
+
+            const openLb = (items, idx) => {
+              const lb = getLb();
+              const track = getTrack();
+              if (!lb || !track || !items.length) return;
+              lbItems = items;
+              lbIdx = Math.max(0, Math.min(idx, items.length - 1));
+              track.innerHTML = lbItems
+                .map(
+                  (it) =>
+                    `<div class="app-lb-slide"><img class="app-lb-img" src="${escLb(it.src)}" alt="${escLb(it.title)}" draggable="false" /></div>`
+                )
+                .join("");
+              updateLbMeta(false);
+              lb.classList.add("is-open");
+              lb.setAttribute("aria-hidden", "false");
+            };
+
+            const closeLb = () => {
+              const lb = getLb();
+              if (!lb) return;
+              lb.classList.remove("is-open");
+              lb.setAttribute("aria-hidden", "true");
+            };
+
+            const stepLb = (delta) => {
+              if (lbItems.length <= 1) return;
+              lbIdx = (lbIdx + delta + lbItems.length) % lbItems.length;
+              updateLbMeta(true);
+            };
+
+            // Touch swipe support (left/right) on the carousel viewport
+            let touchStartX = 0;
+            let touchStartY = 0;
+            let touchDx = 0;
+            let isSwiping = false;
+            document.addEventListener("touchstart", (e) => {
+              const lb = getLb();
+              if (!lb?.classList.contains("is-open") || !e.target.closest?.("#app-lb-viewport")) return;
+              const t = e.touches[0];
+              if (!t) return;
+              touchStartX = t.clientX;
+              touchStartY = t.clientY;
+              touchDx = 0;
+              isSwiping = false;
+            }, { passive: true });
+
+            document.addEventListener("touchmove", (e) => {
+              if (!touchStartX || lbItems.length <= 1) return;
+              const t = e.touches[0];
+              if (!t) return;
+              const dx = t.clientX - touchStartX;
+              const dy = t.clientY - touchStartY;
+              if (!isSwiping && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+                isSwiping = true;
+              }
+              if (isSwiping) {
+                touchDx = dx;
+                const track = getTrack();
+                if (track) {
+                  track.style.transition = "none";
+                  track.style.transform = `translate3d(calc(${-lbIdx * 100}% + ${dx}px), 0, 0)`;
+                }
+              }
+            }, { passive: true });
+
+            document.addEventListener("touchend", () => {
+              if (!touchStartX) return;
+              if (isSwiping && Math.abs(touchDx) > 48) {
+                stepLb(touchDx < 0 ? 1 : -1);
+              } else if (isSwiping) {
+                updateLbMeta(true);
+              }
+              touchStartX = 0;
+              touchStartY = 0;
+              touchDx = 0;
+              isSwiping = false;
+            });
+
+            document.addEventListener("click", (e) => {
+              const lb = getLb();
+              if (
+                e.target.closest?.("#app-lb-close") ||
+                e.target === lb ||
+                (e.target.closest?.(".app-lb-stage") && !e.target.closest?.(".app-lb-img, .app-lb-nav"))
+              ) {
+                closeLb();
+                return;
+              }
+              if (e.target.closest?.("#app-lb-prev")) { stepLb(-1); return; }
+              if (e.target.closest?.("#app-lb-next")) { stepLb(1); return; }
+
+              const chatImgLink = e.target.closest?.(".chat-feed .chat-msg-img-link, .chat-feed .chat-msg-gif-link");
+              if (chatImgLink) {
+                e.preventDefault();
+                const feed = chatImgLink.closest(".chat-feed");
+                const imgs = Array.from(feed?.querySelectorAll(".chat-msg-img, .chat-msg-gif") || []);
+                const clickedImg = chatImgLink.querySelector("img");
+                const items = imgs.map((im) => ({ src: im.getAttribute("src") || "", title: im.getAttribute("alt") || "Image" })).filter((x) => x.src);
+                const idx = Math.max(0, imgs.indexOf(clickedImg));
+                openLb(items, idx);
+                return;
+              }
+
+              const ticketImgPill = e.target.closest?.(".att-list .att-pill[data-img-viewer='1']");
+              if (ticketImgPill) {
+                e.preventDefault();
+                const list = ticketImgPill.closest(".att-list");
+                const pills = Array.from(list?.querySelectorAll(".att-pill[data-img-viewer='1']") || []);
+                const items = pills.map((p) => ({
+                  src: p.getAttribute("data-img-src") || "",
+                  title: p.getAttribute("data-img-title") || "Image",
+                })).filter((x) => x.src);
+                const idx = Math.max(0, pills.indexOf(ticketImgPill));
+                openLb(items, idx);
+              }
+            });
+
+            document.addEventListener("keydown", (e) => {
+              const lb = getLb();
+              if (!lb?.classList.contains("is-open")) return;
+              if (e.key === "Escape") closeLb();
+              else if (e.key === "ArrowLeft") stepLb(-1);
+              else if (e.key === "ArrowRight") stepLb(1);
+            });
+          })();
+
+          const getUserId = () => document.body?.dataset?.appUserId || "";
+          const memCache = new Map();
+          const STORAGE_PREFIX = () => `adaptif_swr_v28_${getUserId()}:`;
+
+          const UI_STATE_KEY = () => `adaptif_ui_${getUserId()}`;
+
+          function readUiState() {
+            try {
+              return JSON.parse(localStorage.getItem(UI_STATE_KEY()) || "{}");
+            } catch {
+              return {};
+            }
+          }
+
+          function writeUiState(patch) {
+            if (!getUserId()) return;
+            try {
+              const next = { ...readUiState(), ...patch };
+              localStorage.setItem(UI_STATE_KEY(), JSON.stringify(next));
+            } catch {}
+          }
+
+          function clearUserSwrCache() {
+            memCache.clear();
+            try {
+              const keys = [];
+              for (let i = 0; i < sessionStorage.length; i++) {
+                const k = sessionStorage.key(i);
+                if (k && k.startsWith("adaptif_swr_")) keys.push(k);
+              }
+              keys.forEach((k) => sessionStorage.removeItem(k));
+              localStorage.removeItem(UI_STATE_KEY());
+            } catch {}
+          }
+
+          function readCache(path) {
+            if (memCache.has(path)) return memCache.get(path);
+            try {
+              const raw = sessionStorage.getItem(STORAGE_PREFIX() + path);
+              if (!raw) return null;
+              const parsed = JSON.parse(raw);
+              memCache.set(path, parsed);
+              return parsed;
+            } catch {
+              return null;
+            }
+          }
+
+          function writeCache(path, entry) {
+            if (!getUserId()) return;
+            memCache.set(path, entry);
+            try {
+              sessionStorage.setItem(STORAGE_PREFIX() + path, JSON.stringify(entry));
+            } catch {}
+          }
+
+          function snapshotCurrentPage() {
+            const main = document.querySelector("main.app-main");
+            if (!main || !getUserId()) return;
+            writeCache(window.location.pathname, {
+              title: document.title,
+              html: main.innerHTML,
+              ts: Date.now(),
+            });
+          }
+
+          function updateNavActive(path, search = "") {
+            document.querySelectorAll(".app-nav-link").forEach((a) => {
+              const href = a.getAttribute("href");
+              if (href === "/app/admin") {
+                a.classList.toggle("is-active", path.startsWith("/app/admin"));
+              } else if (href === "/app") {
+                a.classList.toggle("is-active", !path.startsWith("/app/admin"));
+              }
+            });
+
+            // Sync quick-view links (Board / List / Calendar) with active board or global /app/views
+            const brandMatch = path.match(/^\/app\/c\/([^/]+)/);
+            const isGlobalViews = path === "/app/views";
+            if (brandMatch) {
+              writeUiState({ lastBrandSlug: brandMatch[1] });
+            }
+            const targetSlug = brandMatch ? brandMatch[1] : readUiState().lastBrandSlug;
+            const activeViewParam = new URLSearchParams(search).get("view") || (isGlobalViews ? "kanban" : "");
+            document.querySelectorAll(".app-quick-view-link").forEach((a) => {
+              const v = a.getAttribute("data-quick-view");
+              if (isGlobalViews && v) {
+                a.setAttribute("href", `/app/views?view=${v}`);
+              } else if (targetSlug && v) {
+                a.setAttribute("href", `/app/c/${targetSlug}?view=${v}`);
+              }
+              a.classList.toggle("is-active", Boolean((brandMatch || isGlobalViews) && activeViewParam === v));
+            });
+
+            // Single source of truth for all left-sidebar active states
+            document.querySelectorAll("#app-sidebar .sb-item, #app-sidebar .sb-ticket-link").forEach((el) => {
+              el.classList.remove("is-active");
+            });
+
+            document.querySelectorAll("#app-sidebar .sb-item[href]").forEach((a) => {
+              const sbView = a.getAttribute("data-sb-view");
+              if (sbView === "clients") {
+                if (path === "/app/clients" || path.startsWith("/app/clients/")) a.classList.add("is-active");
+              } else if (sbView === "brands") {
+                if (path === "/app/brands" || path.startsWith("/app/brands/")) a.classList.add("is-active");
+              } else if (sbView === "notifications") {
+                if (path === "/app/notifications" || path.startsWith("/app/notifications/")) a.classList.add("is-active");
+              } else if (sbView) {
+                if (isGlobalViews && activeViewParam === sbView) a.classList.add("is-active");
+              } else if (a.getAttribute("href") === path) {
+                a.classList.add("is-active");
+              }
+            });
+
+            document.querySelectorAll("#app-sidebar .sb-dm-btn").forEach((btn) => {
+              const uid = btn.getAttribute("data-user-id");
+              const rid = btn.getAttribute("data-room-id") || (uid ? readUiState().dmRooms?.[uid] : "");
+              if (rid && `/app/chat/${rid}` === path) {
+                btn.classList.add("is-active");
+              }
+            });
+
+            if (search) {
+              const full = path + search;
+              document.querySelectorAll("#app-sidebar .sb-ticket-link").forEach((a) => {
+                if (a.getAttribute("href") === full) a.classList.add("is-active");
+              });
+            }
+          }
+
+          function reExecuteMainScripts(main) {
+            main.querySelectorAll("script").forEach((oldScript) => {
+              if (oldScript.type === "application/json") return;
+              const newScript = document.createElement("script");
+              for (const attr of oldScript.attributes) {
+                newScript.setAttribute(attr.name, attr.value);
+              }
+              newScript.textContent = oldScript.textContent;
+              oldScript.replaceWith(newScript);
+            });
+          }
+
+          function initChatRoomIfPresent() {
+            const feedShared = document.getElementById("chat-feed-shared");
+            const payloadEl = document.getElementById("chat-room-payload");
+            if (!feedShared || !payloadEl || feedShared.dataset.bound) return;
+            feedShared.dataset.bound = "1";
+
+            const {
+              roomId,
+              currentUserId,
+              currentUserName,
+              currentUserRole,
+              initialMessages,
+            } = JSON.parse(payloadEl.dataset.payload || payloadEl.textContent || "{}");
+
+            const feedPrivate = document.getElementById("chat-feed-private");
+            const panes = document.getElementById("chat-panes");
+            const privatePane = document.getElementById("chat-pane-private");
+            const privateBtn = document.getElementById("btn-talk-private");
+
+            let allMessages = [...(initialMessages || [])];
+            let lastId = allMessages.length > 0 ? Number(allMessages[allMessages.length - 1].id) : 0;
+            const animatedClientKeys = new Set();
+
+            const esc = (str) =>
+              String(str || "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;");
+
+            const formatTime = (iso) => {
+              try {
+                return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+              } catch {
+                return "";
+              }
+            };
+
+            const renderAttachmentHtml = (atts) => {
+              const list = Array.isArray(atts) ? atts : [];
+              if (list.length === 0) return "";
+              return `<div class="chat-msg-attachments">${list.map((a) => {
+                const url = esc(a.url || "");
+                const name = esc(a.name || "File");
+                if (a.kind === "gif" || a.type === "image/gif") {
+                  return `<a href="${url}" target="_blank" rel="noopener" class="chat-msg-gif-link"><img src="${url}" alt="${name}" class="chat-msg-gif" loading="lazy" /></a>`;
+                }
+                if (String(a.type || "").startsWith("image/")) {
+                  return `<a href="${url}" target="_blank" rel="noopener" class="chat-msg-img-link"><img src="${url}" alt="${name}" class="chat-msg-img" loading="lazy" /></a>`;
+                }
+                const kb = a.size ? ` · ${Math.max(1, Math.round(Number(a.size) / 1024))} KB` : "";
+                return `<a href="${url}" target="_blank" rel="noopener" class="chat-msg-file"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span>${name}${kb}</span></a>`;
+              }).join("")}</div>`;
+            };
+
+            function renderMessages() {
+              const shared = allMessages.filter((m) => m.visibility !== "internal_private");
+              const priv = allMessages.filter((m) => m.visibility === "internal_private");
+
+              const renderList = (list, emptyText) =>
+                list.length === 0
+                  ? `<div class="chat-empty">${emptyText}</div>`
+                  : list
+                      .map((m) => {
+                        const mine = Number(m.sender_id) === Number(currentUserId);
+                        let justSent = false;
+                        if (m._clientKey && !animatedClientKeys.has(m._clientKey)) {
+                          animatedClientKeys.add(m._clientKey);
+                          justSent = true;
+                        }
+                        const bodyHtml = m.body
+                          ? `<div class="chat-msg-bubble rt-view">${window.AdaptifRichText ? window.AdaptifRichText.sanitize(m.body) : esc(m.body)}</div>`
+                          : "";
+                        const attHtml = renderAttachmentHtml(m.attachments);
+                        return `
+                          <div class="chat-msg ${mine ? "is-mine" : ""} ${justSent ? "is-just-sent" : ""}">
+                            <div class="chat-msg-meta">
+                              <strong>${esc(m.sender_name || "User")}</strong>
+                              <span>${formatTime(m.created_at)}</span>
+                            </div>
+                            ${bodyHtml}
+                            ${attHtml}
+                          </div>
+                        `;
+                      })
+                      .join("");
+
+              feedShared.innerHTML = renderList(shared, "No messages yet. Start the conversation!");
+              feedShared.scrollTop = feedShared.scrollHeight;
+
+              if (feedPrivate) {
+                feedPrivate.innerHTML = renderList(priv, "Adaptif-only private channel. Clients never see these messages.");
+                feedPrivate.scrollTop = feedPrivate.scrollHeight;
+              }
+            }
+
+            // Talk in private split toggle (persisted per room)
+            const splitKey = `split_${roomId}`;
+            const applySplit = (splitOn) => {
+              if (!privatePane || !panes || !privateBtn) return;
+              privatePane.hidden = !splitOn;
+              panes.classList.toggle("is-split", splitOn);
+              privateBtn.classList.toggle("is-active", splitOn);
+              if (splitOn && feedPrivate) {
+                feedPrivate.scrollTop = feedPrivate.scrollHeight;
+              }
+            };
+            if (privateBtn && privatePane && panes) {
+              const savedSplit = readUiState()[splitKey];
+              if (typeof savedSplit === "boolean") applySplit(savedSplit);
+              privateBtn.addEventListener("click", () => {
+                const next = privatePane.hidden;
+                applySplit(next);
+                writeUiState({ [splitKey]: next });
+              });
+            }
+
+            // Persist draft message text across reloads
+            const sharedInput = document.querySelector("#chat-form-shared [name='body']");
+            const privateInput = document.querySelector("#chat-form-private [name='body']");
+            if (sharedInput) {
+              const dk = `draft_shared_${roomId}`;
+              const savedDraft = readUiState()[dk] || "";
+              sharedInput.value = savedDraft;
+              window.AdaptifRichText?.setFieldValue(sharedInput, savedDraft);
+              sharedInput.addEventListener("input", () => writeUiState({ [dk]: sharedInput.value }));
+            }
+            if (privateInput) {
+              const dk = `draft_priv_${roomId}`;
+              const savedDraft = readUiState()[dk] || "";
+              privateInput.value = savedDraft;
+              window.AdaptifRichText?.setFieldValue(privateInput, savedDraft);
+              privateInput.addEventListener("input", () => writeUiState({ [dk]: privateInput.value }));
+            }
+
+            const CHAT_EMOJI_GROUPS = [
+              { name: "Smileys", emojis: ["😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃","😉","😊","😇","🥰","😍","🤩","😘","😗","😚","😋","😛","😜","🤪","😝","🤑","🤗","🤭","🤫","🤔","🤐","🤨","😐","😑","😶","😏","😒","🙄","😬","🤥","😌","😔","😪","🤤","😴","😷","🤒","🤕","🤢","🤮","🤧","🥵","🥶","🥴","😵","🤯","🤠","🥳","🥸","😎","🤓","🧐","😕","😟","🙁","😮","😯","😲","😳","🥺","😦","😧","😨","😰","😥","😢","😭","😱","😖","😣","😞","😓","😩","😫","🥱","😤","😡","😠","🤬"] },
+              { name: "Gestures & People", emojis: ["👍","👎","👏","🙌","👐","🤲","🤝","🙏","✍️","💅","💪","🦾","👋","🤚","🖐️","✋","🖖","👌","🤌","🤏","✌️","🤞","🤟","🤘","🤙","👈","👉","👆","👇","☝️","👀","👁️","🧠","🫂","👤","👥"] },
+              { name: "Hearts & Reactions", emojis: ["❤️","🧡","💛","💚","💙","💜","🖤","🤍","🤎","💔","❣️","💕","💞","💓","💗","💖","💘","💝","💟","🔥","✨","⭐","🌟","💫","⚡","💥","💯","💢","💬","💭","🎉","🎊","🥳","🏆","🥇"] },
+              { name: "Work & Tech", emojis: ["🚀","✅","☑️","❌","⚠️","📌","📍","📎","🔗","📝","📄","📃","📑","📊","📈","📉","📆","📅","⏰","⏱️","💡","🔍","🔎","💻","🖥️","📱","⌨️","🖱️","📷","🎥","🎬","🎨","🖌️","✏️","🔒","🔓","📣","📢","🔔","📬"] },
+              { name: "Nature & Food", emojis: ["☀️","🌤️","⛅","🌧️","🌈","🌊","🌱","🌿","🍀","🌸","🌺","🌻","☕","🍵","🥤","🍺","🍷","🍕","🍔","🍟","🌮","🍣","🍩","🍪","🎂","🍰","🍎","🥑"] },
+              { name: "Travel & Symbols", emojis: ["✈️","🚗","🚕","🚲","🏠","🏢","🌍","🌎","🌏","🎵","🎶","🎧","🎤","🎮","🎯","🧩","♻️","➕","➖","✔️","❓","❗","➡️","⬅️","⬆️","⬇️","🔄"] }
+            ];
+            const RECENT_EMOJI_KEY = "adaptif_chat_recent_emojis";
+            const getRecentEmojis = () => {
+              try {
+                const raw = JSON.parse(localStorage.getItem(RECENT_EMOJI_KEY) || "[]");
+                return Array.isArray(raw) ? raw.slice(0, 12) : [];
+              } catch { return []; }
+            };
+            const pushRecentEmoji = (em) => {
+              try {
+                const next = [em, ...getRecentEmojis().filter((x) => x !== em)].slice(0, 12);
+                localStorage.setItem(RECENT_EMOJI_KEY, JSON.stringify(next));
+              } catch {}
+            };
+
+            const pendingByForm = new WeakMap();
+            const getPending = (form) => {
+              if (!pendingByForm.has(form)) pendingByForm.set(form, []);
+              return pendingByForm.get(form);
+            };
+            const renderPending = (form) => {
+              const box = form.querySelector(".chat-pending-list");
+              if (!box) return;
+              const list = getPending(form);
+              if (list.length === 0) {
+                box.hidden = true;
+                box.innerHTML = "";
+                return;
+              }
+              box.hidden = false;
+              box.innerHTML = list.map((a, idx) => `
+                <span class="chat-pending-chip">
+                  <span>${esc(a.name)}</span>
+                  <button type="button" class="chat-pending-rm" data-pending-idx="${idx}" aria-label="Remove">×</button>
+                </span>
+              `).join("");
+            };
+
+            async function sendMessage(visibility, form, extraAttachments = []) {
+              const inputEl = form.querySelector("[name='body']");
+              const text = (inputEl?.value || "").trim();
+              const pending = getPending(form);
+              const attachments = [...pending, ...extraAttachments];
+              if (!text && attachments.length === 0) return;
+
+              if (inputEl) {
+                if (window.AdaptifRichText) {
+                  window.AdaptifRichText.clearField(inputEl);
+                } else {
+                  inputEl.value = "";
+                }
+              }
+              pending.length = 0;
+              renderPending(form);
+              const dk = visibility === "internal_private" ? `draft_priv_${roomId}` : `draft_shared_${roomId}`;
+              writeUiState({ [dk]: "" });
+
+              const tempMsg = {
+                id: Date.now(),
+                _clientKey: `tmp_${Date.now()}_${Math.random()}`,
+                sender_id: currentUserId,
+                sender_name: currentUserName,
+                sender_role: currentUserRole,
+                body: text,
+                attachments,
+                visibility,
+                created_at: new Date().toISOString(),
+                _temp: true,
+              };
+              allMessages.push(tempMsg);
+              renderMessages();
+
+              const res = await fetch(`/api/app/chat/${roomId}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ body: text, visibility, attachments }),
+              });
+              const data = await res.json();
+              if (res.ok && data.message) {
+                allMessages = allMessages.filter((m) => m !== tempMsg);
+                if (!allMessages.some((m) => Number(m.id) === Number(data.message.id))) {
+                  allMessages.push(data.message);
+                  lastId = Math.max(lastId, Number(data.message.id));
+                }
+                renderMessages();
+              }
+            }
+
+            const bindComposerTools = (form, visibility) => {
+              if (!form || form.dataset.toolsBound) return;
+              form.dataset.toolsBound = "1";
+              const fileInput = form.querySelector(".chat-file-input");
+              const popover = form.querySelector(".chat-picker-popover");
+              const bodyField = form.querySelector("[name='body']");
+              let openMode = null;
+
+              const closePopover = () => {
+                openMode = null;
+                if (popover) {
+                  popover.hidden = true;
+                  popover.innerHTML = "";
+                }
+              };
+
+              const insertEmoji = (em) => {
+                if (!bodyField) return;
+                const editor = bodyField.closest(".chat-composer-row")?.querySelector(".rt-editor");
+                const curr = bodyField.value || "";
+                const needsSpace = curr && !curr.endsWith(" ") && !curr.endsWith(">") ? " " : "";
+                const next = curr.includes("</p>")
+                  ? curr.replace(/<\/p>\s*$/, `${needsSpace}${em}</p>`)
+                  : `${curr}${needsSpace}${em}`;
+                bodyField.value = next;
+                if (window.AdaptifRichText) {
+                  window.AdaptifRichText.setFieldValue(bodyField, next);
+                } else if (editor) {
+                  editor.textContent = next;
+                }
+                bodyField.dispatchEvent(new Event("input", { bubbles: true }));
+              };
+
+              const renderEmojiSections = (q = "") => {
+                const body = popover?.querySelector(".chat-emoji-scroll");
+                if (!body) return;
+                const ql = q.trim().toLowerCase();
+                const recents = getRecentEmojis();
+                const sections = [];
+                if (!ql && recents.length > 0) {
+                  sections.push(`<div class="chat-emoji-sec"><div class="chat-emoji-sec-title">Recently used</div><div class="chat-emoji-grid">${recents.map((em) => `<button type="button" class="chat-emoji-btn" data-emoji="${em}">${em}</button>`).join("")}</div></div>`);
+                }
+                CHAT_EMOJI_GROUPS.forEach((grp) => {
+                  if (ql && !grp.name.toLowerCase().includes(ql)) return;
+                  sections.push(`<div class="chat-emoji-sec"><div class="chat-emoji-sec-title">${esc(grp.name)}</div><div class="chat-emoji-grid">${grp.emojis.map((em) => `<button type="button" class="chat-emoji-btn" data-emoji="${em}">${em}</button>`).join("")}</div></div>`);
+                });
+                body.innerHTML = sections.join("") || `<div class="sb-fly-empty">No matching category</div>`;
+              };
+
+              let gifTimer = null;
+              const renderGifResults = async (q = "") => {
+                const grid = popover?.querySelector(".chat-gif-grid");
+                if (!grid) return;
+                grid.innerHTML = `<div class="sb-fly-empty">Loading GIPHY...</div>`;
+                try {
+                  const resp = await fetch(`/api/app/chat/gifs?q=${encodeURIComponent(q.trim())}`);
+                  const data = resp.ok ? await resp.json() : { gifs: [] };
+                  const items = Array.isArray(data.gifs) ? data.gifs : [];
+                  if (openMode !== "gif") return;
+                  grid.innerHTML = items.length
+                    ? items.map((g) => `<button type="button" class="chat-gif-item" data-gif-url="${esc(g.url)}" data-gif-title="${esc(g.title)}" title="${esc(g.title)}"><img src="${esc(g.preview || g.url)}" alt="${esc(g.title)}" loading="lazy" /></button>`).join("")
+                    : `<div class="sb-fly-empty">No matching GIFs — paste a .gif URL above</div>`;
+                } catch {
+                  if (grid) grid.innerHTML = `<div class="sb-fly-empty">Unable to load GIFs</div>`;
+                }
+              };
+
+              form.addEventListener("click", (e) => {
+                const rmBtn = e.target.closest?.(".chat-pending-rm");
+                if (rmBtn) {
+                  const idx = Number(rmBtn.getAttribute("data-pending-idx"));
+                  getPending(form).splice(idx, 1);
+                  renderPending(form);
+                  return;
+                }
+                const actionBtn = e.target.closest?.("[data-chat-action]");
+                if (!actionBtn) return;
+                const act = actionBtn.getAttribute("data-chat-action");
+                if (act === "attach") {
+                  closePopover();
+                  fileInput?.click();
+                  return;
+                }
+                if (act === "emoji") {
+                  if (openMode === "emoji") { closePopover(); return; }
+                  openMode = "emoji";
+                  if (popover) {
+                    popover.innerHTML = `
+                      <div class="chat-gif-head">
+                        <input type="search" class="app-input chat-gif-search chat-emoji-search" placeholder="Filter category (Work, Hearts, Food...)" />
+                      </div>
+                      <div class="chat-emoji-scroll"></div>
+                    `;
+                    popover.hidden = false;
+                    renderEmojiSections("");
+                    const eInp = popover.querySelector(".chat-emoji-search");
+                    eInp?.addEventListener("input", () => renderEmojiSections(eInp.value));
+                  }
+                  return;
+                }
+                if (act === "gif") {
+                  if (openMode === "gif") { closePopover(); return; }
+                  openMode = "gif";
+                  if (popover) {
+                    popover.innerHTML = `
+                      <div class="chat-gif-head">
+                        <input type="search" class="app-input chat-gif-search" placeholder="Search GIPHY or paste URL..." />
+                      </div>
+                      <div class="chat-gif-grid"></div>
+                      <div class="chat-gif-attr">Powered by GIPHY</div>
+                    `;
+                    popover.hidden = false;
+                    void renderGifResults("");
+                    const gInp = popover.querySelector(".chat-gif-search");
+                    gInp?.focus();
+                    gInp?.addEventListener("input", () => {
+                      clearTimeout(gifTimer);
+                      gifTimer = setTimeout(() => void renderGifResults(gInp.value), 200);
+                    });
+                    gInp?.addEventListener("keydown", (ke) => {
+                      if (ke.key === "Enter") {
+                        ke.preventDefault();
+                        const val = gInp.value.trim();
+                        if (/^https?:\/\/.+/i.test(val)) {
+                          closePopover();
+                          void sendMessage(visibility, form, [{ name: "GIF", url: val, type: "image/gif", kind: "gif" }]);
+                        }
+                      }
+                    });
+                  }
+                }
+              });
+
+              popover?.addEventListener("click", (e) => {
+                const emBtn = e.target.closest?.("[data-emoji]");
+                if (emBtn) {
+                  const em = emBtn.getAttribute("data-emoji") || "";
+                  pushRecentEmoji(em);
+                  insertEmoji(em);
+                  closePopover();
+                  return;
+                }
+                const gifBtn = e.target.closest?.("[data-gif-url]");
+                if (gifBtn) {
+                  const url = gifBtn.getAttribute("data-gif-url") || "";
+                  const title = gifBtn.getAttribute("data-gif-title") || "GIF";
+                  closePopover();
+                  void sendMessage(visibility, form, [{ name: title, url, type: "image/gif", kind: "gif" }]);
+                }
+              });
+
+              const optimizeImageToWebp = (file) =>
+                new Promise((resolve) => {
+                  const type = String(file.type || "").toLowerCase();
+                  if (!/^image\/(png|jpe?g|bmp|tiff?)$/i.test(type)) {
+                    resolve(file);
+                    return;
+                  }
+                  const imgUrl = URL.createObjectURL(file);
+                  const img = new Image();
+                  img.onload = () => {
+                    try {
+                      const canvas = document.createElement("canvas");
+                      canvas.width = img.naturalWidth || img.width;
+                      canvas.height = img.naturalHeight || img.height;
+                      const ctx = canvas.getContext("2d");
+                      if (!ctx) { URL.revokeObjectURL(imgUrl); resolve(file); return; }
+                      ctx.drawImage(img, 0, 0);
+                      canvas.toBlob((blob) => {
+                        URL.revokeObjectURL(imgUrl);
+                        if (!blob) { resolve(file); return; }
+                        const webpName = file.name.replace(/\.[^.]+$/, "") + ".webp";
+                        resolve(new File([blob], webpName, { type: "image/webp" }));
+                      }, "image/webp", 0.85);
+                    } catch {
+                      URL.revokeObjectURL(imgUrl);
+                      resolve(file);
+                    }
+                  };
+                  img.onerror = () => { URL.revokeObjectURL(imgUrl); resolve(file); };
+                  img.src = imgUrl;
+                });
+
+              fileInput?.addEventListener("change", async () => {
+                const files = Array.from(fileInput.files || []);
+                fileInput.value = "";
+                for (const rawFile of files) {
+                  const file = await optimizeImageToWebp(rawFile);
+                  const fd = new FormData();
+                  fd.append("file", file);
+                  const r = await fetch(`/api/app/chat/${roomId}/attachments`, { method: "POST", body: fd });
+                  const d = await r.json().catch(() => ({}));
+                  if (r.ok && d.attachment) {
+                    getPending(form).push(d.attachment);
+                    renderPending(form);
+                  }
+                }
+              });
+
+              document.addEventListener("pointerdown", (e) => {
+                if (openMode && !form.contains(e.target)) closePopover();
+              });
+            };
+
+            const sharedForm = document.getElementById("chat-form-shared");
+            const privateForm = document.getElementById("chat-form-private");
+            bindComposerTools(sharedForm, "shared");
+            bindComposerTools(privateForm, "internal_private");
+
+            sharedForm?.addEventListener("submit", (e) => {
+              e.preventDefault();
+              sendMessage("shared", e.target);
+            });
+
+            privateForm?.addEventListener("submit", (e) => {
+              e.preventDefault();
+              sendMessage("internal_private", e.target);
+            });
+
+            const mBtn = document.getElementById("btn-chat-members");
+            const mDialog = document.getElementById("chat-members-dialog");
+            const mClose = document.getElementById("close-chat-members");
+            mBtn?.addEventListener("click", () => mDialog?.showModal());
+            mClose?.addEventListener("click", () => mDialog?.close());
+
+            document.querySelectorAll(".chat-member-cb").forEach((cb) => {
+              cb.addEventListener("change", async () => {
+                const targetUserId = Number(cb.dataset.userId);
+                await fetch(`/api/app/chat/${roomId}/members`, {
+                  method: cb.checked ? "POST" : "DELETE",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ userId: targetUserId }),
+                });
+              });
+            });
+
+            const pollTimer = setInterval(async () => {
+              if (!document.body.contains(feedShared)) {
+                clearInterval(pollTimer);
+                return;
+              }
+              try {
+                const r = await fetch(`/api/app/chat/${roomId}?afterId=${lastId}`);
+                if (!r.ok) return;
+                const d = await r.json();
+                if (Array.isArray(d.messages) && d.messages.length > 0) {
+                  let added = false;
+                  for (const msg of d.messages) {
+                    if (!allMessages.some((m) => !m._temp && Number(m.id) === Number(msg.id))) {
+                      allMessages.push(msg);
+                      lastId = Math.max(lastId, Number(msg.id));
+                      added = true;
+                    }
+                  }
+                  if (added) renderMessages();
+                }
+              } catch {}
+            }, 2500);
+
+            renderMessages();
+          }
+
+          function restoreDirectoryViews() {
+            const clientsTabs = document.getElementById("clients-view-tabs");
+            const clientsGrid = document.getElementById("clients-grid");
+            if (clientsTabs && clientsGrid) {
+              let mode = "cards";
+              try { mode = localStorage.getItem("adaptif_clients_view") || "cards"; } catch {}
+              mode = mode === "list" ? "list" : "cards";
+              clientsGrid.classList.toggle("is-list", mode === "list");
+              clientsTabs.querySelectorAll(".view-tab").forEach((btn) => {
+                const active = btn.getAttribute("data-dir-view") === mode;
+                btn.classList.toggle("is-active", active);
+                btn.setAttribute("aria-selected", String(active));
+              });
+            }
+
+            const brandsTabs = document.getElementById("brands-view-tabs");
+            const brandsList = document.getElementById("brands-list");
+            if (brandsTabs && brandsList) {
+              let mode = "list";
+              try { mode = localStorage.getItem("adaptif_brands_view") || "list"; } catch {}
+              mode = mode === "cards" ? "cards" : "list";
+              brandsList.classList.toggle("is-cards", mode === "cards");
+              brandsTabs.querySelectorAll(".view-tab").forEach((btn) => {
+                const active = btn.getAttribute("data-dir-view") === mode;
+                btn.classList.toggle("is-active", active);
+                btn.setAttribute("aria-selected", String(active));
+              });
+            }
+          }
+
+          function applyMainHtml(html, title) {
+            const main = document.querySelector("main.app-main");
+            if (!main) return;
+            window.__adaptifOpenTicketDrawer = null;
+            window.__adaptifSetBoardView = null;
+            window.__adaptifBoardPath = null;
+            if (title) document.title = title;
+            main.innerHTML = html;
+            reExecuteMainScripts(main);
+            restoreDirectoryViews();
+            window.__adaptifInitCustomSelects?.(main);
+            window.__adaptifInitSlidingViewTabs?.(main);
+            window.AdaptifRichText?.initAll(main);
+            initChatRoomIfPresent();
+            window.__adaptifRefreshNotifBadge?.();
+          }
+
+          function isUserInteracting() {
+            const active = document.activeElement;
+            if (active && (["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName) || active.classList?.contains("rt-editor"))) return true;
+            if (document.querySelector("dialog[open]")) return true;
+            const dock = document.getElementById("ticket-dock");
+            if (dock && !dock.hidden) return true;
+            return false;
+          }
+
+          async function fetchAndCache(path, revalidateActive) {
+            const indicator = document.getElementById("app-sync-indicator");
+            if (revalidateActive && indicator) indicator.hidden = false;
+            try {
+              const res = await fetch(path, { credentials: "same-origin" });
+              if (res.redirected && res.url.includes("/app/login")) {
+                clearUserSwrCache();
+                window.location.href = "/app/login";
+                return;
+              }
+              if (!res.ok) return;
+              const text = await res.text();
+              const doc = new DOMParser().parseFromString(text, "text/html");
+              // Ensure any page-specific stylesheets in <head> are loaded
+              doc.head?.querySelectorAll('link[rel="stylesheet"]').forEach((linkEl) => {
+                const href = linkEl.getAttribute("href");
+                if (href && !document.head.querySelector(`link[rel="stylesheet"][href="${href}"]`)) {
+                  const clone = document.createElement("link");
+                  clone.rel = "stylesheet";
+                  clone.href = href;
+                  document.head.appendChild(clone);
+                }
+              });
+              const nextMain = doc.querySelector("main.app-main");
+              if (!nextMain) return;
+
+              const entry = {
+                title: doc.title,
+                html: nextMain.innerHTML,
+                ts: Date.now(),
+              };
+              const prev = readCache(path);
+              writeCache(path, entry);
+
+              if (
+                revalidateActive &&
+                window.location.pathname === path &&
+                prev?.html !== entry.html &&
+                !isUserInteracting()
+              ) {
+                applyMainHtml(entry.html, entry.title);
+              }
+            } catch {
+              // Silent fallback
+            } finally {
+              if (revalidateActive && indicator) indicator.hidden = true;
+            }
+          }
+
+          function prewarmLinks() {
+            const linkPaths = Array.from(document.querySelectorAll('a[href^="/app"]'))
+              .map((a) => new URL(a.href, window.location.origin).pathname);
+            const dmPaths = Array.from(document.querySelectorAll(".sb-dm-btn"))
+              .map((btn) => {
+                const uid = btn.getAttribute("data-user-id");
+                const rid = btn.getAttribute("data-room-id") || (uid ? readUiState().dmRooms?.[uid] : "");
+                return rid ? `/app/chat/${rid}` : null;
+              })
+              .filter(Boolean);
+            const brandBoardPaths = Array.from(document.querySelectorAll(".sb-brand-tree[data-client-slug]"))
+              .map((el) => `/app/c/${el.getAttribute("data-client-slug")}`);
+
+            const all = [...linkPaths, ...dmPaths, ...brandBoardPaths]
+              .filter((p) => p && p !== window.location.pathname && !p.startsWith("/app/login"));
+            const unique = [...new Set(all)].slice(0, 30);
+            unique.forEach((p) => {
+              const cached = readCache(p);
+              if (!cached || Date.now() - cached.ts > 30000) {
+                fetchAndCache(p, false);
+              }
+            });
+          }
+
+          async function navigateAppPath(targetPath, search = "", ticketParam = 0) {
+            history.pushState({}, "", targetPath + search);
+            updateNavActive(targetPath, search);
+
+            const cached = readCache(targetPath);
+            if (cached) {
+              applyMainHtml(cached.html, cached.title);
+              if (ticketParam && typeof window.__adaptifOpenTicketDrawer === "function") {
+                window.__adaptifOpenTicketDrawer(ticketParam);
+              }
+              window.scrollTo({ top: 0, behavior: "instant" });
+              fetchAndCache(targetPath, !ticketParam);
+            } else {
+              await fetchAndCache(targetPath, true);
+              const fresh = readCache(targetPath);
+              if (fresh) {
+                applyMainHtml(fresh.html, fresh.title);
+                if (ticketParam && typeof window.__adaptifOpenTicketDrawer === "function") {
+                  window.__adaptifOpenTicketDrawer(ticketParam);
+                }
+                window.scrollTo({ top: 0, behavior: "instant" });
+              } else {
+                window.location.href = targetPath + search;
+              }
+            }
+          }
+
+          // Intercept clicks on .sb-dm-btn and /app* links for guaranteed 0ms/1-click navigation
+          document.addEventListener("click", async (e) => {
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+
+            const dmBtn = e.target.closest?.(".sb-dm-btn");
+            if (dmBtn) {
+              e.preventDefault();
+              const targetUserId = Number(dmBtn.getAttribute("data-user-id"));
+              if (!targetUserId) return;
+
+              const knownRoomId = Number(
+                dmBtn.getAttribute("data-room-id") || readUiState().dmRooms?.[String(targetUserId)] || 0
+              );
+              if (knownRoomId) {
+                await navigateAppPath(`/app/chat/${knownRoomId}`);
+                return;
+              }
+
+              const res = await fetch("/api/app/chat/direct", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ targetUserId }),
+              });
+              const data = await res.json();
+              if (res.ok && data.roomId) {
+                dmBtn.setAttribute("data-room-id", String(data.roomId));
+                const curr = readUiState();
+                writeUiState({ dmRooms: { ...(curr.dmRooms || {}), [String(targetUserId)]: data.roomId } });
+                await navigateAppPath(`/app/chat/${data.roomId}`);
+              }
+              return;
+            }
+
+            const dirTab = e.target.closest?.(".view-tab[data-dir-view]");
+            if (dirTab) {
+              const mode = dirTab.getAttribute("data-dir-view") || "cards";
+              const clientsTabs = document.getElementById("clients-view-tabs");
+              const clientsGrid = document.getElementById("clients-grid");
+              if (clientsTabs && clientsTabs.contains(dirTab) && clientsGrid) {
+                clientsGrid.classList.toggle("is-list", mode === "list");
+                clientsTabs.querySelectorAll(".view-tab").forEach((btn) => {
+                  const active = btn.getAttribute("data-dir-view") === mode;
+                  btn.classList.toggle("is-active", active);
+                  btn.setAttribute("aria-selected", String(active));
+                });
+                try { localStorage.setItem("adaptif_clients_view", mode); } catch {}
+                return;
+              }
+
+              const brandsTabs = document.getElementById("brands-view-tabs");
+              const brandsList = document.getElementById("brands-list");
+              if (brandsTabs && brandsTabs.contains(dirTab) && brandsList) {
+                brandsList.classList.toggle("is-cards", mode === "cards");
+                brandsTabs.querySelectorAll(".view-tab").forEach((btn) => {
+                  const active = btn.getAttribute("data-dir-view") === mode;
+                  btn.classList.toggle("is-active", active);
+                  btn.setAttribute("aria-selected", String(active));
+                });
+                try { localStorage.setItem("adaptif_brands_view", mode); } catch {}
+                return;
+              }
+            }
+
+            const link = e.target.closest?.('a[href^="/app"]');
+            if (!link || link.target === "_blank" || link.hasAttribute("download") || link.hasAttribute("data-no-swr")) return;
+
+            if (link.id === "tfs-close-btn") {
+              try {
+                const lastUrl = sessionStorage.getItem("adaptif_last_non_ticket_url");
+                if (lastUrl && lastUrl.startsWith("/app") && !lastUrl.startsWith("/app/t/")) {
+                  e.preventDefault();
+                  const backParsed = new URL(lastUrl, window.location.origin);
+                  await navigateAppPath(backParsed.pathname, backParsed.search);
+                  return;
+                }
+              } catch {}
+            }
+
+            try {
+              const currPath = window.location.pathname;
+              if (currPath.startsWith("/app") && !currPath.startsWith("/app/t/") && !currPath.startsWith("/app/login")) {
+                sessionStorage.setItem("adaptif_last_non_ticket_url", currPath + window.location.search);
+              }
+            } catch {}
+
+            const targetUrl = new URL(link.href, window.location.origin);
+            const targetPath = targetUrl.pathname;
+            const ticketParam = Number(targetUrl.searchParams.get("ticket") || 0);
+
+            // Fast-path: clicking a ticket in the sidebar for the brand already mounted (even if expanded to /app/t/:id)
+            const boardReady =
+              (targetPath === window.location.pathname || targetPath === window.__adaptifBoardPath) &&
+              Boolean(document.getElementById("ticket-dock")) &&
+              typeof window.__adaptifOpenTicketDrawer === "function";
+            if (ticketParam && boardReady) {
+              e.preventDefault();
+              const isExpanded = document.getElementById("ticket-dock")?.classList.contains("is-expanded");
+              history.pushState({}, "", isExpanded ? `/app/t/${ticketParam}` : targetPath + targetUrl.search);
+              updateNavActive(targetPath, targetUrl.search);
+              window.__adaptifOpenTicketDrawer(ticketParam);
+              return;
+            }
+
+            const viewParam = targetUrl.searchParams.get("view");
+            if (
+              (targetPath === window.location.pathname || targetPath === window.__adaptifBoardPath) &&
+              (targetPath.startsWith("/app/c/") || targetPath === "/app/views") &&
+              viewParam &&
+              typeof window.__adaptifSetBoardView === "function"
+            ) {
+              e.preventDefault();
+              const dock = document.getElementById("ticket-dock");
+              if (dock && !dock.hidden) {
+                dock.hidden = true;
+                dock.classList.remove("is-expanded");
+              }
+              history.pushState({}, "", targetPath + targetUrl.search);
+              updateNavActive(targetPath, targetUrl.search);
+              window.__adaptifSetBoardView(viewParam);
+              return;
+            }
+
+            if (targetPath === window.location.pathname || targetPath.startsWith("/app/login")) return;
+            e.preventDefault();
+            await navigateAppPath(targetPath, targetUrl.search, ticketParam);
+          });
+
+          window.addEventListener("popstate", () => {
+            const path = window.location.pathname;
+            const cached = readCache(path);
+            if (cached) {
+              updateNavActive(path, window.location.search);
+              applyMainHtml(cached.html, cached.title);
+              fetchAndCache(path, true);
+            }
+          });
+
+          document.addEventListener("astro:after-swap", () => {
+            initChatRoomIfPresent();
+            window.AdaptifRichText?.initAll(document);
+          });
+
+          document.addEventListener("astro:page-load", () => {
+            initChatRoomIfPresent();
+            window.AdaptifRichText?.initAll(document);
+            const main = document.querySelector("main.app-main");
+            const needsMount =
+              (document.getElementById("chat-feed-shared") && !document.getElementById("chat-feed-shared").dataset.bound) ||
+              (document.getElementById("kanban-board") && !document.getElementById("kanban-board").dataset.bound) ||
+              (document.getElementById("invite-form") && !document.getElementById("invite-form").dataset.bound) ||
+              (document.getElementById("open-new-client-btn") && !document.getElementById("open-new-client-btn").dataset.bound);
+            if (main && needsMount) {
+              reExecuteMainScripts(main);
+            }
+
+            snapshotCurrentPage();
+            updateNavActive(window.location.pathname, window.location.search);
+
+            const logoutBtn = document.getElementById("app-logout-btn");
+            if (logoutBtn && !logoutBtn.dataset.bound) {
+              logoutBtn.dataset.bound = "1";
+              logoutBtn.addEventListener("click", async () => {
+                clearUserSwrCache();
+                await fetch("/api/app/auth/logout", { method: "POST" });
+                window.location.href = "/app/login";
+              });
+            }
+
+            // Sidebar collapse / compact vertical rail (persisted)
+            const sidebar = document.getElementById("app-sidebar");
+            const collapseBtn = document.getElementById("sb-collapse-btn");
+            const railEl = document.getElementById("sb-rail");
+            const flyoutEl = document.getElementById("sb-rail-flyout");
+            const flyout2El = document.getElementById("sb-rail-flyout-2");
+            const flyout3El = document.getElementById("sb-rail-flyout-3");
+            if (sidebar && collapseBtn && !collapseBtn.dataset.bound) {
+              collapseBtn.dataset.bound = "1";
+              const applyCollapsed = (collapsed) => {
+                sidebar.classList.toggle("is-collapsed", collapsed);
+                collapseBtn.title = collapsed ? "Expand panel" : "Collapse panel";
+                collapseBtn.setAttribute("aria-label", collapsed ? "Expand panel" : "Collapse panel");
+                if (!collapsed) {
+                  [flyoutEl, flyout2El, flyout3El].forEach((el) => {
+                    if (el) {
+                      el.classList.remove("is-open");
+                      el.setAttribute("aria-hidden", "true");
+                    }
+                  });
+                }
+                writeUiState({ sbCollapsed: collapsed });
+              };
+              if (readUiState().sbCollapsed) applyCollapsed(true);
+              collapseBtn.addEventListener("click", () => {
+                applyCollapsed(!sidebar.classList.contains("is-collapsed"));
+              });
+            }
+
+            // Compact vertical rail hover flyout (cascading Clients -> Tickets -> Sub-tickets)
+            if (sidebar && railEl && flyoutEl && flyout2El && flyout3El && !railEl.dataset.bound) {
+              railEl.dataset.bound = "1";
+              let closeTimer = null;
+              let activeTicketSlug = "";
+              let activeTickets = [];
+              let lastPointerType = "mouse";
+              const flyTicketCache = new Map();
+              const isTouchTapMode = () =>
+                lastPointerType === "touch" || window.matchMedia?.("(hover: none), (pointer: coarse)")?.matches;
+              sidebar.addEventListener("pointerdown", (e) => {
+                if (e.pointerType) lastPointerType = e.pointerType;
+              });
+              const escFly = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+              const chevSvg = `<svg class="sb-fly-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
+              const setFlyoutOpen = (el, open) => {
+                if (!el) return;
+                el.classList.toggle("is-open", open);
+                el.setAttribute("aria-hidden", open ? "false" : "true");
+              };
+              const hideDeeperFlyouts = (fromLevel = 2) => {
+                if (fromLevel <= 2) {
+                  setFlyoutOpen(flyout2El, false);
+                  flyoutEl.querySelectorAll(".sb-fly-item.is-hover").forEach((el) => el.classList.remove("is-hover"));
+                }
+                if (fromLevel <= 3) {
+                  setFlyoutOpen(flyout3El, false);
+                  flyout2El.querySelectorAll(".sb-fly-item.is-hover").forEach((el) => el.classList.remove("is-hover"));
+                }
+              };
+              const hideFlyout = () => {
+                setFlyoutOpen(flyoutEl, false);
+                hideDeeperFlyouts(2);
+                railEl.querySelectorAll(".sb-rail-btn.is-active").forEach((b) => b.classList.remove("is-active"));
+              };
+              const scheduleHide = () => {
+                clearTimeout(closeTimer);
+                closeTimer = setTimeout(hideFlyout, 160);
+              };
+              const positionFlyoutVertically = (targetFlyout, anchorEl) => {
+                const sbRect = sidebar.getBoundingClientRect();
+                const aRect = anchorEl.getBoundingClientRect();
+                const maxTop = Math.max(8, sbRect.height - 260);
+                targetFlyout.style.top = `${Math.min(maxTop, Math.max(8, Math.round(aRect.top - sbRect.top)))}px`;
+              };
+              const fetchBrandTickets = async (cid) => {
+                if (flyTicketCache.has(cid)) return flyTicketCache.get(cid);
+                const r = await fetch(`/api/app/tickets?clientId=${encodeURIComponent(cid)}`);
+                if (!r.ok) return [];
+                const data = await r.json();
+                const list = Array.isArray(data.tickets) ? data.tickets : [];
+                flyTicketCache.set(cid, list);
+                return list;
+              };
+              const buildFlyoutHtml = (secId) => {
+                const secEl = sidebar.querySelector(`[data-sort-id="${secId}"]`);
+                if (!secEl) return "";
+                const title = secEl.getAttribute("data-sort-name") || secEl.querySelector(".sb-section-title span")?.textContent?.trim() || "";
+                if (secId === "sec:views") {
+                  const links = Array.from(secEl.querySelectorAll("a.sb-view-link"));
+                  return `<div class="sb-fly-head">${escFly(title)}</div><div class="sb-fly-list">${links.map((a) => {
+                    const active = a.classList.contains("is-active") ? " is-active" : "";
+                    const label = a.querySelector(".sb-item-label")?.textContent?.trim() || a.textContent?.trim() || "";
+                    const ico = a.querySelector("svg")?.outerHTML || "";
+                    return `<a href="${escFly(a.getAttribute("href"))}" class="sb-fly-item${active}">${ico}<span class="sb-fly-label">${escFly(label)}</span></a>`;
+                  }).join("")}</div>`;
+                }
+                if (secId === "sec:chats") {
+                  const groups = Array.from(secEl.querySelectorAll("details.sb-group"));
+                  return `<div class="sb-fly-head">${escFly(title)}</div>${groups.map((grp) => {
+                    const gTitle = grp.querySelector(".sb-group-head span")?.textContent?.trim() || "";
+                    const items = Array.from(grp.querySelectorAll(".sb-items > a.sb-item, .sb-items > button.sb-dm-btn"));
+                    return `<div class="sb-fly-group"><div class="sb-fly-gtitle">${escFly(gTitle)}</div><div class="sb-fly-list">${items.map((el) => {
+                      const dot = el.querySelector(".sb-dot")?.outerHTML || "";
+                      const label = el.querySelector(".sb-item-label")?.textContent?.trim() || "";
+                      const active = el.classList.contains("is-active") ? " is-active" : "";
+                      if (el.tagName === "A") {
+                        return `<a href="${escFly(el.getAttribute("href"))}" class="sb-fly-item${active}">${dot}<span class="sb-fly-label">${escFly(label)}</span></a>`;
+                      }
+                      const uid = el.getAttribute("data-user-id") || "";
+                      return `<button type="button" class="sb-fly-item${active}" data-fly-dm="${escFly(uid)}">${dot}<span class="sb-fly-label">${escFly(label)}</span></button>`;
+                    }).join("")}</div></div>`;
+                  }).join("")}`;
+                }
+                if (secId === "sec:client") {
+                  const groups = Array.from(secEl.querySelectorAll("details.sb-group"));
+                  return `<div class="sb-fly-head">${escFly(title)}</div>${groups.map((grp) => {
+                    const gTitle = grp.querySelector(".sb-group-head span")?.textContent?.trim() || "";
+                    const brands = Array.from(grp.querySelectorAll(".sb-brand-tree"));
+                    return `<div class="sb-fly-group"><div class="sb-fly-gtitle">${escFly(gTitle)}</div><div class="sb-fly-list">${brands.map((b) => {
+                      const cid = b.getAttribute("data-client-id") || "";
+                      const slug = b.getAttribute("data-client-slug") || "";
+                      const dot = b.querySelector(".sb-dot")?.outerHTML || "";
+                      const label = b.querySelector(".sb-item-label")?.textContent?.trim() || "";
+                      return `<a href="/app/c/${escFly(slug)}" class="sb-fly-item" data-fly-cid="${escFly(cid)}" data-fly-slug="${escFly(slug)}">${dot}<span class="sb-fly-label">${escFly(label)}</span>${chevSvg}</a>`;
+                    }).join("")}</div></div>`;
+                  }).join("")}`;
+                }
+                return "";
+              };
+
+              const buildCustomGroupFlyoutHtml = (cgId) => {
+                const cgEl = sidebar.querySelector(`details.sb-custom-group[data-cg-id="${cgId}"]`);
+                if (!cgEl) return "";
+                const title = cgEl.querySelector(".sb-cg-name")?.textContent?.trim() || "Group";
+                const rows = Array.from(cgEl.querySelectorAll(".sb-cg-item-row"));
+                if (rows.length === 0) {
+                  return `<div class="sb-fly-head">${escFly(title)}</div><div class="sb-fly-empty">Empty group</div>`;
+                }
+                return `<div class="sb-fly-head">${escFly(title)}</div><div class="sb-fly-list">${rows.map((row) => {
+                  const link = row.querySelector("a.sb-item");
+                  const dm = row.querySelector("button.sb-dm-btn");
+                  if (dm) {
+                    const dot = dm.querySelector(".sb-dot")?.outerHTML || "";
+                    const label = dm.querySelector(".sb-item-label")?.textContent?.trim() || "";
+                    const uid = dm.getAttribute("data-user-id") || "";
+                    return `<button type="button" class="sb-fly-item" data-fly-dm="${escFly(uid)}">${dot}<span class="sb-fly-label">${escFly(label)}</span></button>`;
+                  }
+                  if (link) {
+                    const href = link.getAttribute("href") || "/app";
+                    const dot = link.querySelector(".sb-dot")?.outerHTML || "";
+                    const label = link.querySelector(".sb-item-label")?.textContent?.trim() || "";
+                    const brandNode = href.startsWith("/app/c/") && !href.includes("?ticket=")
+                      ? sidebar.querySelector(`.sb-brand-tree[data-client-slug="${href.slice("/app/c/".length)}"]`)
+                      : null;
+                    if (brandNode) {
+                      const cid = brandNode.getAttribute("data-client-id") || "";
+                      const slug = brandNode.getAttribute("data-client-slug") || "";
+                      return `<a href="${escFly(href)}" class="sb-fly-item" data-fly-cid="${escFly(cid)}" data-fly-slug="${escFly(slug)}">${dot}<span class="sb-fly-label">${escFly(label)}</span>${chevSvg}</a>`;
+                    }
+                    return `<a href="${escFly(href)}" class="sb-fly-item">${dot}<span class="sb-fly-label">${escFly(label)}</span></a>`;
+                  }
+                  return "";
+                }).join("")}</div>`;
+              };
+
+              const openRailSection = (btn) => {
+                if (!btn || !sidebar.classList.contains("is-collapsed")) return;
+                clearTimeout(closeTimer);
+                const secId = btn.getAttribute("data-rail-sec");
+                const cgId = btn.getAttribute("data-rail-cg");
+                const html = cgId ? buildCustomGroupFlyoutHtml(cgId) : buildFlyoutHtml(secId);
+                if (!html) return;
+                railEl.querySelectorAll(".sb-rail-btn.is-active").forEach((b) => b.classList.remove("is-active"));
+                btn.classList.add("is-active");
+                hideDeeperFlyouts(2);
+                flyoutEl.innerHTML = html;
+                setFlyoutOpen(flyoutEl, true);
+                positionFlyoutVertically(flyoutEl, btn);
+              };
+
+              const openBrandFlyout = async (brandEl) => {
+                flyoutEl.querySelectorAll(".sb-fly-item.is-hover").forEach((el) => el.classList.remove("is-hover"));
+                brandEl.classList.add("is-hover");
+                hideDeeperFlyouts(3);
+                const cid = brandEl.getAttribute("data-fly-cid") || "";
+                const slug = brandEl.getAttribute("data-fly-slug") || "";
+                const brandLabel = brandEl.querySelector(".sb-fly-label")?.textContent?.trim() || "Tickets";
+                activeTicketSlug = slug;
+                flyout2El.innerHTML = `<div class="sb-fly-head">${escFly(brandLabel)}</div><div class="sb-fly-empty">Loading tickets...</div>`;
+                setFlyoutOpen(flyout2El, true);
+                positionFlyoutVertically(flyout2El, brandEl);
+                try {
+                  const tickets = await fetchBrandTickets(cid);
+                  if (!brandEl.classList.contains("is-hover")) return;
+                  activeTickets = tickets;
+                  const parents = tickets.filter((t) => !t.parent_ticket_id);
+                  if (parents.length === 0) {
+                    flyout2El.innerHTML = `<div class="sb-fly-head">${escFly(brandLabel)}</div><div class="sb-fly-empty">No tickets yet</div>`;
+                    return;
+                  }
+                  flyout2El.innerHTML = `<div class="sb-fly-head">${escFly(brandLabel)}</div><div class="sb-fly-list">${parents.map((p) => {
+                    const subsCount = tickets.filter((st) => Number(st.parent_ticket_id) === Number(p.id)).length;
+                    return `<a href="/app/c/${escFly(slug)}?ticket=${p.id}" class="sb-fly-item" data-fly-ticket-id="${p.id}" data-fly-has-subs="${subsCount > 0 ? "1" : "0"}"><span class="sb-dot" style="background:${escFly(p.status_color || "#48C8FF")}"></span><span class="sb-fly-label">${escFly(p.title)}</span>${subsCount > 0 ? chevSvg : ""}</a>`;
+                  }).join("")}</div>`;
+                } catch {
+                  flyout2El.innerHTML = `<div class="sb-fly-head">${escFly(brandLabel)}</div><div class="sb-fly-empty">Unable to load</div>`;
+                }
+              };
+
+              const openTicketSubFlyout = (tEl) => {
+                flyout2El.querySelectorAll(".sb-fly-item.is-hover").forEach((el) => el.classList.remove("is-hover"));
+                tEl.classList.add("is-hover");
+                const tid = Number(tEl.getAttribute("data-fly-ticket-id"));
+                const subs = activeTickets.filter((st) => Number(st.parent_ticket_id) === tid);
+                if (subs.length === 0) {
+                  setFlyoutOpen(flyout3El, false);
+                  return;
+                }
+                const parentTitle = tEl.querySelector(".sb-fly-label")?.textContent?.trim() || "Sub-tickets";
+                flyout3El.innerHTML = `<div class="sb-fly-head">${escFly(parentTitle)}</div><div class="sb-fly-list">${subs.map((st) => `<a href="/app/c/${escFly(activeTicketSlug)}?ticket=${st.id}" class="sb-fly-item"><span class="sb-dot" style="background:${escFly(st.status_color || "#94a3b8")}"></span><span class="sb-fly-label">${escFly(st.title)}</span></a>`).join("")}</div>`;
+                setFlyoutOpen(flyout3El, true);
+                positionFlyoutVertically(flyout3El, tEl);
+              };
+
+              railEl.addEventListener("mouseover", (e) => {
+                if (isTouchTapMode()) return;
+                const btn = e.target.closest?.(".sb-rail-btn");
+                if (btn) openRailSection(btn);
+              });
+              railEl.addEventListener("click", (e) => {
+                const btn = e.target.closest?.(".sb-rail-btn");
+                if (!btn || !sidebar.classList.contains("is-collapsed")) return;
+                if (isTouchTapMode() && btn.classList.contains("is-active") && flyoutEl.classList.contains("is-open")) {
+                  hideFlyout();
+                } else {
+                  openRailSection(btn);
+                }
+              });
+              railEl.addEventListener("mouseleave", scheduleHide);
+
+              flyoutEl.addEventListener("mouseover", (e) => {
+                if (isTouchTapMode()) return;
+                const brandEl = e.target.closest?.("[data-fly-cid]");
+                if (!brandEl) {
+                  if (e.target.closest?.(".sb-fly-item")) hideDeeperFlyouts(2);
+                  return;
+                }
+                if (!brandEl.classList.contains("is-hover")) openBrandFlyout(brandEl);
+              });
+
+              flyout2El.addEventListener("mouseover", (e) => {
+                if (isTouchTapMode()) return;
+                const tEl = e.target.closest?.("[data-fly-ticket-id]");
+                if (tEl && !tEl.classList.contains("is-hover")) openTicketSubFlyout(tEl);
+              });
+
+              [flyoutEl, flyout2El, flyout3El].forEach((panel) => {
+                panel.addEventListener("mouseenter", () => clearTimeout(closeTimer));
+                panel.addEventListener("mouseleave", scheduleHide);
+                panel.addEventListener("click", (e) => {
+                  const brandEl = panel === flyoutEl ? e.target.closest?.("[data-fly-cid]") : null;
+                  if (brandEl && isTouchTapMode() && !brandEl.classList.contains("is-hover")) {
+                    e.preventDefault();
+                    openBrandFlyout(brandEl);
+                    return;
+                  }
+                  const tEl = panel === flyout2El ? e.target.closest?.("[data-fly-ticket-id][data-fly-has-subs=\"1\"]") : null;
+                  if (tEl && isTouchTapMode() && !tEl.classList.contains("is-hover")) {
+                    e.preventDefault();
+                    openTicketSubFlyout(tEl);
+                    return;
+                  }
+                  const dmBtn = e.target.closest?.("[data-fly-dm]");
+                  if (dmBtn) {
+                    const uid = dmBtn.getAttribute("data-fly-dm");
+                    const orig = sidebar.querySelector(`.sb-dm-btn[data-user-id="${uid}"]`);
+                    hideFlyout();
+                    orig?.click();
+                  } else if (e.target.closest?.("a.sb-fly-item")) {
+                    hideFlyout();
+                  }
+                });
+              });
+
+              document.addEventListener("pointerdown", (e) => {
+                if (!sidebar.contains(e.target)) hideFlyout();
+              });
+
+              // Mobile bottom app bar & auto-closing drawer
+              const mobBar = document.getElementById("sb-mobile-bar");
+              const mobDrawer = document.getElementById("sb-mobile-drawer");
+              const mobBackdrop = document.getElementById("sb-mobile-backdrop");
+              if (mobBar && mobDrawer && mobBackdrop && !mobBar.dataset.bound) {
+                mobBar.dataset.bound = "1";
+                let activeMobTab = null;
+                let mobTickets = [];
+                let mobSlug = "";
+                let mobBrandLabel = "";
+
+                const closeMobileDrawer = () => {
+                  activeMobTab = null;
+                  mobDrawer.classList.remove("is-open");
+                  mobDrawer.setAttribute("aria-hidden", "true");
+                  mobBackdrop.classList.remove("is-open");
+                  mobBackdrop.setAttribute("aria-hidden", "true");
+                  mobBar.querySelectorAll(".sb-mob-tab.is-active").forEach((b) => b.classList.remove("is-active"));
+                };
+
+                const renderMobSearch = () => {
+                  mobDrawer.innerHTML = `
+                    <div class="sb-mob-drawer-head">
+                      <span class="sb-mob-drawer-title">Quick Search</span>
+                      <button type="button" class="sb-mob-close" data-mob-close aria-label="Close menu">×</button>
+                    </div>
+                    <div class="sb-mob-drawer-body">
+                      <div class="sb-mob-search-wrap">
+                        <svg class="sb-search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                        <input id="sb-mob-search-input" type="search" class="app-input sb-mob-search-input" placeholder="Search tickets, brands, chats..." autocomplete="off" aria-label="Quick search" />
+                      </div>
+                      <div id="sb-mob-search-results" class="sb-mob-search-results">
+                        <div class="sb-fly-empty">Type to search tickets, brands, chats, or views...</div>
+                      </div>
+                    </div>
+                  `;
+                  const inp = document.getElementById("sb-mob-search-input");
+                  const resEl = document.getElementById("sb-mob-search-results");
+                  let sTimer = null;
+                  inp?.focus();
+                  inp?.addEventListener("input", () => {
+                    clearTimeout(sTimer);
+                    const q = inp.value.trim();
+                    if (!q) {
+                      if (resEl) resEl.innerHTML = `<div class="sb-fly-empty">Type to search tickets, brands, chats, or views...</div>`;
+                      return;
+                    }
+                    sTimer = setTimeout(async () => {
+                      if (!resEl) return;
+                      resEl.innerHTML = `<div class="sb-fly-empty">Searching...</div>`;
+                      try {
+                        const r = await fetch(`/api/app/search?q=${encodeURIComponent(q)}`);
+                        const data = r.ok ? await r.json() : {};
+                        const ql = q.toLowerCase();
+                        const viewMatches = [
+                          { label: "Board — All Brands", href: "/app/views?view=kanban" },
+                          { label: "List — All Brands", href: "/app/views?view=list" },
+                          { label: "Calendar — All Brands", href: "/app/views?view=calendar" },
+                        ].filter((v) => v.label.toLowerCase().includes(ql));
+                        const tList = Array.isArray(data?.tickets) ? data.tickets : [];
+                        const bList = Array.isArray(data?.brands) ? data.brands : [];
+                        const cList = Array.isArray(data?.chats) ? data.chats : [];
+                        if (!tList.length && !bList.length && !cList.length && !viewMatches.length) {
+                          resEl.innerHTML = `<div class="app-gsearch-empty">No results for "${escFly(q)}"</div>`;
+                          return;
+                        }
+                        const parts = [];
+                        if (tList.length) {
+                          parts.push(`<div class="app-gsearch-sec"><div class="app-gsearch-sec-title">Tickets</div>${tList.map((t) => `<a href="/app/c/${escFly(t.client_slug)}?ticket=${t.id}" class="app-gsearch-item"><span class="app-gsearch-dot" style="background:${escFly(t.client_color || "#48C8FF")}"></span><span class="app-gsearch-label">${escFly(t.title)}</span><span class="app-gsearch-meta">${escFly(t.client_name)}</span></a>`).join("")}</div>`);
+                        }
+                        if (bList.length) {
+                          parts.push(`<div class="app-gsearch-sec"><div class="app-gsearch-sec-title">Brands</div>${bList.map((b) => `<a href="/app/c/${escFly(b.slug)}" class="app-gsearch-item"><span class="app-gsearch-dot" style="background:${escFly(b.brand_color || "#48C8FF")}"></span><span class="app-gsearch-label">${escFly(b.name)}</span></a>`).join("")}</div>`);
+                        }
+                        if (cList.length) {
+                          parts.push(`<div class="app-gsearch-sec"><div class="app-gsearch-sec-title">Chats</div>${cList.map((c) => `<a href="/app/chat/${c.id}" class="app-gsearch-item"><span class="app-gsearch-dot" style="background:#6ee7b7"></span><span class="app-gsearch-label">${escFly(c.name)}</span></a>`).join("")}</div>`);
+                        }
+                        if (viewMatches.length) {
+                          parts.push(`<div class="app-gsearch-sec"><div class="app-gsearch-sec-title">Views</div>${viewMatches.map((v) => `<a href="${escFly(v.href)}" class="app-gsearch-item"><span class="app-gsearch-dot" style="background:#48C8FF"></span><span class="app-gsearch-label">${escFly(v.label)}</span></a>`).join("")}</div>`);
+                        }
+                        resEl.innerHTML = parts.join("");
+                      } catch {
+                        resEl.innerHTML = `<div class="app-gsearch-empty">Search unavailable</div>`;
+                      }
+                    }, 140);
+                  });
+                };
+
+                const renderMobRoot = (tabKey) => {
+                  if (tabKey === "search") {
+                    renderMobSearch();
+                    return;
+                  }
+                  let bodyHtml = "";
+                  let title = "";
+                  let clonedBody = null;
+                  if (tabKey === "custom-groups") {
+                    title = "Groups";
+                    const cgs = Array.from(sidebar.querySelectorAll("details.sb-custom-group"));
+                    bodyHtml = cgs.length === 0
+                      ? `<div class="sb-fly-empty">No custom groups</div>`
+                      : cgs.map((cg) => buildCustomGroupFlyoutHtml(cg.getAttribute("data-cg-id") || "")).join("");
+                  } else if (tabKey === "sec:client" || tabKey === "sec:chats") {
+                    const secEl = sidebar.querySelector(`[data-sort-id="${tabKey}"]`);
+                    title = secEl?.getAttribute("data-sort-name") || "Menu";
+                    const secBody = secEl?.querySelector(".sb-section-body");
+                    if (secBody) {
+                      clonedBody = secBody.cloneNode(true);
+                      clonedBody.querySelectorAll("[draggable]").forEach((el) => el.removeAttribute("draggable"));
+                      clonedBody.querySelectorAll("[data-sort-container]").forEach((el) => el.removeAttribute("data-sort-container"));
+                    }
+                  } else {
+                    const secEl = sidebar.querySelector(`[data-sort-id="${tabKey}"]`);
+                    title = secEl?.getAttribute("data-sort-name") || "Menu";
+                    bodyHtml = buildFlyoutHtml(tabKey);
+                  }
+                  mobDrawer.innerHTML = `
+                    <div class="sb-mob-drawer-head">
+                      <span class="sb-mob-drawer-title">${escFly(title)}</span>
+                      <button type="button" class="sb-mob-close" data-mob-close aria-label="Close menu">×</button>
+                    </div>
+                    <div class="sb-mob-drawer-body">${bodyHtml}</div>
+                  `;
+                  if (clonedBody) {
+                    const bodyContainer = mobDrawer.querySelector(".sb-mob-drawer-body");
+                    if (bodyContainer) {
+                      bodyContainer.innerHTML = "";
+                      bodyContainer.appendChild(clonedBody);
+                    }
+                  }
+                };
+
+                mobDrawer.addEventListener("toggle", async (e) => {
+                  const tree = e.target;
+                  if (!(tree instanceof HTMLDetailsElement) || !tree.classList.contains("sb-brand-tree") || !tree.open) return;
+                  const listEl = tree.querySelector(".sb-tickets-list");
+                  if (!listEl || listEl.dataset.loaded === "1") return;
+                  const cid = tree.getAttribute("data-client-id") || "";
+                  const slug = tree.getAttribute("data-client-slug") || "";
+                  try {
+                    const tickets = await fetchBrandTickets(cid);
+                    listEl.dataset.loaded = "1";
+                    const parents = tickets.filter((t) => !t.parent_ticket_id);
+                    if (parents.length === 0) {
+                      listEl.innerHTML = `<a href="/app/c/${escFly(slug)}" class="sb-ticket-link sb-ticket-empty">No tickets · Open board</a>`;
+                      return;
+                    }
+                    listEl.innerHTML = parents.map((p) => {
+                      const subs = tickets.filter((st) => Number(st.parent_ticket_id) === Number(p.id));
+                      return `
+                        <div class="sb-ticket-node">
+                          <a href="/app/c/${escFly(slug)}?ticket=${p.id}" class="sb-ticket-link">
+                            <span class="sb-dot" style="background:${escFly(p.status_color || "#48C8FF")}"></span>
+                            <span class="sb-item-label">${escFly(p.title)}</span>
+                          </a>
+                          ${subs.map((st) => `
+                            <a href="/app/c/${escFly(slug)}?ticket=${st.id}" class="sb-subticket-link">
+                              <span class="sb-sub-elbow"></span>
+                              <span class="sb-item-label">${escFly(st.title)}</span>
+                            </a>
+                          `).join("")}
+                        </div>
+                      `;
+                    }).join("");
+                  } catch {
+                    listEl.innerHTML = `<div class="sb-loading">Unable to load tickets</div>`;
+                  }
+                }, true);
+
+                mobBar.addEventListener("click", (e) => {
+                  const tabBtn = e.target.closest?.("[data-mob-tab]");
+                  if (!tabBtn) return;
+                  const tabKey = tabBtn.getAttribute("data-mob-tab");
+                  if (activeMobTab === tabKey && mobDrawer.classList.contains("is-open")) {
+                    closeMobileDrawer();
+                    return;
+                  }
+                  activeMobTab = tabKey;
+                  mobBar.querySelectorAll(".sb-mob-tab.is-active").forEach((b) => b.classList.remove("is-active"));
+                  tabBtn.classList.add("is-active");
+                  renderMobRoot(tabKey);
+                  mobDrawer.classList.add("is-open");
+                  mobDrawer.setAttribute("aria-hidden", "false");
+                  mobBackdrop.classList.add("is-open");
+                  mobBackdrop.setAttribute("aria-hidden", "false");
+                });
+
+                mobBackdrop.addEventListener("click", closeMobileDrawer);
+
+                mobDrawer.addEventListener("click", (e) => {
+                  if (e.target.closest?.("[data-mob-close]")) {
+                    closeMobileDrawer();
+                    return;
+                  }
+                  const dmBtn = e.target.closest?.("[data-fly-dm], button.sb-dm-btn");
+                  if (dmBtn) {
+                    const uid = dmBtn.getAttribute("data-fly-dm") || dmBtn.getAttribute("data-user-id") || "";
+                    const orig = sidebar.querySelector(`.sb-dm-btn[data-user-id="${uid}"]`);
+                    closeMobileDrawer();
+                    orig?.click();
+                    return;
+                  }
+                  if (e.target.closest?.("a.sb-fly-item, a.app-gsearch-item, a.sb-item, a.sb-ticket-link, a.sb-subticket-link")) {
+                    closeMobileDrawer();
+                  }
+                });
+              }
+            }
+
+            // Persist all sidebar <details> dropdowns across reloads + smooth open/close animation
+            const uiState = readUiState();
+            const openMap = uiState.sbOpen || {};
+            document.querySelectorAll("#app-sidebar details[data-persist-key]").forEach((det) => {
+              const key = det.getAttribute("data-persist-key");
+              if (key && typeof openMap[key] === "boolean") {
+                det.open = openMap[key];
+              }
+              if (!det.dataset.persistBound) {
+                det.dataset.persistBound = "1";
+                det.addEventListener("toggle", () => {
+                  const curr = readUiState();
+                  const nextMap = { ...(curr.sbOpen || {}), [key]: det.open };
+                  writeUiState({ sbOpen: nextMap });
+                });
+              }
+
+              const summary = det.querySelector(":scope > summary");
+              const content = det.querySelector(":scope > summary + *");
+              if (summary && content && !summary.dataset.animBound) {
+                summary.dataset.animBound = "1";
+                let anim = null;
+                summary.addEventListener("click", (e) => {
+                  e.preventDefault();
+                  if (anim) anim.cancel();
+                  const isClosing = det.open;
+
+                  if (isClosing) {
+                    const startH = content.offsetHeight;
+                    content.style.overflow = "hidden";
+                    anim = content.animate(
+                      [
+                        { height: `${startH}px`, opacity: 1 },
+                        { height: "0px", opacity: 0 },
+                      ],
+                      { duration: 190, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+                    );
+                    anim.onfinish = () => {
+                      det.open = false;
+                      content.style.overflow = "";
+                      content.style.height = "";
+                      anim = null;
+                    };
+                  } else {
+                    det.open = true;
+                    const endH = content.scrollHeight;
+                    content.style.overflow = "hidden";
+                    anim = content.animate(
+                      [
+                        { height: "0px", opacity: 0 },
+                        { height: `${endH}px`, opacity: 1 },
+                      ],
+                      { duration: 200, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+                    );
+                    anim.onfinish = () => {
+                      content.style.overflow = "";
+                      content.style.height = "";
+                      anim = null;
+                    };
+                  }
+                });
+              }
+            });
+
+            // Sidebar search filter (persisted)
+            const sbSearch = document.getElementById("sb-search");
+            const applySidebarFilter = (q) => {
+              document.querySelectorAll(".sb-item[data-filter-text], .sb-brand-tree[data-filter-text], .sb-client-account[data-filter-text]").forEach((el) => {
+                const text = el.getAttribute("data-filter-text") || "";
+                el.style.display = !q || text.includes(q) ? "" : "none";
+              });
+            };
+            if (sbSearch && !sbSearch.dataset.bound) {
+              sbSearch.dataset.bound = "1";
+              if (uiState.sbSearch) {
+                sbSearch.value = uiState.sbSearch;
+                applySidebarFilter(uiState.sbSearch.trim().toLowerCase());
+              }
+              sbSearch.addEventListener("input", () => {
+                const q = sbSearch.value.trim().toLowerCase();
+                writeUiState({ sbSearch: sbSearch.value });
+                applySidebarFilter(q);
+              });
+            }
+
+            // Sidebar Sort Mode ("custom" drag-and-drop vs "alpha" A-Z) + Persistence
+            const sortBtn = document.getElementById("sb-sort-btn");
+            let sortMode = readUiState().sbSortMode === "alpha" ? "alpha" : "custom";
+
+            function applySidebarSortAndOrder() {
+              if (sortBtn) {
+                const isAlpha = sortMode === "alpha";
+                sortBtn.title = isAlpha ? "Order: A–Z (click for Manual)" : "Order: Manual (click for A–Z)";
+                sortBtn.classList.toggle("is-alpha", isAlpha);
+              }
+              const orderMap = readUiState().sbOrder || {};
+              document.querySelectorAll("#app-sidebar [data-sort-container]").forEach((container) => {
+                const cKey = container.getAttribute("data-sort-container");
+                const items = Array.from(container.children).filter((el) => el.hasAttribute("data-sort-id"));
+                if (items.length === 0) return;
+
+                if (sortMode === "alpha") {
+                  items.sort((a, b) =>
+                    (a.getAttribute("data-sort-name") || "").localeCompare(b.getAttribute("data-sort-name") || "")
+                  );
+                } else {
+                  const savedOrder = orderMap[cKey];
+                  if (Array.isArray(savedOrder) && savedOrder.length > 0) {
+                    const rank = new Map(savedOrder.map((id, idx) => [id, idx]));
+                    items.sort((a, b) => {
+                      const ra = rank.has(a.getAttribute("data-sort-id")) ? rank.get(a.getAttribute("data-sort-id")) : 9999;
+                      const rb = rank.has(b.getAttribute("data-sort-id")) ? rank.get(b.getAttribute("data-sort-id")) : 9999;
+                      return ra - rb;
+                    });
+                  }
+                }
+                items.forEach((el) => {
+                  el.setAttribute("draggable", sortMode === "custom" ? "true" : "false");
+                  container.appendChild(el);
+                });
+                if (cKey === "root" && typeof positionGroupSlots === "function") {
+                  positionGroupSlots();
+                }
+              });
+            }
+
+            applySidebarSortAndOrder();
+
+            if (sortBtn && !sortBtn.dataset.bound) {
+              sortBtn.dataset.bound = "1";
+              sortBtn.addEventListener("click", () => {
+                sortMode = sortMode === "custom" ? "alpha" : "custom";
+                writeUiState({ sbSortMode: sortMode });
+                applySidebarSortAndOrder();
+              });
+            }
+
+            // Drag & Drop reordering inside each sidebar container
+            const sidebarEl = document.getElementById("app-sidebar");
+            if (sidebarEl && !sidebarEl.dataset.dragBound) {
+              sidebarEl.dataset.dragBound = "1";
+              let draggedEl = null;
+
+              sidebarEl.addEventListener("dragstart", (e) => {
+                if (sortMode !== "custom") { e.preventDefault(); return; }
+                const target = e.target.closest?.("[data-sort-id]");
+                if (!target) return;
+                draggedEl = target;
+                e.stopPropagation();
+                target.classList.add("is-sb-dragging");
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", target.getAttribute("data-sort-id") || "");
+              });
+
+              sidebarEl.addEventListener("dragend", () => {
+                if (draggedEl) draggedEl.classList.remove("is-sb-dragging");
+                sidebarEl.querySelectorAll(".is-sb-drop-before, .is-sb-drop-after").forEach((el) => {
+                  el.classList.remove("is-sb-drop-before", "is-sb-drop-after");
+                });
+                draggedEl = null;
+              });
+
+              const findSiblingSortTarget = (node, parent) => {
+                if (!(node instanceof Element) || !parent) return null;
+                let cur = node.closest("[data-sort-id]");
+                while (cur && cur.parentElement !== parent) {
+                  cur = cur.parentElement ? cur.parentElement.closest("[data-sort-id]") : null;
+                }
+                if (cur) return cur;
+                const slot = node.closest(".sb-group-slot");
+                if (slot && slot.parentElement === parent) {
+                  let next = slot.nextElementSibling;
+                  while (next && !next.hasAttribute("data-sort-id")) next = next.nextElementSibling;
+                  if (next) return next;
+                  let prev = slot.previousElementSibling;
+                  while (prev && !prev.hasAttribute("data-sort-id")) prev = prev.previousElementSibling;
+                  return prev;
+                }
+                return null;
+              };
+
+              const shouldInsertAfter = (dragged, over, clientY) => {
+                const rect = over.getBoundingClientRect();
+                const draggingDown = Boolean(dragged.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING);
+                return draggingDown ? clientY > rect.top + 4 : clientY > rect.bottom - 4;
+              };
+
+              sidebarEl.addEventListener("dragover", (e) => {
+                if (!draggedEl || sortMode !== "custom") return;
+                const overEl = findSiblingSortTarget(e.target, draggedEl.parentElement);
+                if (!overEl || overEl === draggedEl) return;
+                e.preventDefault();
+                e.stopPropagation();
+                sidebarEl.querySelectorAll(".is-sb-drop-before, .is-sb-drop-after").forEach((el) => {
+                  el.classList.remove("is-sb-drop-before", "is-sb-drop-after");
+                });
+                const isAfter = shouldInsertAfter(draggedEl, overEl, e.clientY);
+                overEl.classList.add(isAfter ? "is-sb-drop-after" : "is-sb-drop-before");
+              });
+
+              sidebarEl.addEventListener("drop", (e) => {
+                if (!draggedEl || sortMode !== "custom") return;
+                const overEl = findSiblingSortTarget(e.target, draggedEl.parentElement);
+                if (!overEl || overEl === draggedEl) return;
+                e.preventDefault();
+                e.stopPropagation();
+                overEl.classList.remove("is-sb-drop-before", "is-sb-drop-after");
+
+                const container = draggedEl.parentElement;
+                const insertAfter = shouldInsertAfter(draggedEl, overEl, e.clientY);
+                container.insertBefore(draggedEl, insertAfter ? overEl.nextSibling : overEl);
+
+                const cKey = container.getAttribute("data-sort-container");
+                if (cKey) {
+                  const newOrder = Array.from(container.children)
+                    .map((el) => el.getAttribute("data-sort-id"))
+                    .filter(Boolean);
+                  const curr = readUiState();
+                  writeUiState({ sbOrder: { ...(curr.sbOrder || {}), [cKey]: newOrder } });
+                  if (cKey === "root" && typeof positionGroupSlots === "function") {
+                    positionGroupSlots();
+                  }
+                }
+              });
+            }
+
+            // Lazy-load Tickets -> Brand -> Ticket -> Sub-ticket tree (and auto-load if restored open!)
+            async function loadBrandTreeTickets(tree) {
+              if (!tree.open) return;
+              const listEl = tree.querySelector(".sb-tickets-list");
+              if (!listEl || listEl.dataset.loaded === "1") return;
+              const cid = tree.dataset.clientId;
+              const slug = tree.dataset.clientSlug;
+              try {
+                const r = await fetch(`/api/app/tickets?clientId=${cid}`);
+                if (!r.ok) { listEl.innerHTML = `<div class="sb-loading">No access</div>`; return; }
+                const { tickets } = await r.json();
+                listEl.dataset.loaded = "1";
+                const parents = tickets.filter((t) => !t.parent_ticket_id);
+                if (parents.length === 0) {
+                  listEl.innerHTML = `<a href="/app/c/${slug}" class="sb-ticket-link sb-ticket-empty">No tickets · Open board</a>`;
+                  return;
+                }
+                const esc = (s) => String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+                listEl.innerHTML = parents.map((p) => {
+                  const subs = tickets.filter((st) => Number(st.parent_ticket_id) === Number(p.id));
+                  return `
+                    <div class="sb-ticket-node">
+                      <a href="/app/c/${slug}?ticket=${p.id}" class="sb-ticket-link">
+                        <span class="sb-dot" style="background:${p.status_color || "#48C8FF"}"></span>
+                        <span class="sb-item-label">${esc(p.title)}</span>
+                      </a>
+                      ${subs.map((st) => `
+                        <a href="/app/c/${slug}?ticket=${st.id}" class="sb-ticket-link is-sub">
+                          <span class="sb-sub-line">↳</span>
+                          <span class="sb-item-label">${esc(st.title)}</span>
+                        </a>
+                      `).join("")}
+                    </div>
+                  `;
+                }).join("");
+              } catch {
+                listEl.innerHTML = `<div class="sb-loading">Error loading</div>`;
+              }
+            }
+
+            document.querySelectorAll(".sb-brand-tree").forEach((tree) => {
+              if (tree.open) loadBrandTreeTickets(tree);
+              if (tree.dataset.bound) return;
+              tree.dataset.bound = "1";
+              tree.addEventListener("toggle", () => loadBrandTreeTickets(tree));
+            });
+
+            // Smooth fade-in/out scrollbar indicator on scroll
+            document.querySelectorAll(".sb-scroll, .chat-feed").forEach((el) => {
+              if (el.dataset.scrollAnimBound) return;
+              el.dataset.scrollAnimBound = "1";
+              let hideTimer = null;
+              el.addEventListener(
+                "scroll",
+                () => {
+                  el.classList.add("is-scrolling");
+                  if (hideTimer) clearTimeout(hideTimer);
+                  hideTimer = setTimeout(() => el.classList.remove("is-scrolling"), 850);
+                },
+                { passive: true }
+              );
+            });
+
+            if ("requestIdleCallback" in window) {
+              requestIdleCallback(prewarmLinks, { timeout: 1200 });
+            } else {
+              setTimeout(prewarmLinks, 350);
+            }
+
+            // Custom User Sidebar Groups (hover-between-groups + New group, + picker, & drag-and-drop)
+            const sbScrollEl = document.querySelector("#app-sidebar .sb-scroll");
+            const escHtml = (s) =>
+              String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+            const getCustomGroups = () => (Array.isArray(readUiState().customGroups) ? readUiState().customGroups : []);
+            const saveCustomGroups = (groups) => writeUiState({ customGroups: groups });
+            let activeCreateSlot = null;
+
+            const collectAvailableSidebarItems = () => {
+              const items = [];
+              const seen = new Set();
+              const add = (item) => {
+                if (!item.key || seen.has(item.key)) return;
+                seen.add(item.key);
+                items.push(item);
+              };
+
+              document.querySelectorAll("#app-sidebar .sb-view-link").forEach((el) => {
+                const href = el.getAttribute("href") || "";
+                const label = el.querySelector(".sb-item-label")?.textContent?.trim() || "";
+                if (href && label) add({ key: `view:${href}`, kind: "View", label, href });
+              });
+
+              document.querySelectorAll("#app-sidebar .sb-dm-btn").forEach((el) => {
+                const uidVal = el.getAttribute("data-user-id");
+                const label = el.querySelector(".sb-item-label")?.textContent?.trim() || "";
+                if (uidVal && label) add({ key: `dm:${uidVal}`, kind: "Chat", label, userId: Number(uidVal) });
+              });
+
+              document.querySelectorAll("#app-sidebar .sb-item[href^='/app/chat/']").forEach((el) => {
+                const href = el.getAttribute("href") || "";
+                const label = el.querySelector(".sb-item-label")?.textContent?.trim() || "";
+                if (href && label) add({ key: `chat:${href}`, kind: "Chat", label, href });
+              });
+
+              document.querySelectorAll("#app-sidebar a[href^='/app/c/']").forEach((el) => {
+                const href = el.getAttribute("href") || "";
+                if (href.includes("?ticket=")) {
+                  const label = el.textContent?.trim() || "";
+                  if (label) add({ key: `ticket:${href}`, kind: "Ticket", label, href });
+                } else {
+                  const label = el.querySelector(".sb-brand-name, .sb-item-label")?.textContent?.trim() || el.textContent?.trim() || "";
+                  if (href && label) add({ key: `brand:${href}`, kind: "Brand", label, href });
+                }
+              });
+
+              document.querySelectorAll("#app-sidebar .sb-ticket-link[href]").forEach((el) => {
+                const href = el.getAttribute("href") || "";
+                const label = el.textContent?.replace(/^↳\s*/, "").trim() || "";
+                if (href && label) add({ key: `ticket:${href}`, kind: "Ticket", label, href });
+              });
+
+              return items;
+            };
+
+            const extractItemFromEl = (el) => {
+              if (!el) return null;
+              if (el.classList.contains("sb-dm-btn")) {
+                const uidVal = el.getAttribute("data-user-id");
+                const label = el.querySelector(".sb-item-label")?.textContent?.trim() || "";
+                return uidVal && label ? { key: `dm:${uidVal}`, kind: "Chat", label, userId: Number(uidVal) } : null;
+              }
+              const href = el.getAttribute("href") || "";
+              if (!href) return null;
+              if (el.classList.contains("sb-view-link")) {
+                const label = el.querySelector(".sb-item-label")?.textContent?.trim() || "";
+                return label ? { key: `view:${href}`, kind: "View", label, href } : null;
+              }
+              if (el.classList.contains("sb-ticket-link") || href.includes("?ticket=")) {
+                const label = el.textContent?.replace(/^↳\s*/, "").trim() || "";
+                return label ? { key: `ticket:${href}`, kind: "Ticket", label, href } : null;
+              }
+              if (href.startsWith("/app/chat/")) {
+                const label = el.querySelector(".sb-item-label")?.textContent?.trim() || "";
+                return label ? { key: `chat:${href}`, kind: "Chat", label, href } : null;
+              }
+              if (href.startsWith("/app/c/")) {
+                const label = el.querySelector(".sb-brand-name, .sb-item-label")?.textContent?.trim() || el.textContent?.trim() || "";
+                return label ? { key: `brand:${href}`, kind: "Brand", label, href } : null;
+              }
+              return null;
+            };
+
+            const kindBadgeColor = (kind) => {
+              if (kind === "View") return "#48C8FF";
+              if (kind === "Chat") return "#6ee7b7";
+              if (kind === "Brand") return "#a78bfa";
+              return "#fbbf24";
+            };
+
+            function positionGroupSlots() {
+              const scrollEl = document.querySelector("#app-sidebar .sb-scroll");
+              if (!scrollEl) return;
+              const sections = Array.from(scrollEl.children).filter((el) => el.hasAttribute("data-sort-id"));
+              if (sections.length === 0) return;
+              const sTop = scrollEl.querySelector('[data-cg-slot="top"]');
+              const sVC = scrollEl.querySelector('[data-cg-slot="views-chats"]');
+              const sCC = scrollEl.querySelector('[data-cg-slot="chats-clients"]');
+              const sBot = scrollEl.querySelector('[data-cg-slot="bottom"]');
+              if (sTop && sections[0]) sections[0].before(sTop);
+              if (sVC && sections[0]) sections[0].after(sVC);
+              if (sCC && sections[1]) sections[1].after(sCC);
+              if (sBot && sections[sections.length - 1]) sections[sections.length - 1].after(sBot);
+            }
+
+            const renderCustomGroups = (openPickerGroupId = null) => {
+              if (!sbScrollEl) return;
+              positionGroupSlots();
+              const groups = getCustomGroups();
+              const available = openPickerGroupId ? collectAvailableSidebarItems() : [];
+              const slots = sbScrollEl.querySelectorAll(".sb-group-slot");
+              slots.forEach((slotEl) => {
+                const slotName = slotEl.getAttribute("data-cg-slot") || "top";
+                const slotGroups = groups.filter((g) => (g.slot || "top") === slotName);
+                const isCreating = activeCreateSlot === slotName;
+
+                const groupsHtml = slotGroups
+                  .map((g) => {
+                    const isOpen = g.open !== false;
+                    const showPicker = openPickerGroupId === g.id;
+                    const existingKeys = new Set((g.items || []).map((i) => i.key));
+                    return `
+                      <details class="sb-section-dropdown sb-custom-group" data-cg-id="${escHtml(g.id)}" ${isOpen ? "open" : ""}>
+                        <summary class="sb-section-title">
+                          <span class="sb-cg-name" data-truncate-tip="${escHtml(g.name)}">${escHtml(g.name)}</span>
+                          <span class="sb-cg-meta">
+                            <span class="sb-count">${(g.items || []).length}</span>
+                            <button type="button" class="sb-cg-btn sb-cg-add" data-cg-add="${escHtml(g.id)}" title="Add item to group" aria-label="Add item">+</button>
+                            <button type="button" class="sb-cg-btn sb-cg-del" data-cg-del="${escHtml(g.id)}" title="Delete group" aria-label="Delete group">×</button>
+                            <svg class="sb-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                          </span>
+                        </summary>
+                        <div class="sb-section-body">
+                          ${
+                            showPicker
+                              ? `
+                            <div class="sb-cg-picker" data-cg-picker="${escHtml(g.id)}">
+                              <input type="search" class="app-input sb-cg-picker-search" placeholder="Search views, chats, brands, tickets..." />
+                              <div class="sb-cg-picker-list">
+                                ${available
+                                  .filter((it) => !existingKeys.has(it.key))
+                                  .map(
+                                    (it) => `
+                                    <button type="button" class="sb-cg-pick-item" data-pick-key="${escHtml(it.key)}" data-filter-text="${escHtml((it.kind + " " + it.label).toLowerCase())}">
+                                      <span class="sb-cg-kind" style="color:${kindBadgeColor(it.kind)}">${escHtml(it.kind)}</span>
+                                      <span class="sb-item-label">${escHtml(it.label)}</span>
+                                    </button>
+                                  `
+                                  )
+                                  .join("") || `<div class="sb-loading">All items added</div>`}
+                              </div>
+                            </div>
+                          `
+                              : ""
+                          }
+                          <div class="sb-items sb-cg-items">
+                            ${
+                              (g.items || []).length === 0
+                                ? `<div class="sb-loading">Drop items here or click +</div>`
+                                : (g.items || [])
+                                    .map((it) =>
+                                      it.userId
+                                        ? `
+                                      <div class="sb-cg-item-row">
+                                        <button type="button" class="sb-item sb-cg-dm-trigger" data-user-id="${it.userId}">
+                                          <span class="sb-dot" style="background:${kindBadgeColor(it.kind)}"></span>
+                                          <span class="sb-item-label" data-truncate-tip="${escHtml(it.label)}">${escHtml(it.label)}</span>
+                                        </button>
+                                        <button type="button" class="sb-cg-rm" data-cg-id="${escHtml(g.id)}" data-item-key="${escHtml(it.key)}" title="Remove" aria-label="Remove">×</button>
+                                      </div>
+                                    `
+                                        : `
+                                      <div class="sb-cg-item-row">
+                                        <a href="${escHtml(it.href || "/app")}" class="sb-item">
+                                          <span class="sb-dot" style="background:${kindBadgeColor(it.kind)}"></span>
+                                          <span class="sb-item-label" data-truncate-tip="${escHtml(it.label)}">${escHtml(it.label)}</span>
+                                        </a>
+                                        <button type="button" class="sb-cg-rm" data-cg-id="${escHtml(g.id)}" data-item-key="${escHtml(it.key)}" title="Remove" aria-label="Remove">×</button>
+                                      </div>
+                                    `
+                                    )
+                                    .join("")
+                            }
+                          </div>
+                        </div>
+                      </details>
+                    `;
+                  })
+                  .join("");
+
+                const hoverHtml = isCreating
+                  ? `
+                    <div class="sb-new-group-form">
+                      <input type="text" class="app-input sb-search sb-slot-input" placeholder="Group name..." maxlength="40" />
+                      <button type="button" class="app-btn-secondary sb-slot-save" style="padding:5px 10px;font-size:0.74rem;">Add</button>
+                    </div>
+                  `
+                  : `
+                    <div class="sb-slot-hover">
+                      <span class="sb-slot-line"></span>
+                      <button type="button" class="sb-slot-add-btn" data-slot-create="${escHtml(slotName)}">+ New group</button>
+                      <span class="sb-slot-line"></span>
+                    </div>
+                  `;
+
+                slotEl.innerHTML = groupsHtml + hoverHtml;
+              });
+
+              const railCustomEl = document.getElementById("sb-rail-custom-groups");
+              if (railCustomEl) {
+                railCustomEl.innerHTML = groups
+                  .map(
+                    (g) => `
+                    <button type="button" class="sb-rail-btn sb-rail-cg-btn" data-rail-cg="${escHtml(g.id)}" aria-label="${escHtml(g.name)}" title="${escHtml(g.name)}">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                    </button>
+                  `
+                  )
+                  .join("");
+              }
+              const mobGroupsBtn = document.getElementById("sb-mob-groups-btn");
+              if (mobGroupsBtn) mobGroupsBtn.hidden = groups.length === 0;
+
+              if (activeCreateSlot) {
+                const inp = sbScrollEl.querySelector(`.sb-group-slot[data-cg-slot="${activeCreateSlot}"] .sb-slot-input`);
+                inp?.focus();
+              }
+              if (openPickerGroupId) {
+                const searchInput = sbScrollEl.querySelector(`.sb-cg-picker[data-cg-picker="${openPickerGroupId}"] .sb-cg-picker-search`);
+                searchInput?.focus();
+              }
+            };
+
+            const createGroupInSlot = (slotName, rawName) => {
+              const name = String(rawName || "").trim();
+              if (!name) return;
+              const groups = getCustomGroups();
+              groups.push({ id: `cg_${Date.now()}`, name, slot: slotName || "top", open: true, items: [] });
+              saveCustomGroups(groups);
+              activeCreateSlot = null;
+              renderCustomGroups();
+            };
+
+            sbScrollEl?.addEventListener("toggle", (e) => {
+              const det = e.target;
+              if (!(det instanceof HTMLDetailsElement) || !det.dataset.cgId) return;
+              const groups = getCustomGroups();
+              const g = groups.find((x) => x.id === det.dataset.cgId);
+              if (g) {
+                g.open = det.open;
+                saveCustomGroups(groups);
+              }
+            }, true);
+
+            sbScrollEl?.addEventListener("click", (e) => {
+              const slotCreateBtn = e.target.closest?.(".sb-slot-add-btn");
+              if (slotCreateBtn) {
+                e.preventDefault();
+                activeCreateSlot = slotCreateBtn.dataset.slotCreate || "top";
+                renderCustomGroups();
+                return;
+              }
+              const slotSaveBtn = e.target.closest?.(".sb-slot-save");
+              if (slotSaveBtn) {
+                const slotEl = slotSaveBtn.closest(".sb-group-slot");
+                const inp = slotEl?.querySelector(".sb-slot-input");
+                createGroupInSlot(slotEl?.dataset.cgSlot || "top", inp?.value);
+                return;
+              }
+              const addBtn = e.target.closest?.(".sb-cg-add");
+              if (addBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const gid = addBtn.dataset.cgAdd;
+                const alreadyOpen = Boolean(sbScrollEl.querySelector(`.sb-cg-picker[data-cg-picker="${gid}"]`));
+                renderCustomGroups(alreadyOpen ? null : gid);
+                return;
+              }
+              const delBtn = e.target.closest?.(".sb-cg-del");
+              if (delBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const gid = delBtn.dataset.cgDel;
+                saveCustomGroups(getCustomGroups().filter((x) => x.id !== gid));
+                renderCustomGroups();
+                return;
+              }
+              const rmBtn = e.target.closest?.(".sb-cg-rm");
+              if (rmBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const gid = rmBtn.dataset.cgId;
+                const ikey = rmBtn.dataset.itemKey;
+                const groups = getCustomGroups();
+                const g = groups.find((x) => x.id === gid);
+                if (g) {
+                  g.items = (g.items || []).filter((it) => it.key !== ikey);
+                  saveCustomGroups(groups);
+                  renderCustomGroups();
+                }
+                return;
+              }
+              const pickBtn = e.target.closest?.(".sb-cg-pick-item");
+              if (pickBtn) {
+                const picker = pickBtn.closest(".sb-cg-picker");
+                const gid = picker?.dataset.cgPicker;
+                const pkey = pickBtn.dataset.pickKey;
+                const found = collectAvailableSidebarItems().find((it) => it.key === pkey);
+                if (gid && found) {
+                  const groups = getCustomGroups();
+                  const g = groups.find((x) => x.id === gid);
+                  if (g && !(g.items || []).some((it) => it.key === found.key)) {
+                    g.items = [...(g.items || []), found];
+                    g.open = true;
+                    saveCustomGroups(groups);
+                    renderCustomGroups(gid);
+                  }
+                }
+                return;
+              }
+              const dmTrig = e.target.closest?.(".sb-cg-dm-trigger");
+              if (dmTrig) {
+                const uidVal = dmTrig.getAttribute("data-user-id");
+                const realBtn = document.querySelector(`#app-sidebar .sb-dm-btn[data-user-id="${uidVal}"]`);
+                realBtn?.click();
+              }
+            });
+
+            sbScrollEl?.addEventListener("keydown", (e) => {
+              const inp = e.target.closest?.(".sb-slot-input");
+              if (!inp) return;
+              if (e.key === "Enter") {
+                e.preventDefault();
+                const slotEl = inp.closest(".sb-group-slot");
+                createGroupInSlot(slotEl?.dataset.cgSlot || "top", inp.value);
+              } else if (e.key === "Escape") {
+                activeCreateSlot = null;
+                renderCustomGroups();
+              }
+            });
+
+            document.addEventListener("click", (e) => {
+              if (!activeCreateSlot) return;
+              if (e.target.closest?.(".sb-new-group-form, .sb-slot-add-btn")) return;
+              activeCreateSlot = null;
+              renderCustomGroups();
+            });
+
+            sbScrollEl?.addEventListener("input", (e) => {
+              const searchEl = e.target.closest?.(".sb-cg-picker-search");
+              if (!searchEl) return;
+              const q = searchEl.value.trim().toLowerCase();
+              const picker = searchEl.closest(".sb-cg-picker");
+              picker?.querySelectorAll(".sb-cg-pick-item").forEach((btn) => {
+                const txt = btn.getAttribute("data-filter-text") || "";
+                btn.hidden = Boolean(q && !txt.includes(q));
+              });
+            });
+
+            // Drag & drop any sidebar item onto a custom group
+            let draggedCustomItem = null;
+            document.getElementById("app-sidebar")?.addEventListener("dragstart", (e) => {
+              const itemEl = e.target.closest?.(".sb-view-link, .sb-dm-btn, .sb-item[href], .sb-ticket-link");
+              if (!itemEl || itemEl.closest(".sb-custom-group")) return;
+              const extracted = extractItemFromEl(itemEl);
+              if (extracted) {
+                draggedCustomItem = extracted;
+                e.dataTransfer?.setData("application/x-adaptif-sb-item", JSON.stringify(extracted));
+              }
+            });
+            document.getElementById("app-sidebar")?.addEventListener("dragend", () => {
+              draggedCustomItem = null;
+              sbScrollEl?.querySelectorAll(".sb-custom-group.is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
+            });
+            sbScrollEl?.addEventListener("dragover", (e) => {
+              const grp = e.target.closest?.(".sb-custom-group");
+              if (!grp || !draggedCustomItem) return;
+              e.preventDefault();
+              grp.classList.add("is-drop-target");
+            });
+            sbScrollEl?.addEventListener("dragleave", (e) => {
+              const grp = e.target.closest?.(".sb-custom-group");
+              if (grp && !grp.contains(e.relatedTarget)) grp.classList.remove("is-drop-target");
+            });
+            sbScrollEl?.addEventListener("drop", (e) => {
+              const grp = e.target.closest?.(".sb-custom-group");
+              if (!grp) return;
+              grp.classList.remove("is-drop-target");
+              const item = draggedCustomItem;
+              draggedCustomItem = null;
+              if (!item) return;
+              e.preventDefault();
+              const gid = grp.dataset.cgId;
+              const groups = getCustomGroups();
+              const g = groups.find((x) => x.id === gid);
+              if (g && !(g.items || []).some((it) => it.key === item.key)) {
+                g.items = [...(g.items || []), item];
+                g.open = true;
+                saveCustomGroups(groups);
+                renderCustomGroups();
+              }
+            });
+
+            renderCustomGroups();
+
+            // Global Topbar Search (⌘K / Ctrl+K)
+            const gsWrap = document.getElementById("app-global-search-wrap");
+            const gsInput = document.getElementById("app-global-search-input");
+            const gsResults = document.getElementById("app-global-search-results");
+            let gsTimer = null;
+
+            const closeGlobalSearch = () => {
+              if (!gsResults) return;
+              gsResults.classList.remove("is-open");
+              window.setTimeout(() => {
+                if (!gsResults.classList.contains("is-open")) gsResults.hidden = true;
+              }, 160);
+            };
+
+            const renderGlobalSearch = (q, data) => {
+              if (!gsResults) return;
+              const ql = q.toLowerCase();
+              const viewMatches = [
+                { label: "Board — All Brands", href: "/app/views?view=kanban" },
+                { label: "List — All Brands", href: "/app/views?view=list" },
+                { label: "Calendar — All Brands", href: "/app/views?view=calendar" },
+              ].filter((v) => v.label.toLowerCase().includes(ql));
+
+              const tList = Array.isArray(data?.tickets) ? data.tickets : [];
+              const bList = Array.isArray(data?.brands) ? data.brands : [];
+              const cList = Array.isArray(data?.chats) ? data.chats : [];
+
+              if (!tList.length && !bList.length && !cList.length && !viewMatches.length) {
+                gsResults.innerHTML = `<div class="app-gsearch-empty">No results for "${escHtml(q)}"</div>`;
+              } else {
+                const sections = [];
+                if (tList.length) {
+                  sections.push(`
+                    <div class="app-gsearch-sec">
+                      <div class="app-gsearch-sec-title">Tickets</div>
+                      ${tList
+                        .map(
+                          (t) => `
+                        <a href="/app/c/${escHtml(t.client_slug)}?ticket=${t.id}" class="app-gsearch-item">
+                          <span class="app-gsearch-dot" style="background:${escHtml(t.client_color || "#48C8FF")}"></span>
+                          <span class="app-gsearch-label">${escHtml(t.title)}</span>
+                          <span class="app-gsearch-meta">${escHtml(t.client_name)} · ${escHtml(t.status_name || "")}</span>
+                        </a>
+                      `
+                        )
+                        .join("")}
+                    </div>
+                  `);
+                }
+                if (bList.length) {
+                  sections.push(`
+                    <div class="app-gsearch-sec">
+                      <div class="app-gsearch-sec-title">Brands</div>
+                      ${bList
+                        .map(
+                          (b) => `
+                        <a href="/app/c/${escHtml(b.slug)}" class="app-gsearch-item">
+                          <span class="app-gsearch-dot" style="background:${escHtml(b.brand_color || "#48C8FF")}"></span>
+                          <span class="app-gsearch-label">${escHtml(b.name)}</span>
+                          ${b.account_name ? `<span class="app-gsearch-meta">${escHtml(b.account_name)}</span>` : ""}
+                        </a>
+                      `
+                        )
+                        .join("")}
+                    </div>
+                  `);
+                }
+                if (cList.length) {
+                  sections.push(`
+                    <div class="app-gsearch-sec">
+                      <div class="app-gsearch-sec-title">Chats</div>
+                      ${cList
+                        .map(
+                          (c) => `
+                        <a href="/app/chat/${c.id}" class="app-gsearch-item">
+                          <span class="app-gsearch-dot" style="background:#6ee7b7"></span>
+                          <span class="app-gsearch-label">${escHtml(c.name || "Chat")}</span>
+                        </a>
+                      `
+                        )
+                        .join("")}
+                    </div>
+                  `);
+                }
+                if (viewMatches.length) {
+                  sections.push(`
+                    <div class="app-gsearch-sec">
+                      <div class="app-gsearch-sec-title">Views</div>
+                      ${viewMatches
+                        .map(
+                          (v) => `
+                        <a href="${v.href}" class="app-gsearch-item">
+                          <span class="app-gsearch-dot" style="background:#48C8FF"></span>
+                          <span class="app-gsearch-label">${escHtml(v.label)}</span>
+                        </a>
+                      `
+                        )
+                        .join("")}
+                    </div>
+                  `);
+                }
+                gsResults.innerHTML = sections.join("");
+              }
+
+              gsResults.hidden = false;
+              requestAnimationFrame(() => gsResults.classList.add("is-open"));
+            };
+
+            gsInput?.addEventListener("input", () => {
+              const q = gsInput.value.trim();
+              if (gsTimer) window.clearTimeout(gsTimer);
+              if (!q) {
+                closeGlobalSearch();
+                return;
+              }
+              gsTimer = window.setTimeout(async () => {
+                try {
+                  const r = await fetch(`/api/app/search?q=${encodeURIComponent(q)}`);
+                  if (!r.ok) return;
+                  const data = await r.json();
+                  if (gsInput.value.trim() === q) renderGlobalSearch(q, data);
+                } catch {}
+              }, 170);
+            });
+
+            gsResults?.addEventListener("click", (e) => {
+              if (e.target.closest?.(".app-gsearch-item")) {
+                closeGlobalSearch();
+                if (gsInput) gsInput.value = "";
+              }
+            });
+
+            document.addEventListener("pointerdown", (e) => {
+              if (gsWrap && !gsWrap.contains(e.target)) closeGlobalSearch();
+            });
+
+            document.addEventListener("keydown", (e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+                e.preventDefault();
+                gsInput?.focus();
+                gsInput?.select();
+              } else if (e.key === "Escape" && document.activeElement === gsInput) {
+                closeGlobalSearch();
+                gsInput?.blur();
+              }
+            });
+          });
+        })();
+      </script>
+    )}
+  </body>
+</html>
+
+<style is:global>
+  .app-body {
+    min-height: 100vh;
+    background:
+      radial-gradient(ellipse 80% 45% at 50% -10%, rgba(72, 200, 255, 0.14), transparent 70%),
+      var(--color-void);
+    color: var(--color-text-primary);
+    font-family: var(--font-family-body);
+    margin: 0;
+  }
+
+  .app-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 28px;
+    background: rgba(2, 5, 14, 0.82);
+    backdrop-filter: blur(20px);
+    border-bottom: var(--border-hairline);
+  }
+
+  .app-topbar-left,
+  .app-topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .app-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    color: var(--color-text-white);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+
+  .app-brand-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--color-brand-cyan);
+    box-shadow: 0 0 12px var(--color-brand-cyan);
+  }
+
+  .app-brand-name {
+    font-size: 1.05rem;
+  }
+
+  .app-brand-tag {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(72, 200, 255, 0.14);
+    color: var(--color-brand-cyan);
+    border: 1px solid rgba(72, 200, 255, 0.3);
+    white-space: nowrap;
+  }
+
+  .app-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 12px;
+  }
+
+  .app-nav-link {
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    text-decoration: none;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+  }
+
+  .app-nav-link:hover {
+    color: var(--color-text-white);
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .app-nav-link.is-active {
+    color: var(--color-text-white);
+    background: rgba(72, 200, 255, 0.14);
+    border: 1px solid rgba(72, 200, 255, 0.32);
+  }
+
+  .app-user-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--glass-bg-card);
+    border: var(--border-hairline);
+  }
+
+  .app-user-name {
+    font-size: 0.85rem;
+    color: var(--color-text-primary);
+    white-space: nowrap;
+  }
+
+  .app-sync-pill {
+    font-size: 0.72rem;
+    color: var(--color-brand-cyan);
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(72, 200, 255, 0.1);
+    border: 1px solid rgba(72, 200, 255, 0.25);
+    white-space: nowrap;
+  }
+
+  .app-role-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .app-role-badge.role-admin {
+    background: rgba(72, 200, 255, 0.18);
+    color: #48C8FF;
+    border: 1px solid rgba(72, 200, 255, 0.4);
+  }
+
+  .app-role-badge.role-employee {
+    background: rgba(167, 139, 250, 0.18);
+    color: #c4b5fd;
+    border: 1px solid rgba(167, 139, 250, 0.35);
+  }
+
+  .app-role-badge.role-client {
+    background: rgba(52, 211, 153, 0.16);
+    color: #6ee7b7;
+    border: 1px solid rgba(52, 211, 153, 0.35);
+  }
+
+  .app-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 20px;
+    border-radius: 999px;
+    border: none;
+    background: var(--color-brand-cyan);
+    color: #02050e;
+    font-weight: 700;
+    font-size: 0.875rem;
+    cursor: pointer;
+    box-shadow: var(--shadow-button-primary);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .app-btn-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-button-hover);
+  }
+
+  .app-btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: var(--border-subtle);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--color-text-secondary);
+    font-size: 0.82rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .app-btn-ghost:hover {
+    color: var(--color-text-white);
+    border-color: rgba(72, 200, 255, 0.45);
+  }
+
+  .app-main {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 32px 28px 64px;
+  }
+
+  .app-card {
+    background: var(--glass-bg-card);
+    border: var(--border-subtle);
+    border-radius: 18px;
+    padding: 24px;
+    box-shadow: var(--shadow-bevel-card);
+    backdrop-filter: var(--glass-blur-md);
+  }
+
+  .app-input,
+  .app-select,
+  .app-textarea {
+    width: 100%;
+    padding: 11px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(2, 5, 14, 0.72);
+    color: var(--color-text-white);
+    font-family: var(--font-family-body);
+    font-size: 0.92rem;
+    box-sizing: border-box;
+  }
+
+  .app-input:focus,
+  .app-select:focus,
+  .app-textarea:focus {
+    outline: none;
+    border-color: var(--color-brand-cyan);
+    box-shadow: 0 0 0 3px rgba(72, 200, 255, 0.15);
+  }
+</style>
+
+<script>
+  import { installRichTextGlobal } from "../lib/app/richTextClient";
+  import { installMentionAutocomplete } from "../lib/app/mentionAutocompleteClient";
+  import { installUiEffects } from "../lib/app/uiEffectsClient";
+  import { installTicketViewGlobal } from "../lib/app/ticketViewClient";
+  import { installBoardWorkspaceGlobal } from "../lib/app/boardWorkspaceClient";
+  import { initCustomSelects } from "../lib/app/customSelectClient";
+  import "../lib/app/boardStatusUi";
+  const trackLastNonTicketUrl = () => {
+    try {
+      const p = window.location.pathname;
+      if (p.startsWith("/app") && !p.startsWith("/app/t/") && !p.startsWith("/app/login")) {
+        sessionStorage.setItem("adaptif_last_non_ticket_url", p + window.location.search);
+      }
+    } catch {}
+  };
+  trackLastNonTicketUrl();
+  installRichTextGlobal();
+  installMentionAutocomplete();
+  installUiEffects();
+  installTicketViewGlobal();
+  installBoardWorkspaceGlobal();
+  ;(window as any).__adaptifInitCustomSelects = initCustomSelects;
+  initCustomSelects(document);
+  function initSlidingViewTabs(root: ParentNode = document) {
+    root.querySelectorAll<HTMLElement>(".view-tabs").forEach((tabs) => {
+      if (tabs.dataset.slidingReady === "1") return;
+      tabs.dataset.slidingReady = "1";
+
+      let indicator = tabs.querySelector<HTMLElement>(":scope > .view-tabs-indicator");
+      if (!indicator) {
+        indicator = document.createElement("span");
+        indicator.className = "view-tabs-indicator";
+        indicator.setAttribute("aria-hidden", "true");
+        tabs.prepend(indicator);
+      }
+      tabs.classList.add("has-indicator");
+
+      const sync = (animate = true) => {
+        const active = tabs.querySelector<HTMLElement>(".view-tab.is-active");
+        if (!active || !indicator) {
+          if (indicator) indicator.style.opacity = "0";
+          return;
+        }
+        if (!animate) {
+          indicator.style.transition = "none";
+        }
+        indicator.style.opacity = "1";
+        indicator.style.width = `${active.offsetWidth}px`;
+        indicator.style.transform = `translateX(${active.offsetLeft}px)`;
+        if (!animate) {
+          void indicator.offsetWidth;
+          indicator.style.transition = "";
+        }
+      };
+
+      requestAnimationFrame(() => sync(false));
+
+      const obs = new MutationObserver(() => {
+        requestAnimationFrame(() => sync(true));
+      });
+      obs.observe(tabs, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["class"],
+      });
+      window.addEventListener("resize", () => sync(false));
+    });
+  }
+  (window as any).__adaptifInitSlidingViewTabs = initSlidingViewTabs;
+  initSlidingViewTabs(document);
+
+  document.addEventListener("astro:page-load", () => {
+    trackLastNonTicketUrl();
+    installRichTextGlobal();
+    installMentionAutocomplete();
+    installUiEffects();
+    installTicketViewGlobal();
+    installBoardWorkspaceGlobal();
+    ;(window as any).__adaptifInitCustomSelects = initCustomSelects;
+    initCustomSelects(document);
+    initSlidingViewTabs(document);
+  });
+
+  async function refreshNotifBadge() {
+    const badge = document.getElementById("sb-notif-badge");
+    if (!badge) return;
+    try {
+      const res = await fetch("/api/app/notifications?countOnly=1", { credentials: "same-origin" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const count = Number(data?.unreadCount || 0);
+      badge.textContent = count > 99 ? "99+" : String(count);
+      badge.hidden = count <= 0;
+    } catch {}
+  }
+  (window as any).__adaptifRefreshNotifBadge = refreshNotifBadge;
+  refreshNotifBadge();
+  setInterval(() => {
+    if (document.visibilityState === "visible") refreshNotifBadge();
+  }, 25000);
+</script>

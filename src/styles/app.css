@@ -4108,8 +4108,50 @@ body:has(#app-sidebar.is-collapsed) .tfs-dock.is-expanded {
 }
 
 .tfs-client-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 0.8rem;
   color: var(--color-text-secondary);
+  flex-wrap: wrap;
+}
+
+.tfs-crumb-link {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tfs-crumb-link:hover,
+.tfs-crumb-link:focus-visible {
+  color: var(--color-brand-cyan);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tfs-crumb-sep {
+  color: var(--color-text-muted);
+  user-select: none;
+}
+
+.tfs-att-upload-form {
+  display: flex;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.tfs-att-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.tfs-att-upload-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 /* ==========================================================================
@@ -6214,6 +6256,11 @@ body:has(#app-sidebar.is-collapsed) .tfs-dock.is-expanded {
   opacity: 0.42;
 }
 
+.np-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .np-quiet-controls {
   display: grid;
   grid-template-columns: 140px 140px minmax(220px, 1fr);
@@ -6468,4 +6515,53 @@ body:has(#app-sidebar.is-collapsed) .tfs-dock.is-expanded {
 .app-main input[type="color"]::-webkit-color-swatch {
   border: none;
   border-radius: 7px;
+}
+
+/* Optimistic instant-navigation shell */
+@keyframes appOptFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes appSkShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.app-opt-shell {
+  animation: appOptFadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.app-sk-block,
+.app-sk-line {
+  display: block;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(72, 200, 255, 0.09) 50%,
+    rgba(255, 255, 255, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: appSkShimmer 1.35s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+.app-sk-line {
+  height: 12px;
+}
+
+.app-sk-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
 }

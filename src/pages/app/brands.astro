@@ -110,7 +110,15 @@ const brands = canSeeAllClients
           const searchHaystack = `${b.name} ${b.slug} ${b.account_name || ""} ${websiteDisplay} ${b.description || ""}`.toLowerCase();
           return (
             <div class="cp-brand-card" data-search={searchHaystack}>
-              <a href={`/app/brands/${b.slug}`} data-astro-prefetch="hover" class="cp-brand-main">
+              <a
+                href={`/app/brands/${b.slug}`}
+                data-astro-prefetch="hover"
+                data-optimistic-kind="brand"
+                data-optimistic-title={b.name}
+                data-optimistic-sub={`/${b.slug}${b.account_name ? ` · ${b.account_name}` : ""}`}
+                data-optimistic-color={b.brand_color || "#48C8FF"}
+                class="cp-brand-main"
+              >
                 <div class="cp-brand-top">
                   <div
                     class="cp-brand-avatar"

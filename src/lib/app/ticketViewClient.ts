@@ -87,8 +87,23 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
 
   const dueVal = ticket.due_date ? String(ticket.due_date).slice(0, 10) : "";
   const accountName = String(ticket.account_name || "").trim();
+  const accountSlug = String(ticket.account_slug || "").trim();
   const brandName = String(ticket.client_name || clientName || "").trim();
-  const clientDisplay = accountName ? `${accountName} › ${brandName}` : brandName;
+  const brandSlug = String(ticket.client_slug || clientSlug || "").trim();
+  const clientCrumbHtml = [
+    accountName
+      ? accountSlug
+        ? `<a href="/app/clients/${esc(accountSlug)}" data-astro-prefetch="hover" data-optimistic-kind="client" data-optimistic-title="${esc(accountName)}" data-optimistic-sub="/${esc(accountSlug)}" class="tfs-crumb-link">${esc(accountName)}</a>`
+        : `<span>${esc(accountName)}</span>`
+      : "",
+    brandName
+      ? brandSlug
+        ? `<a href="/app/brands/${esc(brandSlug)}" data-astro-prefetch="hover" data-optimistic-kind="brand" data-optimistic-title="${esc(brandName)}" data-optimistic-sub="/${esc(brandSlug)}${accountName ? ` · ${esc(accountName)}` : ""}" class="tfs-crumb-link">${esc(brandName)}</a>`
+        : `<span>${esc(brandName)}</span>`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(`<span class="tfs-crumb-sep" aria-hidden="true">›</span>`);
   const brandChatRoomId = ticket.brand_chat_room_id ? Number(ticket.brand_chat_room_id) : null;
   const brandWebsiteUrl = String(ticket.client_website_url || "").trim();
   let ticketLinks: TicketLinkItem[] = normalizeTicketLinks(ticket.links);
@@ -211,8 +226,7 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
       <div class="tfs-main-pane">
         <div class="tfs-header">
           <div class="tfs-breadcrumb">
-            <span class="app-brand-tag">${ticket.parent_ticket_id ? "SUB-TICKET" : "TICKET"}</span>
-            <span class="tfs-client-crumb">${esc(clientDisplay)}</span>
+            <span class="tfs-client-crumb">${clientCrumbHtml}</span>
           </div>
           <div class="tfs-actions">
             ${
@@ -225,8 +239,7 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
 
         <form id="utv-edit-form" class="tfs-doc-form">
           <div class="tfs-client-line">
-            ${accountName ? `<span>Client: <strong>${esc(accountName)}</strong></span><span aria-hidden="true">›</span>` : ""}
-            <span>Brand: <strong>${esc(brandName)}</strong></span>
+            ${clientCrumbHtml}
           </div>
           <input name="title" type="text" class="tfs-title-bare" value="${esc(ticket.title)}" aria-label="Ticket title" ${canEdit ? "" : "disabled"} />
 
@@ -337,9 +350,12 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
                 : attachments.map((a: any) => renderAttachmentPillHtml(a)).join("")
             }
           </div>
-          <form id="utv-att-form" class="inline-add-form">
-            <input type="file" name="file" class="app-input" style="padding:7px;" required />
-            <button type="submit" class="app-btn-ghost">Upload</button>
+          <form id="utv-att-form" class="tfs-att-upload-form">
+            <input id="utv-att-file" type="file" name="file" hidden />
+            <button id="utv-att-upload-btn" type="button" class="app-btn-ghost tfs-att-upload-btn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Upload</span>
+            </button>
           </form>
         </section>
       </div>
@@ -674,25 +690,52 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
     }
   });
 
-  // Attachments
-  container.querySelector<HTMLFormElement>("#utv-att-form")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const aForm = e.currentTarget;
-    const fileInput = aForm.querySelector<HTMLInputElement>("input[type='file']");
-    const file = fileInput?.files?.[0];
-    if (!file) return;
-    const fd = new FormData(aForm);
-    if (fileInput) fileInput.value = "";
+  // Flush pending autosave before navigating via Client › Brand breadcrumb links
+  container.querySelectorAll<HTMLAnchorElement>(".tfs-crumb-link").forEach((lnk) => {
+    lnk.addEventListener("click", () => {
+      editForm?.dispatchEvent(new Event("utv:flush"));
+    });
+  });
 
-    const r = await fetch(`/api/app/tickets/${ticketId}/attachments`, { method: "POST", body: fd });
-    if (r.ok) {
-      const d = await r.json();
-      const attList = aForm.closest(".tfs-section")?.querySelector(".att-list");
-      attList?.querySelector(".l-empty")?.remove();
-      if (d.attachment) {
-        attList?.insertAdjacentHTML("afterbegin", renderAttachmentPillHtml(d.attachment));
+  // Attachments (single-button browse + auto-upload)
+  const attForm = container.querySelector<HTMLFormElement>("#utv-att-form");
+  const attFileInput = container.querySelector<HTMLInputElement>("#utv-att-file");
+  const attUploadBtn = container.querySelector<HTMLButtonElement>("#utv-att-upload-btn");
+  const attSection = attForm?.closest(".tfs-section");
+  const attSectionTitle = attSection?.querySelector<HTMLElement>(".tfs-section-label");
+  const attList = attSection?.querySelector<HTMLElement>(".att-list");
+
+  attUploadBtn?.addEventListener("click", () => {
+    attFileInput?.click();
+  });
+
+  attFileInput?.addEventListener("change", async () => {
+    const file = attFileInput.files?.[0];
+    if (!file || !attForm) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    attFileInput.value = "";
+
+    const labelSpan = attUploadBtn?.querySelector("span");
+    if (attUploadBtn) attUploadBtn.disabled = true;
+    if (labelSpan) labelSpan.textContent = "Uploading…";
+
+    try {
+      const r = await fetch(`/api/app/tickets/${ticketId}/attachments`, { method: "POST", body: fd });
+      if (r.ok) {
+        const d = await r.json();
+        attList?.querySelector(".l-empty")?.remove();
+        if (d.attachment) {
+          attList?.insertAdjacentHTML("afterbegin", renderAttachmentPillHtml(d.attachment));
+          if (attSectionTitle && attList) {
+            attSectionTitle.textContent = `Attachments (${attList.querySelectorAll(".att-pill").length})`;
+          }
+        }
+        onInvalidateCache?.(ticketId);
       }
-      onInvalidateCache?.(ticketId);
+    } finally {
+      if (attUploadBtn) attUploadBtn.disabled = false;
+      if (labelSpan) labelSpan.textContent = "Upload";
     }
   });
 

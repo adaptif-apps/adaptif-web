@@ -21,10 +21,11 @@ const {
   activeSection = "workspace",
 } = Astro.props;
 
-const sidebarData = user ? await getSidebarDataForUser(user) : null;
+const isPartialRequest = Astro.request.headers.get("x-adaptif-partial") === "1";
+const sidebarData = user && !isPartialRequest ? await getSidebarDataForUser(user) : null;
 
 Astro.response.headers.set("Cache-Control", "private, no-store");
-Astro.response.headers.set("Vary", "Cookie");
+Astro.response.headers.set("Vary", "Cookie, X-Adaptif-Partial");
 
 const roleLabel =
   user?.role === "admin"
@@ -43,7 +44,7 @@ const roleLabel =
     <title>{title}</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <ClientRouter />
-    {user && (
+    {user && !isPartialRequest && (
       <script is:inline type="speculationrules">
         {
           "prerender": [
@@ -57,7 +58,7 @@ const roleLabel =
     )}
   </head>
   <body class="app-body" data-app-user-id={user ? String(user.id) : ""}>
-    {user && (
+    {user && !isPartialRequest && (
       <header class="app-topbar">
         <div class="app-topbar-left">
           <a href="/app" class="app-brand" aria-label="Adaptif Home">
@@ -433,7 +434,7 @@ const roleLabel =
         </>
       )}
     </div>
-    {user && (
+    {user && !isPartialRequest && (
       <div id="app-img-lightbox" class="app-lightbox" role="dialog" aria-modal="true" aria-label="Image viewer" aria-hidden="true">
         <div class="app-lb-head">
           <span id="app-lb-title" class="app-lb-title"></span>
@@ -457,7 +458,7 @@ const roleLabel =
       </div>
     )}
 
-    {user && (
+    {user && !isPartialRequest && (
       <script is:inline>
         (() => {
           if (window.__adaptifSwrInit) return;
@@ -1304,6 +1305,7 @@ const roleLabel =
             window.AdaptifRichText?.initAll(main);
             initChatRoomIfPresent();
             window.__adaptifRefreshNotifBadge?.();
+            scheduleMainPrewarm(main);
           }
 
           function isUserInteracting() {
@@ -1315,41 +1317,161 @@ const roleLabel =
             return false;
           }
 
+          const inFlightFetches = new Map();
+          let navSeq = 0;
+
+          function escOpt(s) {
+            return String(s || "")
+              .replace(/&/g, "&amp;")
+              .replace(/</g, "&lt;")
+              .replace(/>/g, "&gt;")
+              .replace(/"/g, "&quot;");
+          }
+
+          function renderOptimisticShell(targetPath, meta) {
+            const main = document.querySelector("main.app-main");
+            if (!main) return;
+            const kind = meta?.kind || (targetPath.startsWith("/app/clients/") ? "client" : targetPath.startsWith("/app/brands/") ? "brand" : "");
+            const rawTitle = meta?.title || decodeURIComponent(targetPath.split("/").pop() || "").replace(/[-_]+/g, " ");
+            const title = rawTitle ? rawTitle.replace(/\b\w/g, (c) => c.toUpperCase()) : "Loading…";
+            const sub = meta?.sub || (kind ? `/${targetPath.split("/").pop() || ""}` : "");
+            const color = meta?.color || "#48C8FF";
+            const initials = escOpt(String(title || "AD").slice(0, 2).toUpperCase());
+
+            if (kind === "client" || kind === "brand") {
+              const backHref = kind === "brand" ? "/app/brands" : "/app/clients";
+              const backLabel = kind === "brand" ? "← Brands" : "← Clients";
+              const avatarStyle =
+                kind === "brand"
+                  ? `background:${escOpt(color)}22;border-color:${escOpt(color)}66;color:${escOpt(color)}`
+                  : "";
+              main.innerHTML = `
+                <div class="app-opt-shell">
+                  <div class="cp-breadcrumb">
+                    <a href="${backHref}" class="app-btn-ghost cp-back-btn">${backLabel}</a>
+                  </div>
+                  <section class="cp-profile-card">
+                    <div class="cp-profile-top">
+                      <div class="cp-profile-identity">
+                        <div class="cp-avatar" ${avatarStyle ? `style="${avatarStyle}"` : ""}>${initials}</div>
+                        <div>
+                          <div class="cp-title-row">
+                            <h1 class="cp-title">${escOpt(title)}</h1>
+                            <span class="app-sk-block" style="width:54px;height:20px;border-radius:999px;"></span>
+                          </div>
+                          ${sub ? `<div class="cp-meta-line"><span>${escOpt(sub)}</span></div>` : `<div class="app-sk-line" style="width:160px;margin-top:6px;"></div>`}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="cp-kpi-grid" style="margin-top:18px;">
+                      <div class="cp-kpi"><span class="app-sk-line" style="width:48px;"></span><span class="app-sk-block" style="width:36px;height:24px;margin-top:8px;"></span></div>
+                      <div class="cp-kpi"><span class="app-sk-line" style="width:72px;"></span><span class="app-sk-block" style="width:36px;height:24px;margin-top:8px;"></span></div>
+                      <div class="cp-kpi"><span class="app-sk-line" style="width:68px;"></span><span class="app-sk-block" style="width:36px;height:24px;margin-top:8px;"></span></div>
+                      <div class="cp-kpi"><span class="app-sk-line" style="width:84px;"></span><span class="app-sk-block" style="width:36px;height:24px;margin-top:8px;"></span></div>
+                    </div>
+                  </section>
+                  <section class="cp-section">
+                    <div class="app-sk-line" style="width:120px;height:16px;margin-bottom:14px;"></div>
+                    <div class="app-sk-row">
+                      <div class="app-sk-block" style="height:68px;border-radius:14px;"></div>
+                      <div class="app-sk-block" style="height:68px;border-radius:14px;"></div>
+                    </div>
+                  </section>
+                </div>
+              `;
+              return;
+            }
+
+            main.innerHTML = `
+              <div class="app-opt-shell">
+                <div class="app-sk-line" style="width:180px;height:24px;margin-bottom:10px;"></div>
+                <div class="app-sk-line" style="width:280px;height:13px;margin-bottom:24px;"></div>
+                <div class="app-sk-row">
+                  <div class="app-sk-block" style="height:92px;border-radius:16px;"></div>
+                  <div class="app-sk-block" style="height:92px;border-radius:16px;"></div>
+                  <div class="app-sk-block" style="height:92px;border-radius:16px;"></div>
+                </div>
+              </div>
+            `;
+          }
+
           async function fetchAndCache(path, revalidateActive) {
             const indicator = document.getElementById("app-sync-indicator");
             if (revalidateActive && indicator) indicator.hidden = false;
-            try {
-              const res = await fetch(path, { credentials: "same-origin" });
-              if (res.redirected && res.url.includes("/app/login")) {
-                clearUserSwrCache();
-                window.location.href = "/app/login";
-                return;
-              }
-              if (!res.ok) return;
-              const text = await res.text();
-              const doc = new DOMParser().parseFromString(text, "text/html");
-              // Ensure any page-specific stylesheets in <head> are loaded
-              doc.head?.querySelectorAll('link[rel="stylesheet"]').forEach((linkEl) => {
-                const href = linkEl.getAttribute("href");
-                if (href && !document.head.querySelector(`link[rel="stylesheet"][href="${href}"]`)) {
-                  const clone = document.createElement("link");
-                  clone.rel = "stylesheet";
-                  clone.href = href;
-                  document.head.appendChild(clone);
+
+            const existing = inFlightFetches.get(path);
+            if (existing) {
+              try {
+                const resEntry = await existing;
+                if (
+                  resEntry &&
+                  revalidateActive &&
+                  window.location.pathname === path &&
+                  !isUserInteracting()
+                ) {
+                  applyMainHtml(resEntry.html, resEntry.title);
                 }
-              });
-              const nextMain = doc.querySelector("main.app-main");
-              if (!nextMain) return;
+                return resEntry;
+              } finally {
+                if (revalidateActive && indicator) indicator.hidden = true;
+              }
+            }
 
-              const entry = {
-                title: doc.title,
-                html: nextMain.innerHTML,
-                ts: Date.now(),
-              };
-              const prev = readCache(path);
-              writeCache(path, entry);
+            const prev = readCache(path);
+            const task = (async () => {
+              try {
+                const res = await fetch(path, {
+                  credentials: "same-origin",
+                  headers: { "X-Adaptif-Partial": "1" },
+                });
+                if (res.redirected && res.url.includes("/app/login")) {
+                  clearUserSwrCache();
+                  window.location.href = "/app/login";
+                  return null;
+                }
+                if (!res.ok) return null;
+                const text = await res.text();
+                const doc = new DOMParser().parseFromString(text, "text/html");
+                doc.head?.querySelectorAll('link[rel="stylesheet"]').forEach((linkEl) => {
+                  const href = linkEl.getAttribute("href");
+                  if (href && !document.head.querySelector(`link[rel="stylesheet"][href="${href}"]`)) {
+                    const clone = document.createElement("link");
+                    clone.rel = "stylesheet";
+                    clone.href = href;
+                    document.head.appendChild(clone);
+                  }
+                });
+                doc.head?.querySelectorAll("style[data-vite-dev-id]").forEach((styleEl) => {
+                  const devId = styleEl.getAttribute("data-vite-dev-id");
+                  if (devId && !document.head.querySelector(`style[data-vite-dev-id="${devId}"]`)) {
+                    const clone = document.createElement("style");
+                    clone.setAttribute("data-vite-dev-id", devId);
+                    clone.textContent = styleEl.textContent || "";
+                    document.head.appendChild(clone);
+                  }
+                });
+                const nextMain = doc.querySelector("main.app-main");
+                if (!nextMain) return null;
 
+                const entry = {
+                  title: doc.title,
+                  html: nextMain.innerHTML,
+                  ts: Date.now(),
+                };
+                writeCache(path, entry);
+                return entry;
+              } catch {
+                return null;
+              } finally {
+                inFlightFetches.delete(path);
+              }
+            })();
+
+            inFlightFetches.set(path, task);
+            try {
+              const entry = await task;
               if (
+                entry &&
                 revalidateActive &&
                 window.location.pathname === path &&
                 prev?.html !== entry.html &&
@@ -1357,14 +1479,62 @@ const roleLabel =
               ) {
                 applyMainHtml(entry.html, entry.title);
               }
-            } catch {
-              // Silent fallback
+              return entry;
             } finally {
               if (revalidateActive && indicator) indicator.hidden = true;
             }
           }
 
+          function prefetchPath(path) {
+            if (!path || !path.startsWith("/app") || path.startsWith("/app/login") || path === window.location.pathname) {
+              return;
+            }
+            const cached = readCache(path);
+            if (cached && Date.now() - cached.ts < 45000) return;
+            if (inFlightFetches.has(path)) return;
+            void fetchAndCache(path, false);
+          }
+
+          async function runPrewarmQueue(paths, maxConcurrency = 3) {
+            const queue = paths.slice();
+            const workers = Array.from({ length: Math.min(maxConcurrency, queue.length) }, async () => {
+              while (queue.length > 0) {
+                const next = queue.shift();
+                if (!next) continue;
+                const cached = readCache(next);
+                if (!cached || Date.now() - cached.ts > 45000) {
+                  await fetchAndCache(next, false);
+                }
+              }
+            });
+            await Promise.all(workers);
+          }
+
+          function prewarmMainLinks(root = document) {
+            const main = root.matches?.("main.app-main") ? root : document.querySelector("main.app-main");
+            if (!main) return;
+            const paths = Array.from(
+              main.querySelectorAll('a[href^="/app/clients/"], a[href^="/app/brands/"], a[href^="/app/c/"]')
+            )
+              .map((a) => new URL(a.href, window.location.origin).pathname)
+              .filter((p) => p && p !== window.location.pathname);
+            const unique = [...new Set(paths)].slice(0, 16);
+            if (unique.length > 0) void runPrewarmQueue(unique, 3);
+          }
+
+          function scheduleMainPrewarm(root = document) {
+            if ("requestIdleCallback" in window) {
+              requestIdleCallback(() => prewarmMainLinks(root), { timeout: 400 });
+            } else {
+              setTimeout(() => prewarmMainLinks(root), 80);
+            }
+          }
+
           function prewarmLinks() {
+            const priorityPaths = ["/app/notifications", "/app/clients", "/app/brands", "/app/views"];
+            const mainPaths = Array.from(
+              document.querySelectorAll('main.app-main a[href^="/app/clients/"], main.app-main a[href^="/app/brands/"]')
+            ).map((a) => new URL(a.href, window.location.origin).pathname);
             const linkPaths = Array.from(document.querySelectorAll('a[href^="/app"]'))
               .map((a) => new URL(a.href, window.location.origin).pathname);
             const dmPaths = Array.from(document.querySelectorAll(".sb-dm-btn"))
@@ -1377,18 +1547,14 @@ const roleLabel =
             const brandBoardPaths = Array.from(document.querySelectorAll(".sb-brand-tree[data-client-slug]"))
               .map((el) => `/app/c/${el.getAttribute("data-client-slug")}`);
 
-            const all = [...linkPaths, ...dmPaths, ...brandBoardPaths]
+            const all = [...priorityPaths, ...mainPaths, ...linkPaths, ...dmPaths, ...brandBoardPaths]
               .filter((p) => p && p !== window.location.pathname && !p.startsWith("/app/login"));
-            const unique = [...new Set(all)].slice(0, 30);
-            unique.forEach((p) => {
-              const cached = readCache(p);
-              if (!cached || Date.now() - cached.ts > 30000) {
-                fetchAndCache(p, false);
-              }
-            });
+            const unique = [...new Set(all)].slice(0, 32);
+            void runPrewarmQueue(unique, 3);
           }
 
-          async function navigateAppPath(targetPath, search = "", ticketParam = 0) {
+          async function navigateAppPath(targetPath, search = "", ticketParam = 0, optimisticMeta = null) {
+            const seq = ++navSeq;
             history.pushState({}, "", targetPath + search);
             updateNavActive(targetPath, search);
 
@@ -1401,19 +1567,33 @@ const roleLabel =
               window.scrollTo({ top: 0, behavior: "instant" });
               fetchAndCache(targetPath, !ticketParam);
             } else {
-              await fetchAndCache(targetPath, true);
-              const fresh = readCache(targetPath);
+              renderOptimisticShell(targetPath, optimisticMeta);
+              window.scrollTo({ top: 0, behavior: "instant" });
+              const fresh = await fetchAndCache(targetPath, false);
+              if (seq !== navSeq) return;
               if (fresh) {
                 applyMainHtml(fresh.html, fresh.title);
                 if (ticketParam && typeof window.__adaptifOpenTicketDrawer === "function") {
                   window.__adaptifOpenTicketDrawer(ticketParam);
                 }
-                window.scrollTo({ top: 0, behavior: "instant" });
               } else {
                 window.location.href = targetPath + search;
               }
             }
           }
+
+          // Instant hover / pointerdown / focus prefetch for all /app links
+          const handlePrefetchEvent = (e) => {
+            const link = e.target?.closest?.('a[href^="/app"]');
+            if (!link || link.target === "_blank" || link.hasAttribute("download") || link.hasAttribute("data-no-swr")) return;
+            try {
+              const u = new URL(link.href, window.location.origin);
+              prefetchPath(u.pathname);
+            } catch {}
+          };
+          document.addEventListener("mouseover", handlePrefetchEvent, { passive: true });
+          document.addEventListener("pointerdown", handlePrefetchEvent, { passive: true });
+          document.addEventListener("focusin", handlePrefetchEvent, { passive: true });
 
           // Intercept clicks on .sb-dm-btn and /app* links for guaranteed 0ms/1-click navigation
           document.addEventListener("click", async (e) => {
@@ -1539,7 +1719,15 @@ const roleLabel =
 
             if (targetPath === window.location.pathname || targetPath.startsWith("/app/login")) return;
             e.preventDefault();
-            await navigateAppPath(targetPath, targetUrl.search, ticketParam);
+            const optimisticMeta = link.dataset.optimisticKind
+              ? {
+                  kind: link.dataset.optimisticKind,
+                  title: link.dataset.optimisticTitle || "",
+                  sub: link.dataset.optimisticSub || "",
+                  color: link.dataset.optimisticColor || "",
+                }
+              : null;
+            await navigateAppPath(targetPath, targetUrl.search, ticketParam, optimisticMeta);
           });
 
           window.addEventListener("popstate", () => {

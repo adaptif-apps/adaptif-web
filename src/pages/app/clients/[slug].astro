@@ -31,20 +31,22 @@ const canSeeAllClients =
   user.role !== "client" && hasPermission(user, "view_all_clients");
 const showInternal = user.role !== "client" && hasPermission(user, "view_all_tickets");
 
-const [accountMemberRows, brandAccessRows] = await Promise.all([
-  sql`
-    SELECT 1 FROM app_account_members
-    WHERE account_id = ${accountId} AND user_id = ${user.id}
-    LIMIT 1
-  `,
-  sql`
-    SELECT c.id
-    FROM app_clients c
-    INNER JOIN app_client_members cm ON cm.client_id = c.id
-    WHERE c.account_id = ${accountId} AND cm.user_id = ${user.id}
-    LIMIT 1
-  `,
-]);
+const [accountMemberRows, brandAccessRows] = canSeeAllClients
+  ? [[], []]
+  : await Promise.all([
+      sql`
+        SELECT 1 FROM app_account_members
+        WHERE account_id = ${accountId} AND user_id = ${user.id}
+        LIMIT 1
+      `,
+      sql`
+        SELECT c.id
+        FROM app_clients c
+        INNER JOIN app_client_members cm ON cm.client_id = c.id
+        WHERE c.account_id = ${accountId} AND cm.user_id = ${user.id}
+        LIMIT 1
+      `,
+    ]);
 
 const isAccountMember = accountMemberRows.length > 0;
 const hasBrandAccess = brandAccessRows.length > 0;
@@ -248,7 +250,15 @@ const createdDateLabel = account.created_at
       <div class="cp-brands-list">
         {brands.map((b: any) => (
           <div class="cp-brand-card">
-            <a href={`/app/brands/${b.slug}`} data-astro-prefetch="hover" class="cp-brand-main">
+            <a
+              href={`/app/brands/${b.slug}`}
+              data-astro-prefetch="hover"
+              data-optimistic-kind="brand"
+              data-optimistic-title={b.name}
+              data-optimistic-sub={`/${b.slug} · ${account.name}`}
+              data-optimistic-color={b.brand_color || "#48C8FF"}
+              class="cp-brand-main"
+            >
               <div class="cp-brand-top">
                 <div
                   class="cp-brand-avatar"

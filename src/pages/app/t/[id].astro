@@ -29,6 +29,7 @@ const rows = await sql`
          c.brand_color AS client_color,
          c.website_url AS client_website_url,
          acc.name AS account_name,
+         acc.slug AS account_slug,
          cr.id AS brand_chat_room_id,
          pt.title AS parent_title,
          u.name AS assignee_name,
@@ -251,15 +252,42 @@ function formatShortTime(iso: string): string {
     <div class="tfs-main-pane">
       <div class="tfs-header">
         <div class="tfs-breadcrumb">
-          <a href={`/app/c/${ticket.client_slug}`} data-astro-prefetch="hover" class="app-btn-ghost">
-            ← {ticket.account_name ? `${ticket.account_name} › ${ticket.client_name}` : ticket.client_name}
-          </a>
+          <span class="tfs-client-crumb">
+            {ticket.account_name && (
+              <>
+                {ticket.account_slug ? (
+                  <a
+                    href={`/app/clients/${ticket.account_slug}`}
+                    data-astro-prefetch="hover"
+                    data-optimistic-kind="client"
+                    data-optimistic-title={ticket.account_name}
+                    data-optimistic-sub={`/${ticket.account_slug}`}
+                    class="tfs-crumb-link"
+                  >
+                    {ticket.account_name}
+                  </a>
+                ) : (
+                  <span>{ticket.account_name}</span>
+                )}
+                <span class="tfs-crumb-sep" aria-hidden="true">›</span>
+              </>
+            )}
+            <a
+              href={`/app/brands/${ticket.client_slug}`}
+              data-astro-prefetch="hover"
+              data-optimistic-kind="brand"
+              data-optimistic-title={ticket.client_name}
+              data-optimistic-sub={`/${ticket.client_slug}${ticket.account_name ? ` · ${ticket.account_name}` : ""}`}
+              class="tfs-crumb-link"
+            >
+              {ticket.client_name}
+            </a>
+          </span>
           {ticket.parent_ticket_id && (
             <a href={`/app/t/${ticket.parent_ticket_id}`} data-astro-prefetch="hover" class="app-btn-ghost">
               {ticket.parent_title || "Parent ticket"}
             </a>
           )}
-          <span class="app-brand-tag">{ticket.parent_ticket_id ? "SUB-TICKET" : "TICKET"}</span>
         </div>
 
         <div class="tfs-actions">
@@ -459,9 +487,12 @@ function formatShortTime(iso: string): string {
             ))
           )}
         </div>
-        <form id="tfs-att-form" class="inline-add-form">
-          <input type="file" name="file" class="app-input" style="padding:7px;" required />
-          <button type="submit" class="app-btn-ghost">Upload</button>
+        <form id="tfs-att-form" class="tfs-att-upload-form">
+          <input id="tfs-att-file" type="file" name="file" hidden />
+          <button id="tfs-att-upload-btn" type="button" class="app-btn-ghost tfs-att-upload-btn">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Upload</span>
+          </button>
         </form>
       </section>
     </div>
@@ -883,33 +914,46 @@ function formatShortTime(iso: string): string {
       }
     });
 
-    document.getElementById("tfs-att-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const attForm = e.target;
-      const fileInput = attForm.querySelector("input[type='file']");
-      const file = fileInput?.files?.[0];
-      if (!file) return;
-      const fd = new FormData(attForm);
-      if (fileInput) fileInput.value = "";
+    const tfsAttForm = document.getElementById("tfs-att-form");
+    const tfsAttFile = document.getElementById("tfs-att-file");
+    const tfsAttUploadBtn = document.getElementById("tfs-att-upload-btn");
+    tfsAttUploadBtn?.addEventListener("click", () => {
+      tfsAttFile?.click();
+    });
+    tfsAttFile?.addEventListener("change", async () => {
+      const file = tfsAttFile.files?.[0];
+      if (!file || !tfsAttForm) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      tfsAttFile.value = "";
 
-      const r = await fetch(`/api/app/tickets/${ticketId}/attachments`, {
-        method: "POST",
-        body: fd,
-      });
-      if (r.ok) {
-        const d = await r.json();
-        const attList = attForm.closest(".tfs-section")?.querySelector(".att-list");
-        attList?.querySelector(".l-empty")?.remove();
-        const pill = document.createElement("a");
-        pill.className = "att-pill";
-        pill.target = "_blank";
-        pill.rel = "noopener";
-        pill.href = d.attachment?.file_url || "#";
-        pill.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><span>${esc(d.attachment?.file_name || file.name)}</span>`;
-        attList?.prepend(pill);
-        const secTitle = attForm.closest(".tfs-section")?.querySelector(".tfs-section-label");
-        if (secTitle && attList) secTitle.textContent = `Attachments (${attList.querySelectorAll(".att-pill").length})`;
-        appendActivityEvent(currentUserName, `attached ${file.name}`);
+      const labelSpan = tfsAttUploadBtn?.querySelector("span");
+      if (tfsAttUploadBtn) tfsAttUploadBtn.disabled = true;
+      if (labelSpan) labelSpan.textContent = "Uploading…";
+
+      try {
+        const r = await fetch(`/api/app/tickets/${ticketId}/attachments`, {
+          method: "POST",
+          body: fd,
+        });
+        if (r.ok) {
+          const d = await r.json();
+          const attList = tfsAttForm.closest(".tfs-section")?.querySelector(".att-list");
+          attList?.querySelector(".l-empty")?.remove();
+          const pill = document.createElement("a");
+          pill.className = "att-pill";
+          pill.target = "_blank";
+          pill.rel = "noopener";
+          pill.href = d.attachment?.file_url || "#";
+          pill.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><span>${esc(d.attachment?.file_name || file.name)}</span>`;
+          attList?.prepend(pill);
+          const secTitle = tfsAttForm.closest(".tfs-section")?.querySelector(".tfs-section-label");
+          if (secTitle && attList) secTitle.textContent = `Attachments (${attList.querySelectorAll(".att-pill").length})`;
+          appendActivityEvent(currentUserName, `attached ${file.name}`);
+        }
+      } finally {
+        if (tfsAttUploadBtn) tfsAttUploadBtn.disabled = false;
+        if (labelSpan) labelSpan.textContent = "Upload";
       }
     });
 

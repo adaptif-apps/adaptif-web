@@ -283,22 +283,30 @@ const courses = academyItems
     display: grid;
     grid-template-columns: 280px minmax(0, 1fr);
     gap: 0;
-    align-items: start;
+    align-items: stretch;
+    flex: 1;
+    min-height: 0;
     border-top: 1px solid rgba(148, 163, 184, 0.14);
   }
 
   .blog-list-panel {
-    padding: 16px 20px 16px 0;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    padding: 16px 20px 0 0;
     border-right: 1px solid rgba(148, 163, 184, 0.14);
-    position: sticky;
-    top: 20px;
-    align-self: start;
   }
 
   .blog-editor-shell {
+    height: 100%;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
     min-width: 0;
-    padding: 0 0 28px 28px;
-    overflow: visible;
+    padding: 0 32px 36px 28px;
   }
 
   .blog-editor-topbar {
@@ -314,14 +322,19 @@ const courses = academyItems
   @media (max-width: 960px) {
     .blog-studio-workspace {
       grid-template-columns: 1fr;
+      flex: none;
+      min-height: auto;
     }
     .blog-list-panel {
-      position: static;
+      height: auto;
+      overflow: visible;
       padding: 16px 0;
       border-right: none;
       border-bottom: 1px solid rgba(148, 163, 184, 0.14);
     }
     .blog-editor-shell {
+      height: auto;
+      overflow-y: visible;
       padding: 16px 0 28px;
     }
   }
@@ -388,8 +401,10 @@ const courses = academyItems
     flex-direction: column;
     gap: 0;
     margin-top: 12px;
-    max-height: 70vh;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    padding-bottom: 20px;
     border-top: 1px solid rgba(148, 163, 184, 0.1);
   }
 

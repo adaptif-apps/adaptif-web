@@ -472,15 +472,21 @@ import StudioHeader from "./StudioHeader.astro";
           <div class="uikit-subsection" data-uikit-search-item="upsell banner .adaptif-upsell-banner blog academy">
             <div class="uikit-subhead-row">
               <p class="uikit-sublabel">Cross-Sell / Upsell Banner (<code>.adaptif-upsell-banner</code>)</p>
-              <button type="button" class="cms-btn" data-copy-snippet='<aside class="adaptif-upsell-banner">...</aside>'>Copy Snippet</button>
+              <button type="button" class="cms-btn" data-copy-snippet='<aside class="adaptif-upsell-banner"><div class="adaptif-upsell-inner"><div class="adaptif-upsell-copy">...</div></div></aside>'>Copy Snippet</button>
             </div>
-            <aside class="adaptif-upsell-banner" style="margin: 0;">
-              <div style="display:flex; flex-direction:column; gap:6px;">
-                <span class="adaptif-tag adaptif-tag--cyan" style="align-self:flex-start;">RECOMMENDED PLAN</span>
-                <h3 class="uikit-demo-h3" style="margin-top:4px;">Need your creative team executing this for you?</h3>
-                <p class="uikit-body-copy" style="margin:0;">Plug our dedicated designers and AI workflows straight into your Slack.</p>
+            <aside class="adaptif-upsell-banner" style="margin: 0; max-width: none;">
+              <div class="adaptif-upsell-inner">
+                <div class="adaptif-upsell-copy">
+                  <div style="display:flex; flex-direction:column; gap:6px;">
+                    <span class="adaptif-tag adaptif-tag--cyan" style="align-self:flex-start;">RECOMMENDED PLAN</span>
+                    <h3 class="uikit-demo-h3" style="margin-top:4px;">Need your creative team executing this for you?</h3>
+                    <p class="uikit-body-copy" style="margin:0;">Plug our dedicated designers and AI workflows straight into your Slack.</p>
+                  </div>
+                  <div class="adaptif-upsell-actions">
+                    <button type="button" class="adaptif-btn adaptif-btn--sm">Explore Plans →</button>
+                  </div>
+                </div>
               </div>
-              <button type="button" class="adaptif-btn adaptif-btn--sm">Explore Plans →</button>
             </aside>
           </div>
 
@@ -668,15 +674,10 @@ import StudioHeader from "./StudioHeader.astro";
       btn.title = `Copy: ${value}`;
       btn.setAttribute("aria-label", `Copy ${value}`);
 
-      const textSpan = document.createElement("span");
-      textSpan.className = "uikit-copy-pill__code";
-      textSpan.textContent = value;
-
       const iconSpan = document.createElement("span");
       iconSpan.className = "uikit-copy-pill__icon";
       iconSpan.innerHTML = copySvg;
 
-      btn.appendChild(textSpan);
       btn.appendChild(iconSpan);
 
       btn.addEventListener("click", async () => {
@@ -846,6 +847,15 @@ import StudioHeader from "./StudioHeader.astro";
     flex-shrink: 0;
   }
 
+  .uikit-swatch > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+  }
+
   .uikit-swatch strong {
     display: block;
     font-size: 0.82rem;
@@ -868,11 +878,23 @@ import StudioHeader from "./StudioHeader.astro";
     display: flex;
     flex-wrap: wrap;
     gap: 24px;
-    align-items: baseline;
+    align-items: center;
+  }
+
+  .uikit-row > div {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .uikit-row > div > .adaptif-eyebrow,
+  .uikit-row > div > .studio-title {
+    margin: 0;
   }
 
   .uikit-display-sample {
-    margin: 0 0 4px;
+    margin: 0;
     font-family: var(--font-family-display);
     font-size: 1.5rem;
     line-height: 1.15;
@@ -880,7 +902,7 @@ import StudioHeader from "./StudioHeader.astro";
   }
 
   .uikit-body-lead {
-    margin: 0 0 4px;
+    margin: 0;
     font-family: var(--font-family-body);
     font-size: var(--font-size-subhero);
     line-height: var(--font-line-height-subhero);
@@ -889,7 +911,7 @@ import StudioHeader from "./StudioHeader.astro";
   }
 
   .uikit-body-copy {
-    margin: 0 0 4px;
+    margin: 0;
     font-family: var(--font-family-body);
     font-size: 0.95rem;
     line-height: 1.55;
@@ -920,9 +942,10 @@ import StudioHeader from "./StudioHeader.astro";
 
   .uikit-item {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
     width: 100%;
     max-width: 100%;
   }
@@ -931,24 +954,34 @@ import StudioHeader from "./StudioHeader.astro";
     width: auto;
   }
 
+  [data-uikit-section="inputs"] .uikit-item {
+    flex-wrap: nowrap;
+  }
+
+  [data-uikit-section="inputs"] .uikit-item > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+
   .uikit-workspace :global(.uikit-copy-pill) {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 10px;
-    margin-top: 2px;
-    border-radius: 8px;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    margin-top: 0;
+    flex-shrink: 0;
+    border-radius: 7px;
     background: rgba(72, 200, 255, 0.08);
     border: 1px solid rgba(72, 200, 255, 0.2);
     color: var(--color-text-secondary);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.75rem;
     cursor: pointer;
     transition:
-      background 0.16s ease,
-      border-color 0.16s ease,
-      color 0.16s ease,
-      transform 0.16s ease;
+      background 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .uikit-workspace :global(.uikit-copy-pill__icon) {

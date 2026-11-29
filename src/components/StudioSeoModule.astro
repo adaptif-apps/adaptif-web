@@ -48,6 +48,7 @@ const { initialConfig } = Astro.props;
     <button type="button" class="seo-underline-tab" data-seo-tab="redirects" role="tab" aria-selected="false">
       URL Redirects (301)
     </button>
+    <span class="studio-tab-indicator" id="seo-tab-indicator" aria-hidden="true"></span>
   </div>
 
   <!-- TAB 1: Global SEO & Social -->
@@ -692,52 +693,12 @@ const { initialConfig } = Astro.props;
     display: none;
   }
 
-  .gi-flat-layout {
-    display: flex;
-    flex-direction: column;
-    max-width: 1080px;
-  }
-
-  .gi-section-band {
-    display: grid;
-    grid-template-columns: minmax(220px, 290px) minmax(0, 1fr);
-    gap: 28px 40px;
-    padding: 28px 0;
-    border-top: 1px solid rgba(148, 163, 184, 0.14);
-    align-items: start;
-  }
-
-  .pay-section-band--first {
-    border-top: none;
-    padding-top: 20px;
-  }
-
-  @media (max-width: 860px) {
-    .gi-section-band {
-      grid-template-columns: 1fr;
-      gap: 16px;
-      padding: 22px 0;
-    }
-  }
-
-  .gi-section-aside {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .gi-section-main {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-width: 0;
-  }
-
-  .gi-aside-action {
-    margin-top: 6px;
+  .seo-pane:not([hidden]) {
+    animation: studioTabPaneIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .seo-underline-tabs {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 24px;
@@ -754,24 +715,25 @@ const { initialConfig } = Astro.props;
     gap: 8px;
     padding: 12px 2px;
     border: none;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
     background: transparent;
     color: rgba(226, 232, 240, 0.62);
     font-size: 0.86rem;
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
-    transition: color 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: color 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .seo-underline-tab:hover {
     color: #f8fafc;
   }
 
+  .seo-underline-tab:active {
+    transform: translateY(0.5px);
+  }
+
   .seo-underline-tab.is-active {
     color: #e0f2fe;
-    border-bottom-color: #38bdf8;
   }
 
   .seo-preview-grid {
@@ -1223,7 +1185,6 @@ const { initialConfig } = Astro.props;
   }
 
   @media (max-width: 1024px) {
-    .seo-two-col,
     .seo-pages-layout {
       grid-template-columns: 1fr;
     }
@@ -1253,7 +1214,26 @@ const { initialConfig } = Astro.props;
 
   let activePagePath = "/";
 
-  // Subtabs switching
+  // Subtabs switching + sliding underline indicator
+  const seoTabIndicator = document.getElementById("seo-tab-indicator");
+  const seoModuleEl = document.getElementById("module-seo");
+
+  function syncSeoTabIndicator(animate = true) {
+    if (!seoTabIndicator) return;
+    const activeTab = document.querySelector<HTMLButtonElement>(".seo-underline-tab.is-active");
+    if (!activeTab || activeTab.offsetWidth === 0) return;
+    if (!animate) {
+      seoTabIndicator.style.transition = "none";
+    }
+    seoTabIndicator.style.width = `${activeTab.offsetWidth}px`;
+    seoTabIndicator.style.transform = `translateX(${activeTab.offsetLeft}px)`;
+    seoTabIndicator.style.opacity = "1";
+    if (!animate) {
+      void seoTabIndicator.offsetWidth;
+      seoTabIndicator.style.transition = "";
+    }
+  }
+
   document.querySelectorAll<HTMLButtonElement>("[data-seo-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const target = btn.dataset.seoTab;
@@ -1265,8 +1245,17 @@ const { initialConfig } = Astro.props;
       document.querySelectorAll<HTMLElement>("[data-seo-pane]").forEach((pane) => {
         pane.hidden = pane.dataset.seoPane !== target;
       });
+      syncSeoTabIndicator(true);
     });
   });
+
+  syncSeoTabIndicator(false);
+  window.addEventListener("resize", () => syncSeoTabIndicator(false));
+  if (seoModuleEl) {
+    new MutationObserver(() => {
+      if (!seoModuleEl.hidden) syncSeoTabIndicator(false);
+    }).observe(seoModuleEl, { attributes: true, attributeFilter: ["hidden"] });
+  }
 
   // Global inputs
   const defTitle = document.getElementById("seo-default-title") as HTMLInputElement | null;

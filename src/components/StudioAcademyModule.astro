@@ -355,15 +355,13 @@ try {
         <span>Shopify API Configuration</span>
         <span class="pay-live-tag" data-pay-live-tag="shopify" hidden={paymentSettings.activeProvider !== "shopify"}>LIVE</span>
       </button>
+      <span class="studio-tab-indicator" id="pay-tab-indicator" aria-hidden="true"></span>
     </div>
 
     <!-- STRIPE PANE -->
     <div id="pay-pane-stripe" class="pay-pane" hidden={paymentSettings.activeProvider !== "stripe"}>
       <section class="gi-section-band pay-section-band--first" aria-label="Stripe Credentials & Access">
         <div class="gi-section-aside">
-          <div class="gi-aside-top">
-            <span class="pay-brand-pill pay-brand-pill--stripe">STRIPE</span>
-          </div>
           <h2 class="gi-section-heading">Credentials &amp; Course Access</h2>
           <p class="gi-section-sub">Configure course paywall mode, webhook signing secret, and endpoint.</p>
           <div class="pay-inline-guide" aria-label="Stripe Setup Guide">
@@ -447,9 +445,6 @@ try {
 
       <section class="gi-section-band" aria-label="Stripe Payment Links">
         <div class="gi-section-aside">
-          <div class="gi-aside-top">
-            <span class="pay-brand-pill pay-brand-pill--stripe">STRIPE</span>
-          </div>
           <h2 class="gi-section-heading">Plans &amp; Audit Payment Links</h2>
           <p class="gi-section-sub">Direct Stripe Payment Link URLs for each plan and audit tier.</p>
         </div>
@@ -480,9 +475,6 @@ try {
     <div id="pay-pane-shopify" class="pay-pane" hidden={paymentSettings.activeProvider !== "shopify"}>
       <section class="gi-section-band pay-section-band--first" aria-label="Shopify Storefront Credentials">
         <div class="gi-section-aside">
-          <div class="gi-aside-top">
-            <span class="pay-brand-pill pay-brand-pill--shopify">SHOPIFY</span>
-          </div>
           <h2 class="gi-section-heading">Storefront API Credentials</h2>
           <p class="gi-section-sub">Connect your Shopify Headless storefront token and webhook secret.</p>
           <div class="pay-inline-guide pay-inline-guide--shopify" aria-label="Shopify Setup Guide">
@@ -574,9 +566,6 @@ try {
 
       <section class="gi-section-band" aria-label="Shopify Product Mapping">
         <div class="gi-section-aside">
-          <div class="gi-aside-top">
-            <span class="pay-brand-pill pay-brand-pill--shopify">SHOPIFY</span>
-          </div>
           <h2 class="gi-section-heading">Plans &amp; Audit Variant Mapping</h2>
           <p class="gi-section-sub">Map each plan and audit to its Shopify Variant ID and optional Selling Plan ID.</p>
         </div>
@@ -1001,25 +990,24 @@ try {
     const emptyEl = document.getElementById("acd-empty-editor");
     const slidesContainer = document.getElementById("acd-slides-container");
     const courseOnlyEl = document.getElementById("acd-course-only");
-    const prefsSectionEl = document.getElementById("acd-prefs-section");
     const publishAtWrap = document.getElementById("acd-publish-at-wrap");
     const webhookUrlInput = document.getElementById("acd-webhook-url") as HTMLInputElement | null;
     const titleHeaderEl = document.getElementById("acd-module-title");
     const eyebrowHeaderEl = document.getElementById("acd-module-eyebrow");
 
-    const sidebarCoursesList = document.getElementById("sidebar-courses-list");
-    const sidebarGuidesList = document.getElementById("sidebar-guides-list");
-    const sidebarCoursesCount = document.getElementById("sidebar-courses-count");
-    const sidebarGuidesCount = document.getElementById("sidebar-guides-count");
-
     if (webhookUrlInput) {
       webhookUrlInput.value = `${window.location.origin}/api/academy/stripe-webhook`;
     }
 
-    const showStudioToast = (msg: string) => {
+    const showStudioToast = (msg: string, isErr = false) => {
+      if (typeof w.__SHOW_STUDIO_TOAST__ === "function") {
+        w.__SHOW_STUDIO_TOAST__(msg, isErr);
+        return;
+      }
       const toast = document.getElementById("studio-toast");
       if (!toast) return;
       toast.textContent = msg;
+      toast.classList.toggle("is-error", isErr);
       toast.classList.add("is-visible");
       setTimeout(() => toast.classList.remove("is-visible"), 2600);
     };
@@ -1056,9 +1044,6 @@ try {
     function renderSidebarLists() {
       const courses = items.filter((i) => i.kind === "course");
       const guides = items.filter((i) => i.kind === "guide");
-
-      if (sidebarCoursesCount) sidebarCoursesCount.textContent = String(courses.length);
-      if (sidebarGuidesCount) sidebarGuidesCount.textContent = String(guides.length);
 
       if (acdSearchEl) {
         acdSearchEl.placeholder = activeKind === "course" ? "Search courses..." : "Search guides...";
@@ -1166,8 +1151,6 @@ try {
     });
 
     function toggleKindAndStatusUI(kind: string = "course") {
-      if (prefsSectionEl) prefsSectionEl.hidden = kind !== "course";
-
       const newGuideBtn = document.getElementById("btn-new-guide");
       const newCourseBtn = document.getElementById("btn-new-course");
       if (newGuideBtn) newGuideBtn.hidden = kind !== "guide";
@@ -1541,7 +1524,7 @@ try {
         renderEditor();
         showStudioToast("Saved changes!");
       } else {
-        showStudioToast(data?.error || "Save failed");
+        showStudioToast(data?.error || "Save failed", true);
       }
     });
 
@@ -1558,10 +1541,33 @@ try {
       }
     });
 
-    // Payment View Tabs (Stripe <-> Shopify)
+    // Payment View Tabs (Stripe <-> Shopify) + sliding underline indicator
     const payViewTabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-pay-view-tab]"));
     const payPaneStripe = document.getElementById("pay-pane-stripe");
     const payPaneShopify = document.getElementById("pay-pane-shopify");
+    const payTabIndicator = document.getElementById("pay-tab-indicator");
+    const payModuleEl = document.getElementById("module-payment");
+
+    function syncPayTabIndicator(animate = true) {
+      if (!payTabIndicator) return;
+      const activeTab = payViewTabs.find((t) => t.classList.contains("is-active"));
+      if (!activeTab || activeTab.offsetWidth === 0) return;
+      const isShopify = activeTab.dataset.payViewTab === "shopify";
+      if (!animate) {
+        payTabIndicator.style.transition = "none";
+      }
+      payTabIndicator.style.width = `${activeTab.offsetWidth}px`;
+      payTabIndicator.style.transform = `translateX(${activeTab.offsetLeft}px)`;
+      payTabIndicator.style.backgroundColor = isShopify ? "#a3e635" : "#818cf8";
+      payTabIndicator.style.boxShadow = isShopify
+        ? "0 0 10px rgba(163, 230, 53, 0.45)"
+        : "0 0 10px rgba(129, 140, 248, 0.45)";
+      payTabIndicator.style.opacity = "1";
+      if (!animate) {
+        void payTabIndicator.offsetWidth;
+        payTabIndicator.style.transition = "";
+      }
+    }
 
     function setPayViewTab(target: "stripe" | "shopify") {
       payViewTabs.forEach((t) => {
@@ -1571,6 +1577,7 @@ try {
       });
       if (payPaneStripe) payPaneStripe.hidden = target !== "stripe";
       if (payPaneShopify) payPaneShopify.hidden = target !== "shopify";
+      syncPayTabIndicator(true);
     }
 
     payViewTabs.forEach((tab) => {
@@ -1579,6 +1586,14 @@ try {
         setPayViewTab(target);
       });
     });
+
+    syncPayTabIndicator(false);
+    window.addEventListener("resize", () => syncPayTabIndicator(false));
+    if (payModuleEl) {
+      new MutationObserver(() => {
+        if (!payModuleEl.hidden) syncPayTabIndicator(false);
+      }).observe(payModuleEl, { attributes: true, attributeFilter: ["hidden"] });
+    }
 
     // 1-Click Payment Provider Switcher (Stripe <-> Shopify)
     const providerBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-payment-provider]"));
@@ -1623,10 +1638,10 @@ try {
             );
           } else {
             const data = await res.json().catch(() => ({}));
-            showStudioToast(data?.error || "Failed to switch payment provider");
+            showStudioToast(data?.error || "Failed to switch payment provider", true);
           }
         } catch {
-          showStudioToast("Network error while switching provider");
+          showStudioToast("Network error while switching provider", true);
         }
       });
     });
@@ -1684,7 +1699,7 @@ try {
       if (acdRes.ok && payRes.ok) {
         showStudioToast("Payment & Shopify preferences saved!");
       } else {
-        showStudioToast("Some preferences failed to save.");
+        showStudioToast("Some preferences failed to save.", true);
       }
     });
 
@@ -1731,7 +1746,7 @@ try {
           }
           showStudioToast("AI Engine configuration saved!");
         } else {
-          showStudioToast(data?.error || "Failed to save AI configuration");
+          showStudioToast(data?.error || "Failed to save AI configuration", true);
         }
       } finally {
         saveAiKeyBtn.disabled = false;
@@ -1887,22 +1902,30 @@ try {
     display: grid;
     grid-template-columns: 280px minmax(0, 1fr);
     gap: 0;
-    align-items: start;
+    align-items: stretch;
+    flex: 1;
+    min-height: 0;
     border-top: 1px solid rgba(148, 163, 184, 0.14);
   }
 
   .acd-list-panel {
-    padding: 16px 20px 16px 0;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    padding: 16px 20px 0 0;
     border-right: 1px solid rgba(148, 163, 184, 0.14);
-    position: sticky;
-    top: 20px;
-    align-self: start;
   }
 
   .acd-editor-shell-card {
+    height: 100%;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
     min-width: 0;
-    padding: 0 0 28px 28px;
-    overflow: visible;
+    padding: 0 32px 36px 28px;
   }
 
   .acd-editor-topbar {
@@ -1918,14 +1941,19 @@ try {
   @media (max-width: 960px) {
     .acd-studio-workspace {
       grid-template-columns: 1fr;
+      flex: none;
+      min-height: auto;
     }
     .acd-list-panel {
-      position: static;
+      height: auto;
+      overflow: visible;
       padding: 16px 0;
       border-right: none;
       border-bottom: 1px solid rgba(148, 163, 184, 0.14);
     }
     .acd-editor-shell-card {
+      height: auto;
+      overflow-y: visible;
       padding: 16px 0 28px;
     }
   }
@@ -1997,8 +2025,10 @@ try {
     flex-direction: column;
     gap: 0;
     margin-top: 12px;
-    max-height: 70vh;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    padding-bottom: 20px;
     border-top: 1px solid rgba(148, 163, 184, 0.1);
   }
 
@@ -2056,52 +2086,19 @@ try {
     }
   }
 
-  .acd-glass-card {
-    background: linear-gradient(160deg, rgba(14, 34, 70, 0.56) 0%, rgba(7, 18, 40, 0.78) 100%);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(72, 200, 255, 0.16);
-    border-radius: 18px;
-    padding: 24px;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.08),
-      0 16px 40px -12px rgba(0, 4, 15, 0.65);
-  }
-
-  .acd-prefs-card {
-    position: relative;
-    z-index: 30;
-    margin-bottom: 24px;
-  }
-
-  .acd-config-two-col {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
-    gap: 20px;
-    align-items: start;
-  }
-
-  @media (max-width: 960px) {
-    .acd-config-two-col {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .acd-unified-card {
-    position: relative;
-    overflow: visible;
-  }
-
   .acd-pdf-override-row {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 10px;
+    min-width: 0;
   }
 
   .acd-pdf-status {
     font-size: 0.8rem;
     color: var(--text-muted, #7d93ab);
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   .acd-pdf-status.is-active {
@@ -2185,6 +2182,7 @@ try {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
     font-size: 0.78rem;
     font-weight: 500;
     color: var(--color-text-secondary, #94a3b8);
@@ -2263,8 +2261,7 @@ try {
   .acd-btn-cyan[hidden],
   .acd-btn-glass[hidden],
   .acd-field[hidden],
-  .acd-subsection[hidden],
-  .acd-glass-card[hidden] {
+  .acd-subsection[hidden] {
     display: none !important;
   }
 
@@ -2741,81 +2738,26 @@ try {
     box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
   }
 
-  .gi-flat-layout {
-    display: flex;
-    flex-direction: column;
-    max-width: 1080px;
-  }
-
-  .gi-overview-band,
-  .gi-section-band {
+  .gi-overview-band {
     display: grid;
     grid-template-columns: minmax(220px, 290px) minmax(0, 1fr);
     gap: 28px 40px;
-    padding: 28px 0;
-    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    padding: 8px 0 28px;
+    border-top: none;
     align-items: start;
   }
 
-  .gi-overview-band {
-    border-top: none;
-    padding-top: 8px;
-  }
-
   @media (max-width: 860px) {
-    .gi-overview-band,
-    .gi-section-band {
+    .gi-overview-band {
       grid-template-columns: 1fr;
       gap: 16px;
       padding: 22px 0;
     }
   }
 
-  .gi-section-aside {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .gi-aside-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .gi-section-heading {
-    margin: 0;
-    font-family: var(--font-sans, "Roboto", -apple-system, BlinkMacSystemFont, sans-serif);
-    font-size: 1.05rem;
-    font-weight: 600;
-    letter-spacing: -0.015em;
-    color: #f8fafc;
-    line-height: 1.35;
-  }
-
-  .gi-section-sub {
-    margin: 0;
-    font-size: 0.82rem;
-    line-height: 1.55;
-    color: rgba(203, 213, 225, 0.68);
-  }
-
-  .gi-aside-action {
-    margin-top: 6px;
-  }
-
   .gi-aside-action .cms-btn {
     white-space: nowrap;
     transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .gi-section-main {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-width: 0;
   }
 
   .gi-badge {
@@ -3156,6 +3098,7 @@ try {
   }
 
   .pay-view-tabs {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 24px;
@@ -3171,29 +3114,29 @@ try {
     gap: 9px;
     padding: 12px 2px;
     border: none;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
     background: transparent;
     color: rgba(226, 232, 240, 0.62);
     font-size: 0.86rem;
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
-    transition: color 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: color 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .pay-view-tab:hover {
     color: #f8fafc;
   }
 
+  .pay-view-tab:active {
+    transform: translateY(0.5px);
+  }
+
   .pay-view-tab--stripe.is-active {
     color: #eef2ff;
-    border-bottom-color: #818cf8;
   }
 
   .pay-view-tab--shopify.is-active {
     color: #f7fee7;
-    border-bottom-color: #a3e635;
   }
 
   .pay-brand-pill {
@@ -3239,6 +3182,10 @@ try {
 
   .pay-pane[hidden] {
     display: none;
+  }
+
+  .pay-pane:not([hidden]) {
+    animation: studioTabPaneIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .pay-section-band--first {

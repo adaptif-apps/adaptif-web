@@ -859,19 +859,39 @@ const tagPresets = [
         });
       }
 
+      let draggedProjectId: string | null = null;
+
+      function clearDragIndicators() {
+        listEl.querySelectorAll<HTMLElement>(".brand-row").forEach((el) => {
+          el.classList.remove("is-drag-over-top", "is-drag-over-bottom");
+        });
+      }
+
       function renderList() {
         const query = searchEl.value.trim().toLowerCase();
         if (countEl) countEl.textContent = String(projects.length);
         listEl.innerHTML = "";
 
+        const canDrag = !query;
         const filtered = projects.filter((p) => p.title.toLowerCase().includes(query));
 
         filtered.forEach((project) => {
-          const globalIdx = projects.findIndex((p) => p.id === project.id);
           const row = document.createElement("div");
           row.className = `brand-row ${!isCreatingNew && project.id === selectedId ? "is-selected" : ""}`;
+          row.draggable = canDrag;
+          row.dataset.projectId = project.id;
 
           row.innerHTML = `
+            <span class="brand-drag-handle" aria-hidden="true" title="${canDrag ? "Drag to reorder" : "Clear search to drag-reorder"}">
+              <svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor">
+                <circle cx="3.5" cy="2.5" r="1.15" />
+                <circle cx="8.5" cy="2.5" r="1.15" />
+                <circle cx="3.5" cy="7" r="1.15" />
+                <circle cx="8.5" cy="7" r="1.15" />
+                <circle cx="3.5" cy="11.5" r="1.15" />
+                <circle cx="8.5" cy="11.5" r="1.15" />
+              </svg>
+            </span>
             <button type="button" class="brand-row-main">
               <img src="${project.image}" alt="" class="brand-row-thumb" />
               <div class="brand-row-text">
@@ -879,10 +899,6 @@ const tagPresets = [
                 <span class="brand-row-sub">${project.isPublished ? "Visible" : "Hidden"}${project.showOnHome ? " &bull; Home" : ""} &bull; ${project.tags.length} tags</span>
               </div>
             </button>
-            <div class="brand-row-order">
-              <button type="button" class="order-btn" data-dir="-1" title="Move up" ${globalIdx === 0 ? "disabled" : ""}>&uarr;</button>
-              <button type="button" class="order-btn" data-dir="1" title="Move down" ${globalIdx === projects.length - 1 ? "disabled" : ""}>&darr;</button>
-            </div>
           `;
 
           row.querySelector(".brand-row-title")!.textContent = project.title;
@@ -892,24 +908,72 @@ const tagPresets = [
             renderList();
           });
 
-          row.querySelectorAll<HTMLButtonElement>(".order-btn").forEach((btn) => {
-            btn.addEventListener("click", async (e) => {
-              e.stopPropagation();
-              const dir = Number(btn.dataset.dir);
-              const swapIdx = globalIdx + dir;
-              if (swapIdx < 0 || swapIdx >= projects.length) return;
+          if (canDrag) {
+            row.addEventListener("dragstart", (e) => {
+              draggedProjectId = project.id;
+              row.classList.add("is-dragging");
+              if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", project.id);
+              }
+            });
+
+            row.addEventListener("dragend", () => {
+              draggedProjectId = null;
+              row.classList.remove("is-dragging");
+              clearDragIndicators();
+            });
+
+            row.addEventListener("dragover", (e) => {
+              e.preventDefault();
+              if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+              if (!draggedProjectId || draggedProjectId === project.id) return;
+              const rect = row.getBoundingClientRect();
+              const isAfter = e.clientY > rect.top + rect.height / 2;
+              clearDragIndicators();
+              row.classList.toggle("is-drag-over-top", !isAfter);
+              row.classList.toggle("is-drag-over-bottom", isAfter);
+            });
+
+            row.addEventListener("dragleave", (e) => {
+              if (!row.contains(e.relatedTarget as Node)) {
+                row.classList.remove("is-drag-over-top", "is-drag-over-bottom");
+              }
+            });
+
+            row.addEventListener("drop", async (e) => {
+              e.preventDefault();
+              const sourceId = draggedProjectId || e.dataTransfer?.getData("text/plain") || "";
+              const rect = row.getBoundingClientRect();
+              const isAfter = e.clientY > rect.top + rect.height / 2;
+              clearDragIndicators();
+              if (!sourceId || sourceId === project.id) return;
+
+              const fromIdx = projects.findIndex((p) => p.id === sourceId);
+              const targetIdx = projects.findIndex((p) => p.id === project.id);
+              if (fromIdx === -1 || targetIdx === -1) return;
+
+              let insertIdx = isAfter ? targetIdx + 1 : targetIdx;
+              if (fromIdx < insertIdx) insertIdx -= 1;
+              if (fromIdx === insertIdx) return;
+
+              const prev = [...projects];
               const copy = [...projects];
-              [copy[globalIdx], copy[swapIdx]] = [copy[swapIdx], copy[globalIdx]];
+              const [moved] = copy.splice(fromIdx, 1);
+              copy.splice(insertIdx, 0, moved);
               projects = copy;
               renderList();
+
               try {
                 await saveOrder(projects.map((p) => p.id));
                 showToast("Order updated");
               } catch {
+                projects = prev;
+                renderList();
                 showToast("Failed to save order", true);
               }
             });
-          });
+          }
 
           listEl.appendChild(row);
         });
@@ -1711,37 +1775,12 @@ const tagPresets = [
         box-sizing: border-box;
       }
 
-      ::-webkit-scrollbar {
-        width: 8px;
-        height: 8px;
-      }
-
-      ::-webkit-scrollbar-track {
-        background: transparent;
-      }
-
-      ::-webkit-scrollbar-thumb {
-        background: rgba(0, 102, 255, 0.28);
-        border-radius: 9999px;
-        border: 2px solid transparent;
-        background-clip: content-box;
-      }
-
-      ::-webkit-scrollbar-thumb:hover {
-        background: rgba(0, 229, 255, 0.5);
-        border: 2px solid transparent;
-        background-clip: content-box;
-      }
-
       html {
-        scrollbar-gutter: stable;
         min-height: 100%;
         background:
           radial-gradient(ellipse 80% 50% at 65% 0%, rgba(16, 78, 158, 0.22) 0%, transparent 65%),
           radial-gradient(ellipse 60% 45% at 15% 100%, rgba(14, 165, 233, 0.08) 0%, transparent 60%),
           var(--bg);
-        scrollbar-width: thin;
-        scrollbar-color: rgba(72, 200, 255, 0.3) transparent;
       }
 
       body {
@@ -1770,6 +1809,26 @@ const tagPresets = [
       }
 
       @media (min-width: 1081px) {
+        html,
+        body {
+          height: 100vh;
+          overflow: hidden;
+        }
+
+        .studio-shell {
+          height: 100vh;
+          overflow: hidden;
+        }
+
+        .studio-main {
+          height: 100vh;
+          overflow-y: auto;
+          overflow-x: hidden;
+          scrollbar-gutter: stable;
+          background: transparent;
+          max-width: none;
+        }
+
         .studio-sidebar {
           position: sticky;
           top: 0;
@@ -1790,8 +1849,9 @@ const tagPresets = [
         position: sticky;
         bottom: 0;
         margin-top: auto;
-        padding-top: 14px;
-        background: linear-gradient(180deg, rgba(7, 18, 40, 0) 0%, rgba(7, 18, 40, 0.96) 28%);
+        margin-bottom: -24px;
+        padding: 16px 0 20px;
+        background: linear-gradient(180deg, rgba(7, 18, 40, 0) 0%, #071228 32%);
       }
 
       .studio-edit-content-btn {
@@ -1837,6 +1897,7 @@ const tagPresets = [
         flex-direction: column;
         gap: 6px;
         flex: 1;
+        padding-bottom: 16px;
       }
 
       .nav-group-label {
@@ -2004,13 +2065,35 @@ const tagPresets = [
         }
       }
 
+      @media (min-width: 961px) {
+        .studio-main:has(#module-portfolio:not([hidden])),
+        .studio-main:has(#module-blogs:not([hidden])),
+        .studio-main:has(#module-academy:not([hidden])) {
+          height: 100vh;
+          overflow: hidden;
+          scrollbar-gutter: auto;
+          padding-right: 0;
+          padding-bottom: 0;
+          max-width: none;
+        }
+        #module-portfolio > :global(.studio-header),
+        :global(#module-blogs > .studio-header),
+        :global(#module-academy > .studio-header) {
+          padding-right: 32px;
+        }
+      }
+
       @media (min-width: 1081px) {
         .studio-main:has(#module-book-call:not([hidden])) {
           height: 100vh;
           overflow: hidden;
+          scrollbar-gutter: auto;
         }
       }
 
+      #module-portfolio:not([hidden]),
+      :global(#module-blogs:not([hidden])),
+      :global(#module-academy:not([hidden])),
       #module-book-call:not([hidden]) {
         display: flex;
         flex-direction: column;
@@ -2024,6 +2107,7 @@ const tagPresets = [
         justify-content: space-between;
         gap: 16px;
         margin-bottom: 26px;
+        flex-shrink: 0;
       }
 
       :global(.studio-header-actions) {
@@ -2093,16 +2177,20 @@ const tagPresets = [
         display: grid;
         grid-template-columns: 300px minmax(0, 1fr);
         gap: 0;
-        align-items: start;
+        align-items: stretch;
+        flex: 1;
+        min-height: 0;
         border-top: 1px solid rgba(148, 163, 184, 0.14);
       }
 
       .brand-list-panel {
-        padding: 16px 20px 16px 0;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+        padding: 16px 20px 0 0;
         border-right: 1px solid rgba(148, 163, 184, 0.14);
-        position: sticky;
-        top: 20px;
-        align-self: start;
       }
 
       .panel-search-wrap {
@@ -2150,24 +2238,74 @@ const tagPresets = [
       }
 
       .brand-list {
-        max-height: calc(100vh - 110px);
+        flex: 1;
+        min-height: 0;
         overflow-y: auto;
-        padding: 8px 4px 8px 0;
+        padding: 8px 4px 20px 0;
         display: flex;
         flex-direction: column;
         gap: 4px;
-        scrollbar-width: thin;
-        scrollbar-color: rgba(0, 102, 255, 0.3) transparent;
       }
 
       :global(.brand-row) {
+        position: relative;
         display: flex;
         align-items: center;
         gap: 6px;
         padding: 6px;
         border-radius: 10px;
         border: 1px solid transparent;
-        transition: background-color 0.15s ease, border-color 0.15s ease;
+        transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      :global(.brand-row[draggable="true"]) {
+        cursor: grab;
+      }
+
+      :global(.brand-row.is-dragging) {
+        opacity: 0.38;
+        cursor: grabbing;
+      }
+
+      :global(.brand-row.is-drag-over-top::before),
+      :global(.brand-row.is-drag-over-bottom::after) {
+        content: "";
+        position: absolute;
+        left: 6px;
+        right: 6px;
+        height: 2px;
+        border-radius: 999px;
+        background: #48c8ff;
+        box-shadow: 0 0 10px rgba(72, 200, 255, 0.65);
+        pointer-events: none;
+        z-index: 4;
+      }
+
+      :global(.brand-row.is-drag-over-top::before) {
+        top: -2px;
+      }
+
+      :global(.brand-row.is-drag-over-bottom::after) {
+        bottom: -2px;
+      }
+
+      :global(.brand-drag-handle) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: rgba(148, 163, 184, 0.38);
+        flex-shrink: 0;
+        padding: 0 2px;
+        transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      :global(.brand-row:hover .brand-drag-handle) {
+        color: #7dd3fc;
+      }
+
+      :global(.brand-row[draggable="false"] .brand-drag-handle) {
+        opacity: 0.2;
+        cursor: default;
       }
 
       :global(.brand-row:hover) {
@@ -2223,52 +2361,35 @@ const tagPresets = [
         color: var(--muted);
       }
 
-      :global(.brand-row-order) {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-
-      :global(.order-btn) {
-        appearance: none;
-        border: 1px solid var(--border);
-        background: rgba(255, 255, 255, 0.03);
-        color: var(--muted);
-        border-radius: 5px;
-        width: 22px;
-        height: 18px;
-        font-size: 0.7rem;
-        line-height: 1;
-        cursor: pointer;
-        padding: 0;
-      }
-
-      :global(.order-btn:hover:not(:disabled)) {
-        color: var(--color-text-primary);
-        border-color: var(--cyan);
-      }
-
-      :global(.order-btn:disabled) {
-        opacity: 0.25;
-        cursor: default;
-      }
-
       .brand-editor-panel {
-        padding: 18px 0 28px 28px;
+        height: 100%;
+        min-height: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
+        scrollbar-gutter: stable;
+        padding: 18px 32px 36px 28px;
         min-width: 0;
       }
 
       @media (max-width: 960px) {
         .studio-workspace {
           grid-template-columns: 1fr;
+          flex: none;
+          min-height: auto;
         }
         .brand-list-panel {
-          position: static;
+          height: auto;
+          overflow: visible;
           padding: 16px 0;
           border-right: none;
           border-bottom: 1px solid rgba(148, 163, 184, 0.14);
         }
+        .brand-list {
+          max-height: 360px;
+        }
         .brand-editor-panel {
+          height: auto;
+          overflow-y: visible;
           padding: 20px 0 28px;
         }
       }
@@ -2645,27 +2766,6 @@ const tagPresets = [
         display: flex;
         flex-direction: column;
         gap: 20px;
-      }
-
-      /* .bc-cms-card inherits surface from global .studio-bento-card; keep global.css in sync */
-      .bc-cms-card {
-        background: linear-gradient(160deg, rgba(14, 34, 70, 0.56) 0%, rgba(7, 18, 40, 0.78) 100%);
-        border: 1px solid rgba(72, 200, 255, 0.16);
-        border-radius: 18px;
-        padding: 24px;
-        backdrop-filter: blur(18px);
-        -webkit-backdrop-filter: blur(18px);
-        box-shadow:
-          inset 0 1px 0 rgba(255, 255, 255, 0.08),
-          0 16px 40px -12px rgba(0, 4, 15, 0.65);
-      }
-
-      .bc-cms-card-title {
-        font-family: var(--font-sans);
-        font-size: 0.95rem;
-        font-weight: 700;
-        color: #7dd3fc;
-        margin: 0 0 16px;
       }
 
       .bc-cms-grid {

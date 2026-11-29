@@ -153,7 +153,12 @@ export async function emitTicketNotification(
       if (ticket.assignee_id) recipientSet.add(Number(ticket.assignee_id));
       if (ticket.created_by) recipientSet.add(Number(ticket.created_by));
 
-      const [watchers, commenters] = await Promise.all([
+      const [assignees, watchers, commenters] = await Promise.all([
+        sql`
+          SELECT user_id
+          FROM app_ticket_assignees
+          WHERE ticket_id = ${opts.ticketId}
+        `,
         sql`
           SELECT user_id, muted
           FROM app_ticket_watchers
@@ -165,6 +170,10 @@ export async function emitTicketNotification(
           WHERE ticket_id = ${opts.ticketId} AND user_id IS NOT NULL
         `,
       ]);
+
+      for (const a of assignees) {
+        if (a.user_id) recipientSet.add(Number(a.user_id));
+      }
 
       for (const c of commenters) {
         if (c.user_id) recipientSet.add(Number(c.user_id));

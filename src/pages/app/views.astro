@@ -44,13 +44,23 @@ const [statuses, tickets, members] = brandIds.length
       sql`
         SELECT t.*,
                u.name AS assignee_name,
+               COALESCE((
+                 SELECT json_agg(json_build_object('id', u2.id, 'name', u2.name) ORDER BY u2.name ASC)
+                 FROM app_ticket_assignees ta
+                 INNER JOIN app_users u2 ON u2.id = ta.user_id
+                 WHERE ta.ticket_id = t.id
+               ), '[]'::json) AS assignees,
                s.name AS status_name,
                s.slug AS status_slug,
                s.color AS status_color,
                c.name AS client_name,
                c.slug AS client_slug,
                c.brand_color AS client_color,
-               acc.name AS account_name
+               acc.name AS account_name,
+               (SELECT COUNT(*)::int FROM app_ticket_checklist_items ci WHERE ci.ticket_id = t.id) AS checklist_total,
+               (SELECT COUNT(*)::int FROM app_ticket_checklist_items ci WHERE ci.ticket_id = t.id AND ci.is_done = true) AS checklist_done,
+               (SELECT COUNT(*)::int FROM app_ticket_attachments att WHERE att.ticket_id = t.id) AS attachment_count,
+               (SELECT COUNT(*)::int FROM app_ticket_comments cmt WHERE cmt.ticket_id = t.id AND (${user.role !== "client"} OR cmt.is_internal = false)) AS comment_count
         FROM app_tickets t
         INNER JOIN app_clients c ON c.id = t.client_id
         LEFT JOIN app_client_accounts acc ON acc.id = c.account_id
@@ -168,19 +178,32 @@ const canDelete = hasPermission(user, "delete_tickets");
           </div>
         </div>
 
+        <div class="field">
+          <label>Assignees</label>
+          <div id="nt-assignees" class="nt-assignee-pills">
+            {members.map((m: any) => (
+              <label class="nt-assignee-pill">
+                <input type="checkbox" name="assigneeIds" value={m.id} />
+                <span>{m.name}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
         <div class="field-row">
           <div class="field" style="flex:1;">
-            <label for="nt-assignee">Assignee</label>
-            <select id="nt-assignee" name="assigneeId" class="app-select">
-              <option value="">Unassigned</option>
-              {members.map((m: any) => (
-                <option value={m.id}>{m.name}</option>
-              ))}
-            </select>
+            <label for="nt-start">Start date &amp; time</label>
+            <div class="dt-input-pair">
+              <input id="nt-start" name="startDate" type="date" class="app-input" />
+              <input id="nt-start-time" name="startTime" type="time" class="app-input dt-time-input" aria-label="Start time" />
+            </div>
           </div>
           <div class="field" style="flex:1;">
-            <label for="nt-due">Due date</label>
-            <input id="nt-due" name="dueDate" type="date" class="app-input" />
+            <label for="nt-due">Due date &amp; time</label>
+            <div class="dt-input-pair">
+              <input id="nt-due" name="dueDate" type="date" class="app-input" />
+              <input id="nt-due-time" name="dueTime" type="time" class="app-input dt-time-input" aria-label="Due time" />
+            </div>
           </div>
         </div>
 

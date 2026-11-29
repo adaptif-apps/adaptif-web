@@ -135,7 +135,7 @@ const [brands, tickets, members, chatRooms] = await Promise.all([
   `,
 ]);
 
-const openTicketsCount = tickets.filter((t: any) => String(t.status_slug || "") !== "done").length;
+const openTicketsCount = tickets.filter((t: any) => !["done", "completed", "sent", "published", "cancelled"].includes(String(t.status_slug || ""))).length;
 const chatRoom = chatRooms[0] || null;
 const uniqueStatuses = Array.from(
   new Map(

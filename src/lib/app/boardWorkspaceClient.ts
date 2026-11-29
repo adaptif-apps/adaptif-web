@@ -23,6 +23,51 @@ const PRIORITY_LABELS: Record<string, string> = {
 };
 
 const ICON_CALENDAR = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
+const ICON_CHECKLIST = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`;
+const ICON_SUB = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>`;
+const ICON_COMMENT = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+const ICON_CLIP = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>`;
+const TERMINAL_SLUGS = new Set(["done", "completed", "sent", "published", "cancelled"]);
+
+function getAssigneesList(t: any): Array<{ id: number; name: string }> {
+  if (Array.isArray(t?.assignees) && t.assignees.length > 0) {
+    return t.assignees.filter((a: any) => a && a.name);
+  }
+  if (t?.assignee_id && t?.assignee_name) {
+    return [{ id: Number(t.assignee_id), name: String(t.assignee_name) }];
+  }
+  return [];
+}
+
+function getInitials(name: string): string {
+  return String(name || "")
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || "")
+    .join("") || "U";
+}
+
+function formatDateWithTime(dateRaw: unknown, timeRaw: unknown): string {
+  const d = dateRaw ? String(dateRaw).slice(0, 10) : "";
+  if (!d) return "";
+  const [y, m, day] = d.split("-").map(Number);
+  if (!y || !m || !day) return d;
+  const dt = new Date(y, m - 1, day);
+  const dateLabel = dt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const tStr = String(timeRaw || "").trim();
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(tStr)) return dateLabel;
+  const [hh, mm] = tStr.split(":").map(Number);
+  const ampm = hh >= 12 ? "PM" : "AM";
+  const h12 = hh % 12 || 12;
+  return `${dateLabel}, ${h12}:${String(mm).padStart(2, "0")} ${ampm}`;
+}
+
+function formatTicketDateLabel(t: any): string {
+  const startStr = formatDateWithTime(t?.start_date, t?.start_time);
+  const dueStr = formatDateWithTime(t?.due_date, t?.due_time);
+  if (startStr && dueStr) return `${startStr} → ${dueStr}`;
+  return dueStr || startStr || "";
+}
 
 let activeAbort: AbortController | null = null;
 
@@ -147,18 +192,40 @@ function mount(config: BoardWorkspaceConfig) {
     const subs = getSubTickets(t.id);
     const doneSubs = subs.filter((s) => {
       const st = getStatusById(s.status_id);
-      return String(st?.slug || "").toLowerCase() === "done";
+      return TERMINAL_SLUGS.has(String(st?.slug || "").toLowerCase());
     }).length;
-    const pct = subs.length > 0 ? Math.round((doneSubs / subs.length) * 100) : 0;
-    const due = t.due_date ? String(t.due_date).slice(0, 10) : "";
-    const assigneeName = t.assignee_name || "Unassigned";
-    const initials = t.assignee_name
-      ? String(t.assignee_name)
-          .split(/\s+/)
-          .slice(0, 2)
-          .map((w) => w[0]?.toUpperCase() || "")
-          .join("")
-      : "—";
+    const clTotal = Number(t.checklist_total || 0);
+    const clDone = Number(t.checklist_done || 0);
+    const commentCnt = Number(t.comment_count || 0);
+    const attCnt = Number(t.attachment_count || 0);
+
+    const progressTotal = clTotal > 0 ? clTotal : subs.length;
+    const progressDone = clTotal > 0 ? clDone : doneSubs;
+    const pct = progressTotal > 0 ? Math.round((progressDone / progressTotal) * 100) : 0;
+
+    const dateLabel = formatTicketDateLabel(t);
+    const assignees = getAssigneesList(t);
+    const namesTitle = assignees.length ? assignees.map((a) => a.name).join(", ") : "Unassigned";
+    const avatarsHtml =
+      assignees.length > 0
+        ? assignees
+            .slice(0, 3)
+            .map((a) => `<span class="k-card-avatar">${escapeHtml(getInitials(a.name))}</span>`)
+            .join("") +
+          (assignees.length > 3 ? `<span class="k-card-avatar is-extra">+${assignees.length - 3}</span>` : "")
+        : `<span class="k-card-avatar">—</span>`;
+    const assigneeLabel =
+      assignees.length === 0
+        ? "Unassigned"
+        : assignees.length === 1
+          ? assignees[0].name
+          : `${assignees[0].name.split(/\s+/)[0]} +${assignees.length - 1}`;
+
+    const metaChips: string[] = [];
+    if (subs.length > 0) metaChips.push(`<span class="k-card-chip" title="Sub-tickets">${ICON_SUB} ${doneSubs}/${subs.length}</span>`);
+    if (clTotal > 0) metaChips.push(`<span class="k-card-chip ${clDone === clTotal ? "is-done" : ""}" title="Checklist">${ICON_CHECKLIST} ${clDone}/${clTotal}</span>`);
+    if (commentCnt > 0) metaChips.push(`<span class="k-card-chip" title="Comments">${ICON_COMMENT} ${commentCnt}</span>`);
+    if (attCnt > 0) metaChips.push(`<span class="k-card-chip" title="Attachments">${ICON_CLIP} ${attCnt}</span>`);
 
     const topLeft = isGlobal
       ? renderBrandChip(t)
@@ -176,16 +243,17 @@ function mount(config: BoardWorkspaceConfig) {
         </div>
         <div class="k-card-title">${escapeHtml(t.title)}</div>
         ${
-          subs.length > 0
-            ? `<div class="k-card-subbar"><div class="k-card-subtrack"><div class="k-card-subfill" style="width:${pct}%"></div></div><span class="k-card-subcount">${doneSubs}/${subs.length}</span></div>`
+          progressTotal > 0
+            ? `<div class="k-card-subbar"><div class="k-card-subtrack"><div class="k-card-subfill" style="width:${pct}%"></div></div><span class="k-card-subcount">${progressDone}/${progressTotal}</span></div>`
             : ""
         }
+        ${metaChips.length > 0 ? `<div class="k-card-chips">${metaChips.join("")}</div>` : ""}
         <div class="k-card-foot">
-          <span class="k-card-assignee">
-            <span class="k-card-avatar">${escapeHtml(initials)}</span>
-            <span>${escapeHtml(assigneeName)}</span>
+          <span class="k-card-assignee" title="${escapeHtml(namesTitle)}">
+            <span class="k-card-avatars">${avatarsHtml}</span>
+            <span>${escapeHtml(assigneeLabel)}</span>
           </span>
-          ${due ? `<span class="k-card-due">${ICON_CALENDAR} ${due}</span>` : ""}
+          ${dateLabel ? `<span class="k-card-due">${ICON_CALENDAR} ${escapeHtml(dateLabel)}</span>` : ""}
         </div>
       </div>
     `;
@@ -498,8 +566,10 @@ function mount(config: BoardWorkspaceConfig) {
 
   function renderBrandListRow(t: any, isSub: boolean): string {
     const subs = isSub ? [] : getSubTickets(t.id);
-    const due = t.due_date ? String(t.due_date).slice(0, 10) : "—";
+    const due = formatTicketDateLabel(t) || "—";
     const st = getStatusById(t.status_id);
+    const assignees = getAssigneesList(t);
+    const assigneeLabel = assignees.length ? assignees.map((a) => a.name).join(", ") : "Unassigned";
 
     return `
       <div class="l-row ${isSub ? "is-sub" : ""}">
@@ -511,8 +581,8 @@ function mount(config: BoardWorkspaceConfig) {
         <div class="l-row-cols">
           <span class="status-dot-pill" style="border-color:${st?.color || "#48C8FF"}55;color:${st?.color || "#48C8FF"}">${escapeHtml(st?.name || "")}</span>
           <span class="prio-badge prio-${t.priority}">${PRIORITY_LABELS[t.priority] || t.priority}</span>
-          <span class="l-assignee">${escapeHtml(t.assignee_name || "Unassigned")}</span>
-          <span class="l-due">${due}</span>
+          <span class="l-assignee">${escapeHtml(assigneeLabel)}</span>
+          <span class="l-due">${escapeHtml(due)}</span>
         </div>
       </div>
       ${subs.map((s) => renderBrandListRow(s, true)).join("")}
@@ -540,14 +610,16 @@ function mount(config: BoardWorkspaceConfig) {
                     ? `<div class="l-empty">No tickets in ${escapeHtml(col.name)}</div>`
                     : rows
                         .map((t) => {
-                          const due = t.due_date ? String(t.due_date).slice(0, 10) : "—";
+                          const due = formatTicketDateLabel(t) || "—";
+                          const assignees = getAssigneesList(t);
+                          const assigneeLabel = assignees.length ? assignees.map((a) => a.name).join(", ") : "Unassigned";
                           return `
                             <button type="button" class="l-row l-row-global" data-ticket-id="${t.id}">
                               <span class="l-title" data-truncate-tip="${escapeHtml(t.title)}">${escapeHtml(t.title)}</span>
                               ${renderBrandChip(t)}
                               <span class="prio-badge prio-${t.priority}">${PRIORITY_LABELS[t.priority] || t.priority}</span>
-                              <span class="l-assignee">${escapeHtml(t.assignee_name || "Unassigned")}</span>
-                              <span class="l-due">${due}</span>
+                              <span class="l-assignee">${escapeHtml(assigneeLabel)}</span>
+                              <span class="l-due">${escapeHtml(due)}</span>
                             </button>
                           `;
                         })
@@ -699,6 +771,7 @@ function mount(config: BoardWorkspaceConfig) {
           ...prev,
           ...updated,
           assignee_name: assignee?.name || null,
+          assignees: Array.isArray(updated.assignees) ? updated.assignees : prev.assignees,
           ...(isGlobal
             ? {
                 status_slug: st?.slug || prev.status_slug,
@@ -715,7 +788,11 @@ function mount(config: BoardWorkspaceConfig) {
           prev.title !== next.title ||
           prev.priority !== next.priority ||
           Number(prev.assignee_id || 0) !== Number(next.assignee_id || 0) ||
-          String(prev.due_date || "").slice(0, 10) !== String(next.due_date || "").slice(0, 10);
+          JSON.stringify(prev.assignees || []) !== JSON.stringify(next.assignees || []) ||
+          String(prev.start_date || "").slice(0, 10) !== String(next.start_date || "").slice(0, 10) ||
+          String(prev.start_time || "") !== String(next.start_time || "") ||
+          String(prev.due_date || "").slice(0, 10) !== String(next.due_date || "").slice(0, 10) ||
+          String(prev.due_time || "") !== String(next.due_time || "");
         if (!cardVisualChanged) return;
 
         if (currentView === "kanban" && !statusChanged) {
@@ -741,6 +818,13 @@ function mount(config: BoardWorkspaceConfig) {
       },
       onOpenSubTicket: (subId: number) => openDrawer(subId),
       onInvalidateCache: (tid: number) => ticketDetailCache.delete(Number(tid)),
+      onChecklistChanged: (tid: number, done: number, total: number) => {
+        const idx = allTickets.findIndex((t) => Number(t.id) === Number(tid));
+        if (idx >= 0) {
+          allTickets[idx] = { ...allTickets[idx], checklist_done: done, checklist_total: total };
+          renderActiveView();
+        }
+      },
     });
   }
 
@@ -907,6 +991,7 @@ function mount(config: BoardWorkspaceConfig) {
     if (errEl) errEl.hidden = true;
 
     const chosenClientId = isGlobal ? Number(fd.get("clientId")) : clientId;
+    const assigneeIds = fd.getAll("assigneeIds").map((x) => Number(x)).filter((n) => Number.isFinite(n) && n > 0);
     const res = await fetch("/api/app/tickets", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -916,8 +1001,11 @@ function mount(config: BoardWorkspaceConfig) {
         description: fd.get("description"),
         statusId: fd.get("statusId") ? Number(fd.get("statusId")) : null,
         priority: fd.get("priority"),
-        assigneeId: fd.get("assigneeId") ? Number(fd.get("assigneeId")) : null,
+        assigneeIds,
+        startDate: fd.get("startDate") || null,
+        startTime: fd.get("startTime") || "",
         dueDate: fd.get("dueDate") || null,
+        dueTime: fd.get("dueTime") || "",
         isInternalOnly: Boolean(fd.get("isInternalOnly")),
       }),
     });

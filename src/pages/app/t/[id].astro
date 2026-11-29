@@ -63,7 +63,7 @@ if (!allowed || (ticket.is_internal_only && !showInternal)) {
 }
 
 const clientId = Number(ticket.client_id);
-const [statuses, subTickets, comments, attachments, members, activityRows, watcherRows, watcherCountRows] = await Promise.all([
+const [statuses, subTickets, comments, attachments, members, activityRows, watcherRows, watcherCountRows, assigneeRows, checklistRows] = await Promise.all([
   sql`
     SELECT id, name, slug, color, position
     FROM app_statuses
@@ -119,19 +119,45 @@ const [statuses, subTickets, comments, attachments, members, activityRows, watch
     SELECT COUNT(*)::int AS cnt FROM app_ticket_watchers
     WHERE ticket_id = ${ticketId} AND muted = false
   `,
+  sql`
+    SELECT u.id, u.name
+    FROM app_ticket_assignees ta
+    INNER JOIN app_users u ON u.id = ta.user_id
+    WHERE ta.ticket_id = ${ticketId}
+    ORDER BY u.name ASC
+  `,
+  sql`
+    SELECT *
+    FROM app_ticket_checklist_items
+    WHERE ticket_id = ${ticketId}
+    ORDER BY position ASC, id ASC
+  `,
 ]);
 
 const watchState = watcherRows[0] ? (watcherRows[0].muted ? "muted" : "watching") : "default";
 const watcherCount = Number(watcherCountRows[0]?.cnt || 0);
+const selectedAssigneeIds = assigneeRows.length > 0
+  ? assigneeRows.map((a: any) => Number(a.id))
+  : ticket.assignee_id
+    ? [Number(ticket.assignee_id)]
+    : [];
+const checklistDoneCount = checklistRows.filter((i: any) => Boolean(i.is_done)).length;
 
 const canCreate = hasPermission(user, "create_tickets");
 const canEdit = hasPermission(user, "edit_tickets");
 const canDelete = hasPermission(user, "delete_tickets");
+const formattedStartDate = ticket.start_date
+  ? ticket.start_date instanceof Date
+    ? ticket.start_date.toISOString().slice(0, 10)
+    : String(ticket.start_date).slice(0, 10)
+  : "";
+const startTimeVal = String(ticket.start_time || "");
 const formattedDueDate = ticket.due_date
   ? ticket.due_date instanceof Date
     ? ticket.due_date.toISOString().slice(0, 10)
     : String(ticket.due_date).slice(0, 10)
   : "";
+const dueTimeVal = String(ticket.due_time || "");
 
 const ticketLinks = normalizeTicketLinks(ticket.links);
 const brandChatRoomId = ticket.brand_chat_room_id ? Number(ticket.brand_chat_room_id) : null;
@@ -353,19 +379,46 @@ function formatShortTime(iso: string): string {
             </select>
           </div>
 
-          <div class="tfs-prop-item">
-            <label for="tfs-assignee" class="tfs-prop-label">Assignee</label>
-            <select id="tfs-assignee" name="assigneeId" class="app-select tfs-prop-control" disabled={!canEdit}>
-              <option value="">Unassigned</option>
-              {members.map((m: any) => (
-                <option value={m.id} selected={Number(m.id) === Number(ticket.assignee_id)}>{m.name}</option>
-              ))}
-            </select>
+          <div class="tfs-prop-item tfs-prop-assignees">
+            <label class="tfs-prop-label">Assignees</label>
+            <div class="tfs-multi-assignee" id="tfs-assignees-wrap">
+              <button type="button" id="tfs-assignees-trigger" class="app-input tfs-assignees-trigger" disabled={!canEdit} aria-expanded="false">
+                <span id="tfs-assignees-chips" class="tfs-assignees-chips">
+                  {selectedAssigneeIds.length === 0 ? (
+                    <span class="tfs-assignee-empty">Unassigned</span>
+                  ) : (
+                    members
+                      .filter((m: any) => selectedAssigneeIds.includes(Number(m.id)))
+                      .map((m: any) => <span class="tfs-assignee-chip">{m.name}</span>)
+                  )}
+                </span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div id="tfs-assignees-menu" class="tfs-assignees-menu" hidden>
+                {members.map((m: any) => (
+                  <label class="tfs-assignee-opt">
+                    <input type="checkbox" class="tfs-assignee-cb" value={m.id} checked={selectedAssigneeIds.includes(Number(m.id))} />
+                    <span>{m.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
           </div>
 
-          <div class="tfs-prop-item">
-            <label for="tfs-due" class="tfs-prop-label">Due date</label>
-            <input id="tfs-due" name="dueDate" type="date" class="app-input tfs-prop-control" value={formattedDueDate} disabled={!canEdit} />
+          <div class="tfs-prop-item tfs-prop-dt">
+            <label for="tfs-start" class="tfs-prop-label">Start</label>
+            <div class="dt-input-pair">
+              <input id="tfs-start" name="startDate" type="date" class="app-input tfs-prop-control" value={formattedStartDate} disabled={!canEdit} />
+              <input id="tfs-start-time" name="startTime" type="time" class="app-input tfs-prop-control dt-time-input" value={startTimeVal} aria-label="Start time" disabled={!canEdit} />
+            </div>
+          </div>
+
+          <div class="tfs-prop-item tfs-prop-dt">
+            <label for="tfs-due" class="tfs-prop-label">Due</label>
+            <div class="dt-input-pair">
+              <input id="tfs-due" name="dueDate" type="date" class="app-input tfs-prop-control" value={formattedDueDate} disabled={!canEdit} />
+              <input id="tfs-due-time" name="dueTime" type="time" class="app-input tfs-prop-control dt-time-input" value={dueTimeVal} aria-label="Due time" disabled={!canEdit} />
+            </div>
           </div>
         </div>
 
@@ -443,6 +496,50 @@ function formatShortTime(iso: string): string {
           >{ticket.description}</textarea>
         </div>
       </form>
+
+      <section class="tfs-section" id="tfs-checklist-section">
+        <div class="tfs-section-head">
+          <h2 class="tfs-section-label" id="tfs-cl-heading">Checklist ({checklistDoneCount}/{checklistRows.length})</h2>
+          <div class="tfs-cl-bar" id="tfs-cl-bar" hidden={checklistRows.length === 0}>
+            <div
+              id="tfs-cl-fill"
+              class="tfs-cl-fill"
+              style={`width:${checklistRows.length ? Math.round((checklistDoneCount / checklistRows.length) * 100) : 0}%`}
+            ></div>
+          </div>
+        </div>
+        <div id="tfs-cl-list" class="tfs-cl-list">
+          {checklistRows.length === 0 ? (
+            <p class="l-empty">No checklist items yet.</p>
+          ) : (
+            checklistRows.map((item: any) => (
+              <div class={`tfs-cl-item ${item.is_done ? "is-done" : ""}`} data-cl-id={item.id}>
+                <button
+                  type="button"
+                  class="tfs-cl-check"
+                  aria-pressed={item.is_done ? "true" : "false"}
+                  aria-label={`Toggle ${item.title}`}
+                  disabled={!canEdit}
+                >
+                  {item.is_done && (
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  )}
+                </button>
+                <span class="tfs-cl-title">{item.title}</span>
+                {canEdit && (
+                  <button type="button" class="tfs-cl-del" aria-label="Remove item">×</button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+        {canEdit && (
+          <form id="tfs-cl-add-form" class="inline-add-form">
+            <input name="title" type="text" class="app-input" placeholder="+ Add checklist item..." required />
+            <button type="submit" class="app-btn-ghost">Add</button>
+          </form>
+        )}
+      </section>
 
       {!ticket.parent_ticket_id && (
         <section class="tfs-section">
@@ -678,13 +775,21 @@ function formatShortTime(iso: string): string {
     let tfsQueued = false;
     const readTfsPayload = () => {
       const fd = new FormData(form);
+      const assigneeIds = Array.from(document.querySelectorAll(".tfs-assignee-cb:checked"))
+        .map((el) => Number(el.value))
+        .filter((n) => Number.isFinite(n) && n > 0);
+      const sDate = fd.get("startDate") || null;
+      const dDate = fd.get("dueDate") || null;
       return JSON.stringify({
         title: fd.get("title"),
         description: fd.get("description"),
         statusId: Number(fd.get("statusId")),
         priority: fd.get("priority"),
-        assigneeId: fd.get("assigneeId") ? Number(fd.get("assigneeId")) : null,
-        dueDate: fd.get("dueDate") || null,
+        assigneeIds,
+        startDate: sDate,
+        startTime: sDate ? fd.get("startTime") || "" : "",
+        dueDate: dDate,
+        dueTime: dDate ? fd.get("dueTime") || "" : "",
       });
     };
     let lastSavedPayload = readTfsPayload();
@@ -752,8 +857,107 @@ function formatShortTime(iso: string): string {
       e.preventDefault();
       void performTfsAutosave();
     });
-    form.querySelectorAll("select, input[type='date']").forEach((el) => {
+    form.querySelectorAll("select, input[type='date'], input[type='time']").forEach((el) => {
       el.addEventListener("change", () => void performTfsAutosave());
+    });
+
+    const tfsAssigneesWrap = document.getElementById("tfs-assignees-wrap");
+    const tfsAssigneesTrigger = document.getElementById("tfs-assignees-trigger");
+    const tfsAssigneesChips = document.getElementById("tfs-assignees-chips");
+    const tfsAssigneesMenu = document.getElementById("tfs-assignees-menu");
+    tfsAssigneesTrigger?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!tfsAssigneesMenu) return;
+      const open = tfsAssigneesMenu.hidden;
+      tfsAssigneesMenu.hidden = !open;
+      tfsAssigneesTrigger.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    tfsAssigneesMenu?.querySelectorAll(".tfs-assignee-cb").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        if (tfsAssigneesChips) {
+          const checked = Array.from(tfsAssigneesMenu.querySelectorAll(".tfs-assignee-cb:checked"));
+          tfsAssigneesChips.innerHTML = checked.length
+            ? checked.map((el) => `<span class="tfs-assignee-chip">${esc(el.nextElementSibling?.textContent || "")}</span>`).join("")
+            : `<span class="tfs-assignee-empty">Unassigned</span>`;
+        }
+        void performTfsAutosave();
+      });
+    });
+    document.addEventListener("click", (e) => {
+      if (tfsAssigneesMenu && !tfsAssigneesMenu.hidden && tfsAssigneesWrap && !tfsAssigneesWrap.contains(e.target)) {
+        tfsAssigneesMenu.hidden = true;
+        tfsAssigneesTrigger?.setAttribute("aria-expanded", "false");
+      }
+    });
+
+    // Checklist interactions on full-page ticket view
+    const tfsClList = document.getElementById("tfs-cl-list");
+    const tfsClHeading = document.getElementById("tfs-cl-heading");
+    const tfsClBar = document.getElementById("tfs-cl-bar");
+    const tfsClFill = document.getElementById("tfs-cl-fill");
+    const syncTfsClHeader = () => {
+      const items = Array.from(tfsClList?.querySelectorAll(".tfs-cl-item") || []);
+      const done = items.filter((el) => el.classList.contains("is-done")).length;
+      if (tfsClHeading) tfsClHeading.textContent = `Checklist (${done}/${items.length})`;
+      if (tfsClBar) tfsClBar.hidden = items.length === 0;
+      if (tfsClFill) tfsClFill.style.width = `${items.length ? Math.round((done / items.length) * 100) : 0}%`;
+    };
+    tfsClList?.addEventListener("click", async (e) => {
+      const row = e.target?.closest?.(".tfs-cl-item");
+      if (!row) return;
+      const itemId = Number(row.dataset.clId);
+      if (e.target?.closest?.(".tfs-cl-del")) {
+        const r = await fetch(`/api/app/tickets/${ticketId}/checklists?itemId=${itemId}`, { method: "DELETE" });
+        if (r.ok) {
+          row.remove();
+          if (tfsClList.querySelectorAll(".tfs-cl-item").length === 0) {
+            tfsClList.innerHTML = `<p class="l-empty">No checklist items yet.</p>`;
+          }
+          syncTfsClHeader();
+        }
+        return;
+      }
+      const btn = e.target?.closest?.(".tfs-cl-check");
+      if (btn) {
+        const nextDone = !row.classList.contains("is-done");
+        row.classList.toggle("is-done", nextDone);
+        btn.setAttribute("aria-pressed", nextDone ? "true" : "false");
+        btn.innerHTML = nextDone ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>` : "";
+        syncTfsClHeader();
+        const r = await fetch(`/api/app/tickets/${ticketId}/checklists`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ itemId, isDone: nextDone }),
+        });
+        if (!r.ok) {
+          row.classList.toggle("is-done", !nextDone);
+          syncTfsClHeader();
+        }
+      }
+    });
+    document.getElementById("tfs-cl-add-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = e.target.querySelector("input[name='title']");
+      const title = String(input?.value || "").trim();
+      if (!title) return;
+      if (input) input.value = "";
+      const r = await fetch(`/api/app/tickets/${ticketId}/checklists`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      if (r.ok) {
+        const d = await r.json();
+        if (d.item) {
+          tfsClList?.querySelector(".l-empty")?.remove();
+          const row = document.createElement("div");
+          row.className = "tfs-cl-item";
+          row.dataset.clId = String(d.item.id);
+          row.innerHTML = `<button type="button" class="tfs-cl-check" aria-pressed="false" aria-label="Toggle ${esc(d.item.title)}"></button><span class="tfs-cl-title">${esc(d.item.title)}</span><button type="button" class="tfs-cl-del" aria-label="Remove item">×</button>`;
+          tfsClList?.appendChild(row);
+          syncTfsClHeader();
+        }
+      }
     });
     form.querySelectorAll("input[name='title'], textarea[name='description']").forEach((el) => {
       el.addEventListener("input", () => {

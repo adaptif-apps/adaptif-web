@@ -52,6 +52,7 @@ export interface TicketViewOptions {
   onTicketDeleted?: (ticketId: number) => void;
   onOpenSubTicket?: (subId: number) => void;
   onInvalidateCache?: (ticketId: number) => void;
+  onChecklistChanged?: (ticketId: number, done: number, total: number) => void;
 }
 
 export function renderUnifiedTicketView(opts: TicketViewOptions) {
@@ -72,6 +73,7 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
     onTicketDeleted,
     onOpenSubTicket,
     onInvalidateCache,
+    onChecklistChanged,
   } = opts;
 
   const ticket = detail.ticket || {};
@@ -80,12 +82,21 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
   const comments = Array.isArray(detail.comments) ? detail.comments : [];
   const attachments = Array.isArray(detail.attachments) ? detail.attachments : [];
   const activity = Array.isArray(detail.activity) ? detail.activity : [];
+  let checklistItems: any[] = Array.isArray(detail.checklistItems) ? [...detail.checklistItems] : [];
+  let selectedAssigneeIds: number[] = Array.isArray(ticket.assignees) && ticket.assignees.length > 0
+    ? ticket.assignees.map((a: any) => Number(a.id)).filter((n: number) => Number.isFinite(n) && n > 0)
+    : ticket.assignee_id
+      ? [Number(ticket.assignee_id)]
+      : [];
   const rt = (window as any).AdaptifRichText;
 
   let currentMode: "panel" | "expanded" = opts.mode;
   let activePanelTab: "details" | "activity" = "details";
 
+  const startVal = ticket.start_date ? String(ticket.start_date).slice(0, 10) : "";
+  const startTimeVal = String(ticket.start_time || "");
   const dueVal = ticket.due_date ? String(ticket.due_date).slice(0, 10) : "";
+  const dueTimeVal = String(ticket.due_time || "");
   const accountName = String(ticket.account_name || "").trim();
   const accountSlug = String(ticket.account_slug || "").trim();
   const brandName = String(ticket.client_name || clientName || "").trim();
@@ -259,16 +270,40 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
                 <option value="urgent" ${ticket.priority === "urgent" ? "selected" : ""}>Urgent</option>
               </select>
             </div>
-            <div class="tfs-prop-item">
-              <label class="tfs-prop-label">Assignee</label>
-              <select name="assigneeId" class="app-select tfs-prop-control" ${canEdit ? "" : "disabled"}>
-                <option value="">Unassigned</option>
-                ${membersList.map((m) => `<option value="${m.id}" ${Number(m.id) === Number(ticket.assignee_id) ? "selected" : ""}>${esc(m.name)}</option>`).join("")}
-              </select>
+            <div class="tfs-prop-item tfs-prop-assignees">
+              <label class="tfs-prop-label">Assignees</label>
+              <div class="tfs-multi-assignee" id="utv-assignees-wrap">
+                <button type="button" id="utv-assignees-trigger" class="app-input tfs-assignees-trigger" ${canEdit ? "" : "disabled"} aria-expanded="false">
+                  <span id="utv-assignees-chips" class="tfs-assignees-chips"></span>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div id="utv-assignees-menu" class="tfs-assignees-menu" hidden>
+                  ${membersList
+                    .map(
+                      (m) => `
+                    <label class="tfs-assignee-opt">
+                      <input type="checkbox" class="utv-assignee-cb" value="${m.id}" ${selectedAssigneeIds.includes(Number(m.id)) ? "checked" : ""} />
+                      <span>${esc(m.name)}</span>
+                    </label>
+                  `
+                    )
+                    .join("")}
+                </div>
+              </div>
             </div>
-            <div class="tfs-prop-item">
-              <label class="tfs-prop-label">Due date</label>
-              <input name="dueDate" type="date" class="app-input tfs-prop-control" value="${dueVal}" ${canEdit ? "" : "disabled"} />
+            <div class="tfs-prop-item tfs-prop-dt">
+              <label class="tfs-prop-label">Start</label>
+              <div class="dt-input-pair">
+                <input name="startDate" type="date" class="app-input tfs-prop-control" value="${startVal}" ${canEdit ? "" : "disabled"} />
+                <input name="startTime" type="time" class="app-input tfs-prop-control dt-time-input" value="${esc(startTimeVal)}" aria-label="Start time" ${canEdit ? "" : "disabled"} />
+              </div>
+            </div>
+            <div class="tfs-prop-item tfs-prop-dt">
+              <label class="tfs-prop-label">Due</label>
+              <div class="dt-input-pair">
+                <input name="dueDate" type="date" class="app-input tfs-prop-control" value="${dueVal}" ${canEdit ? "" : "disabled"} />
+                <input name="dueTime" type="time" class="app-input tfs-prop-control dt-time-input" value="${esc(dueTimeVal)}" aria-label="Due time" ${canEdit ? "" : "disabled"} />
+              </div>
             </div>
           </div>
 
@@ -309,6 +344,19 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
             <textarea name="description" data-richtext="description" class="app-textarea" rows="5" placeholder="Add context, deliverables, or links..." ${canEdit ? "" : "disabled"}>${esc(ticket.description)}</textarea>
           </div>
         </form>
+
+        <section class="tfs-section" id="utv-checklist-section">
+          <div class="tfs-section-head">
+            <h2 class="tfs-section-label" id="utv-cl-heading">Checklist (${checklistItems.filter((i) => i.is_done).length}/${checklistItems.length})</h2>
+            <div class="tfs-cl-bar" id="utv-cl-bar" ${checklistItems.length === 0 ? "hidden" : ""}><div id="utv-cl-fill" class="tfs-cl-fill" style="width:${checklistItems.length ? Math.round((checklistItems.filter((i) => i.is_done).length / checklistItems.length) * 100) : 0}%"></div></div>
+          </div>
+          <div id="utv-cl-list" class="tfs-cl-list"></div>
+          ${
+            canEdit
+              ? `<form id="utv-cl-add-form" class="inline-add-form"><input name="title" type="text" class="app-input" placeholder="+ Add checklist item..." required /><button type="submit" class="app-btn-ghost">Add</button></form>`
+              : ""
+          }
+        </section>
 
         ${
           !ticket.parent_ticket_id
@@ -501,19 +549,27 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
       description: ticket.description || "",
       statusId: Number(ticket.status_id),
       priority: ticket.priority || "medium",
-      assigneeId: ticket.assignee_id ? Number(ticket.assignee_id) : null,
+      assigneeIds: selectedAssigneeIds,
+      startDate: startVal || null,
+      startTime: startTimeVal || "",
       dueDate: dueVal || null,
+      dueTime: dueTimeVal || "",
     });
 
     const readPayload = () => {
       const fd = new FormData(editForm);
+      const sDate = fd.get("startDate") ? String(fd.get("startDate")) : null;
+      const dDate = fd.get("dueDate") ? String(fd.get("dueDate")) : null;
       return {
         title: String(fd.get("title") || "").trim() || ticket.title,
         description: String(fd.get("description") || ""),
         statusId: Number(fd.get("statusId")),
         priority: String(fd.get("priority") || "medium"),
-        assigneeId: fd.get("assigneeId") ? Number(fd.get("assigneeId")) : null,
-        dueDate: fd.get("dueDate") ? String(fd.get("dueDate")) : null,
+        assigneeIds: selectedAssigneeIds,
+        startDate: sDate,
+        startTime: sDate ? String(fd.get("startTime") || "") : "",
+        dueDate: dDate,
+        dueTime: dDate ? String(fd.get("dueTime") || "") : "",
       };
     };
 
@@ -578,8 +634,52 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
       e.preventDefault();
       void performAutosave();
     });
-    editForm.querySelectorAll("select, input[type='date']").forEach((el) => {
+    editForm.querySelectorAll("select, input[type='date'], input[type='time']").forEach((el) => {
       el.addEventListener("change", () => void performAutosave());
+    });
+
+    // Multi-assignee picker
+    const assigneesWrap = container.querySelector<HTMLElement>("#utv-assignees-wrap");
+    const assigneesTrigger = container.querySelector<HTMLButtonElement>("#utv-assignees-trigger");
+    const assigneesChips = container.querySelector<HTMLElement>("#utv-assignees-chips");
+    const assigneesMenu = container.querySelector<HTMLElement>("#utv-assignees-menu");
+
+    const renderAssigneeChips = () => {
+      if (!assigneesChips) return;
+      const chosen = membersList.filter((m) => selectedAssigneeIds.includes(Number(m.id)));
+      if (chosen.length === 0) {
+        assigneesChips.innerHTML = `<span class="tfs-assignee-empty">Unassigned</span>`;
+        return;
+      }
+      assigneesChips.innerHTML = chosen
+        .map((m) => `<span class="tfs-assignee-chip">${esc(m.name)}</span>`)
+        .join("");
+    };
+    renderAssigneeChips();
+
+    assigneesTrigger?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!assigneesMenu) return;
+      const open = assigneesMenu.hidden;
+      assigneesMenu.hidden = !open;
+      assigneesTrigger.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+
+    assigneesMenu?.querySelectorAll<HTMLInputElement>(".utv-assignee-cb").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        selectedAssigneeIds = Array.from(assigneesMenu.querySelectorAll<HTMLInputElement>(".utv-assignee-cb:checked"))
+          .map((el) => Number(el.value))
+          .filter((n) => Number.isFinite(n) && n > 0);
+        renderAssigneeChips();
+        void performAutosave();
+      });
+    });
+
+    document.addEventListener("click", (e) => {
+      if (assigneesMenu && !assigneesMenu.hidden && assigneesWrap && !assigneesWrap.contains(e.target as Node)) {
+        assigneesMenu.hidden = true;
+        assigneesTrigger?.setAttribute("aria-expanded", "false");
+      }
     });
     editForm.querySelectorAll("input[name='title'], textarea[name='description']").forEach((el) => {
       el.addEventListener("input", () => scheduleAutosave(300));
@@ -650,6 +750,103 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
     if (r.ok) {
       onInvalidateCache?.(ticketId);
       onTicketDeleted?.(ticketId);
+    }
+  });
+
+  // Checklist
+  const clListEl = container.querySelector<HTMLElement>("#utv-cl-list");
+  const clHeadingEl = container.querySelector<HTMLElement>("#utv-cl-heading");
+  const clBarEl = container.querySelector<HTMLElement>("#utv-cl-bar");
+  const clFillEl = container.querySelector<HTMLElement>("#utv-cl-fill");
+  const clAddForm = container.querySelector<HTMLFormElement>("#utv-cl-add-form");
+
+  const renderChecklist = () => {
+    const done = checklistItems.filter((i) => i.is_done).length;
+    const total = checklistItems.length;
+    if (clHeadingEl) clHeadingEl.textContent = `Checklist (${done}/${total})`;
+    if (clBarEl) clBarEl.hidden = total === 0;
+    if (clFillEl) clFillEl.style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
+    if (!clListEl) return;
+    if (total === 0) {
+      clListEl.innerHTML = `<p class="l-empty">No checklist items yet.</p>`;
+      return;
+    }
+    clListEl.innerHTML = checklistItems
+      .map(
+        (item) => `
+        <div class="tfs-cl-item ${item.is_done ? "is-done" : ""}" data-cl-id="${item.id}">
+          <button type="button" class="tfs-cl-check" aria-pressed="${item.is_done ? "true" : "false"}" aria-label="Toggle ${esc(item.title)}" ${canEdit ? "" : "disabled"}>
+            ${item.is_done ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>` : ""}
+          </button>
+          <span class="tfs-cl-title">${esc(item.title)}</span>
+          ${canEdit ? `<button type="button" class="tfs-cl-del" aria-label="Remove item">×</button>` : ""}
+        </div>
+      `
+      )
+      .join("");
+  };
+  renderChecklist();
+
+  clListEl?.addEventListener("click", async (e) => {
+    if (!canEdit) return;
+    const row = (e.target as HTMLElement)?.closest<HTMLElement>(".tfs-cl-item");
+    if (!row) return;
+    const itemId = Number(row.dataset.clId);
+    const idx = checklistItems.findIndex((i) => Number(i.id) === itemId);
+    if (idx < 0) return;
+
+    if ((e.target as HTMLElement)?.closest(".tfs-cl-del")) {
+      const removed = checklistItems.splice(idx, 1)[0];
+      renderChecklist();
+      onChecklistChanged?.(ticketId, checklistItems.filter((i) => i.is_done).length, checklistItems.length);
+      const r = await fetch(`/api/app/tickets/${ticketId}/checklists?itemId=${itemId}`, { method: "DELETE" });
+      if (!r.ok && removed) {
+        checklistItems.splice(idx, 0, removed);
+        renderChecklist();
+      } else {
+        onInvalidateCache?.(ticketId);
+      }
+      return;
+    }
+
+    if ((e.target as HTMLElement)?.closest(".tfs-cl-check")) {
+      const nextDone = !checklistItems[idx].is_done;
+      checklistItems[idx] = { ...checklistItems[idx], is_done: nextDone };
+      renderChecklist();
+      onChecklistChanged?.(ticketId, checklistItems.filter((i) => i.is_done).length, checklistItems.length);
+      const r = await fetch(`/api/app/tickets/${ticketId}/checklists`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemId, isDone: nextDone }),
+      });
+      if (!r.ok) {
+        checklistItems[idx] = { ...checklistItems[idx], is_done: !nextDone };
+        renderChecklist();
+      } else {
+        onInvalidateCache?.(ticketId);
+      }
+    }
+  });
+
+  clAddForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = clAddForm.querySelector<HTMLInputElement>("input[name='title']");
+    const title = String(input?.value || "").trim();
+    if (!title) return;
+    if (input) input.value = "";
+    const r = await fetch(`/api/app/tickets/${ticketId}/checklists`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    });
+    if (r.ok) {
+      const d = await r.json();
+      if (d.item) {
+        checklistItems.push(d.item);
+        renderChecklist();
+        onChecklistChanged?.(ticketId, checklistItems.filter((i) => i.is_done).length, checklistItems.length);
+        onInvalidateCache?.(ticketId);
+      }
     }
   });
 

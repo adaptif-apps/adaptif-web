@@ -24,7 +24,7 @@ const [accounts, brands] = await Promise.all([
         SELECT a.*,
                COUNT(DISTINCT c.id)::int AS brand_count,
                COUNT(DISTINCT t.id) FILTER (WHERE t.parent_ticket_id IS NULL)::int AS ticket_count,
-               COUNT(DISTINCT t.id) FILTER (WHERE t.parent_ticket_id IS NULL AND COALESCE(s.slug, '') <> 'done')::int AS open_ticket_count
+               COUNT(DISTINCT t.id) FILTER (WHERE t.parent_ticket_id IS NULL AND COALESCE(s.slug, '') NOT IN ('done', 'completed', 'sent', 'published', 'cancelled'))::int AS open_ticket_count
         FROM app_client_accounts a
         LEFT JOIN app_clients c ON c.account_id = a.id
         LEFT JOIN app_tickets t ON t.client_id = c.id
@@ -42,7 +42,7 @@ const [accounts, brands] = await Promise.all([
                COUNT(DISTINCT t.id) FILTER (
                  WHERE t.parent_ticket_id IS NULL
                    AND (${showInternal} OR t.is_internal_only = false)
-                   AND COALESCE(s.slug, '') <> 'done'
+                   AND COALESCE(s.slug, '') NOT IN ('done', 'completed', 'sent', 'published', 'cancelled')
                )::int AS open_ticket_count
         FROM app_client_accounts a
         LEFT JOIN app_account_members am ON am.account_id = a.id AND am.user_id = ${user.id}

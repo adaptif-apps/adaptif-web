@@ -99,13 +99,13 @@ const roleLabel =
             <span class="app-user-name">{user.name}</span>
             <span class={`app-role-badge role-${user.role}`}>{roleLabel}</span>
           </div>
-          {(user.role === "admin" || user.permissions.manage_permissions || user.permissions.send_invitations) && (
+          {user && (
             <a
-              href="/app/admin"
+              href="/app/settings"
               data-astro-prefetch="hover"
               class={`app-gear-btn ${activeSection === "admin" ? "is-active" : ""}`}
-              title="Admin & Permissions"
-              aria-label="Admin & Permissions"
+              title="Preferences & Settings"
+              aria-label="Preferences & Settings"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="3" />
@@ -696,10 +696,10 @@ const roleLabel =
           function updateNavActive(path, search = "") {
             document.querySelectorAll(".app-nav-link").forEach((a) => {
               const href = a.getAttribute("href");
-              if (href === "/app/admin") {
-                a.classList.toggle("is-active", path.startsWith("/app/admin"));
+              if (href === "/app/settings") {
+                a.classList.toggle("is-active", path.startsWith("/app/settings") || path.startsWith("/app/admin"));
               } else if (href === "/app") {
-                a.classList.toggle("is-active", !path.startsWith("/app/admin"));
+                a.classList.toggle("is-active", !path.startsWith("/app/settings") && !path.startsWith("/app/admin"));
               }
             });
 
@@ -1673,10 +1673,37 @@ const roleLabel =
               } catch {}
             }
 
+            if (link.id === "np-close-btn" || link.id === "np-sidebar-close-btn") {
+              try {
+                const lastUrl = sessionStorage.getItem("adaptif_last_non_prefs_url");
+                if (
+                  lastUrl &&
+                  lastUrl.startsWith("/app") &&
+                  !lastUrl.startsWith("/app/notifications/preferences") &&
+                  !lastUrl.startsWith("/app/settings") &&
+                  !lastUrl.startsWith("/app/admin")
+                ) {
+                  e.preventDefault();
+                  const backParsed = new URL(lastUrl, window.location.origin);
+                  await navigateAppPath(backParsed.pathname, backParsed.search);
+                  return;
+                }
+              } catch {}
+            }
+
             try {
               const currPath = window.location.pathname;
               if (currPath.startsWith("/app") && !currPath.startsWith("/app/t/") && !currPath.startsWith("/app/login")) {
                 sessionStorage.setItem("adaptif_last_non_ticket_url", currPath + window.location.search);
+              }
+              if (
+                currPath.startsWith("/app") &&
+                !currPath.startsWith("/app/notifications/preferences") &&
+                !currPath.startsWith("/app/settings") &&
+                !currPath.startsWith("/app/admin") &&
+                !currPath.startsWith("/app/login")
+              ) {
+                sessionStorage.setItem("adaptif_last_non_prefs_url", currPath + window.location.search);
               }
             } catch {}
 
@@ -3365,6 +3392,15 @@ const roleLabel =
       const p = window.location.pathname;
       if (p.startsWith("/app") && !p.startsWith("/app/t/") && !p.startsWith("/app/login")) {
         sessionStorage.setItem("adaptif_last_non_ticket_url", p + window.location.search);
+      }
+      if (
+        p.startsWith("/app") &&
+        !p.startsWith("/app/notifications/preferences") &&
+        !p.startsWith("/app/settings") &&
+        !p.startsWith("/app/admin") &&
+        !p.startsWith("/app/login")
+      ) {
+        sessionStorage.setItem("adaptif_last_non_prefs_url", p + window.location.search);
       }
     } catch {}
   };

@@ -145,6 +145,44 @@ export async function ensureAppSchema(): Promise<void> {
     `;
 
     await sql`
+      ALTER TABLE app_tickets
+      ADD COLUMN IF NOT EXISTS start_time TEXT NOT NULL DEFAULT ''
+    `;
+
+    await sql`
+      ALTER TABLE app_tickets
+      ADD COLUMN IF NOT EXISTS due_time TEXT NOT NULL DEFAULT ''
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS app_ticket_assignees (
+        ticket_id INTEGER NOT NULL REFERENCES app_tickets(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (ticket_id, user_id)
+      )
+    `;
+
+    await sql`
+      INSERT INTO app_ticket_assignees (ticket_id, user_id)
+      SELECT id, assignee_id FROM app_tickets
+      WHERE assignee_id IS NOT NULL
+      ON CONFLICT (ticket_id, user_id) DO NOTHING
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS app_ticket_checklist_items (
+        id SERIAL PRIMARY KEY,
+        ticket_id INTEGER NOT NULL REFERENCES app_tickets(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        is_done BOOLEAN NOT NULL DEFAULT false,
+        position DOUBLE PRECISION NOT NULL DEFAULT 0,
+        created_by INTEGER REFERENCES app_users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    await sql`
       CREATE TABLE IF NOT EXISTS app_ticket_comments (
         id SERIAL PRIMARY KEY,
         ticket_id INTEGER NOT NULL REFERENCES app_tickets(id) ON DELETE CASCADE,
@@ -274,21 +312,65 @@ export async function ensureAppSchema(): Promise<void> {
     await sql`CREATE INDEX IF NOT EXISTS idx_app_invitations_created ON app_invitations(created_at DESC)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_app_chat_messages_room ON app_chat_messages(room_id, created_at ASC)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_app_notifications_user_inbox ON app_notifications(user_id, is_cleared, created_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_app_ticket_checklist_ticket ON app_ticket_checklist_items(ticket_id, position, id)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_app_ticket_assignees_user ON app_ticket_assignees(user_id)`;
 
-    // Seed default global statuses if none exist
+    // Seed / upgrade default global agency statuses
     const existingStatuses = await sql`
-      SELECT id FROM app_statuses WHERE client_id IS NULL LIMIT 1
+      SELECT id, slug FROM app_statuses WHERE client_id IS NULL
     `;
+    const AGENCY_STATUSES = [
+      { name: "Draft", slug: "draft", color: "#64748b", position: 0 },
+      { name: "Pending", slug: "pending", color: "#94a3b8", position: 1 },
+      { name: "Active", slug: "active", color: "#38bdf8", position: 2 },
+      { name: "Quality Check", slug: "quality_check", color: "#a78bfa", position: 3 },
+      { name: "Ready for Delivery", slug: "ready_for_delivery", color: "#60a5fa", position: 4 },
+      { name: "Exported", slug: "exported", color: "#2dd4bf", position: 5 },
+      { name: "Delivered", slug: "delivered", color: "#22d3ee", position: 6 },
+      { name: "Scheduled", slug: "scheduled", color: "#fbbf24", position: 7 },
+      { name: "Feedback", slug: "feedback", color: "#fb7185", position: 8 },
+      { name: "Cancelled", slug: "cancelled", color: "#ef4444", position: 9 },
+      { name: "Published", slug: "published", color: "#10b981", position: 10 },
+      { name: "Sent", slug: "sent", color: "#34d399", position: 11 },
+      { name: "Completed", slug: "completed", color: "#22c55e", position: 12 },
+    ];
+
     if (existingStatuses.length === 0) {
-      await sql`
-        INSERT INTO app_statuses (client_id, name, slug, color, position)
-        VALUES
-          (NULL, 'Backlog', 'backlog', '#64748b', 0),
-          (NULL, 'To Do', 'todo', '#38bdf8', 1),
-          (NULL, 'In Progress', 'in_progress', '#48C8FF', 2),
-          (NULL, 'In Review', 'in_review', '#a78bfa', 3),
-          (NULL, 'Done', 'done', '#34d399', 4)
-      `;
+      for (const st of AGENCY_STATUSES) {
+        await sql`
+          INSERT INTO app_statuses (client_id, name, slug, color, position)
+          VALUES (NULL, ${st.name}, ${st.slug}, ${st.color}, ${st.position})
+        `;
+      }
+    } else {
+      const existingSlugs = new Set(existingStatuses.map((s: any) => String(s.slug)));
+      if (!existingSlugs.has("quality_check") && existingSlugs.has("backlog")) {
+        const legacyMap: Record<string, { name: string; slug: string; color: string; position: number }> = {
+          backlog: AGENCY_STATUSES[0],
+          todo: AGENCY_STATUSES[1],
+          in_progress: AGENCY_STATUSES[2],
+          in_review: AGENCY_STATUSES[3],
+          done: AGENCY_STATUSES[12],
+        };
+        for (const [oldSlug, next] of Object.entries(legacyMap)) {
+          await sql`
+            UPDATE app_statuses
+            SET name = ${next.name}, slug = ${next.slug}, color = ${next.color}, position = ${next.position}
+            WHERE client_id IS NULL AND slug = ${oldSlug}
+          `;
+        }
+        for (const st of AGENCY_STATUSES) {
+          const check = await sql`
+            SELECT id FROM app_statuses WHERE client_id IS NULL AND slug = ${st.slug} LIMIT 1
+          `;
+          if (check.length === 0) {
+            await sql`
+              INSERT INTO app_statuses (client_id, name, slug, color, position)
+              VALUES (NULL, ${st.name}, ${st.slug}, ${st.color}, ${st.position})
+            `;
+          }
+        }
+      }
     }
   })().catch((err) => {
     appSchemaPromise = null;

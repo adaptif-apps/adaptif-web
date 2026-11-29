@@ -68,7 +68,7 @@ const [accountRows, tickets, members, chatRooms] = await Promise.all([
 
 const account = accountRows[0] || null;
 const chatRoom = chatRooms[0] || null;
-const doneTicketsCount = tickets.filter((t: any) => String(t.status_slug || "") === "done").length;
+const doneTicketsCount = tickets.filter((t: any) => ["done", "completed", "sent", "published", "cancelled"].includes(String(t.status_slug || ""))).length;
 const openTicketsCount = tickets.length - doneTicketsCount;
 
 const uniqueStatuses = Array.from(

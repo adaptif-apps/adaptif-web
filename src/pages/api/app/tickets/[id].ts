@@ -57,7 +57,7 @@ export const GET: APIRoute = async ({ params, cookies }) => {
     return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 });
   }
 
-  const [subTickets, comments, attachments, activity] = await Promise.all([
+  const [subTickets, comments, attachments, activity, assignees, checklistItems] = await Promise.all([
     sql`
       SELECT t.*, u.name AS assignee_name, s.name AS status_name, s.color AS status_color, s.slug AS status_slug
       FROM app_tickets t
@@ -90,10 +90,23 @@ export const GET: APIRoute = async ({ params, cookies }) => {
         AND (${user.role !== "client"} OR act.is_internal = false)
       ORDER BY act.created_at ASC
     `,
+    sql`
+      SELECT u.id, u.name, u.email
+      FROM app_ticket_assignees ta
+      INNER JOIN app_users u ON u.id = ta.user_id
+      WHERE ta.ticket_id = ${ticketId}
+      ORDER BY u.name ASC
+    `,
+    sql`
+      SELECT *
+      FROM app_ticket_checklist_items
+      WHERE ticket_id = ${ticketId}
+      ORDER BY position ASC, id ASC
+    `,
   ]);
 
   return new Response(
-    JSON.stringify({ ticket, subTickets, comments, attachments, activity }),
+    JSON.stringify({ ticket: { ...ticket, assignees }, subTickets, comments, attachments, activity, checklistItems }),
     { status: 200, headers: { "Content-Type": "application/json" } }
   );
 };
@@ -140,8 +153,22 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
       body?.priority !== undefined && ["low", "medium", "high", "urgent"].includes(String(body.priority))
         ? String(body.priority)
         : String(existing.priority);
-    const assigneeId =
-      body?.assigneeId !== undefined ? (body.assigneeId ? Number(body.assigneeId) : null) : existing.assignee_id;
+    const existingAssigneesRows = await sql`
+      SELECT user_id FROM app_ticket_assignees WHERE ticket_id = ${ticketId}
+    `;
+    const prevAssigneeIds = existingAssigneesRows.map((r: any) => Number(r.user_id));
+
+    let nextAssigneeIds = prevAssigneeIds;
+    if (Array.isArray(body?.assigneeIds)) {
+      nextAssigneeIds = Array.from(
+        new Set(body.assigneeIds.map((x: unknown) => Number(x)).filter((n: number) => Number.isFinite(n) && n > 0))
+      );
+    } else if (body?.assigneeId !== undefined) {
+      nextAssigneeIds = body.assigneeId ? [Number(body.assigneeId)] : [];
+    }
+    const assigneeId = nextAssigneeIds[0] ?? null;
+
+    const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
     const startDate =
       body?.startDate !== undefined
         ? (body.startDate ? String(body.startDate).slice(0, 10) : null)
@@ -150,6 +177,20 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
       body?.dueDate !== undefined
         ? (body.dueDate ? String(body.dueDate).slice(0, 10) : null)
         : existing.due_date;
+    const startTime = startDate
+      ? body?.startTime !== undefined
+        ? TIME_RE.test(String(body.startTime || ""))
+          ? String(body.startTime)
+          : ""
+        : String(existing.start_time || "")
+      : "";
+    const dueTime = dueDate
+      ? body?.dueTime !== undefined
+        ? TIME_RE.test(String(body.dueTime || ""))
+          ? String(body.dueTime)
+          : ""
+        : String(existing.due_time || "")
+      : "";
     const position =
       typeof body?.position === "number" ? body.position : Number(existing.position);
     const isInternalOnly =
@@ -182,6 +223,8 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
           assignee_id = ${assigneeId},
           start_date = ${startDate},
           due_date = ${dueDate},
+          start_time = ${startTime},
+          due_time = ${dueTime},
           position = ${position},
           is_internal_only = ${isInternalOnly},
           links = ${JSON.stringify(nextLinks)}::jsonb,
@@ -189,6 +232,26 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
       WHERE id = ${ticketId}
       RETURNING *
     `;
+
+    const assigneesChanged =
+      Array.isArray(body?.assigneeIds) || body?.assigneeId !== undefined
+        ? prevAssigneeIds.slice().sort().join(",") !== nextAssigneeIds.slice().sort().join(",")
+        : false;
+
+    if (assigneesChanged) {
+      await sql`DELETE FROM app_ticket_assignees WHERE ticket_id = ${ticketId}`;
+      for (const uid of nextAssigneeIds) {
+        await sql`
+          INSERT INTO app_ticket_assignees (ticket_id, user_id)
+          VALUES (${ticketId}, ${uid})
+          ON CONFLICT (ticket_id, user_id) DO NOTHING
+        `;
+      }
+    }
+
+    const updatedAssignees = nextAssigneeIds.length
+      ? await sql`SELECT id, name, email FROM app_users WHERE id = ANY(${nextAssigneeIds}::int[]) ORDER BY name ASC`
+      : [];
 
     // Log human-readable activity changes
     if (Number(existing.status_id) !== Number(statusId)) {
@@ -230,17 +293,17 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
         isInternal: isInternalOnly,
       });
     }
-    if (Number(existing.assignee_id || 0) !== Number(assigneeId || 0)) {
-      const newAssignee = assigneeId
-        ? await sql`SELECT name FROM app_users WHERE id = ${Number(assigneeId)} LIMIT 1`
-        : [];
+    if (assigneesChanged) {
+      const prevSet = new Set(prevAssigneeIds);
+      const newlyAdded = nextAssigneeIds.filter((uid) => !prevSet.has(uid));
+      const namesList = updatedAssignees.map((u: any) => u.name).join(", ");
       await logTicketActivity(sql, {
         ticketId,
         userId: user.id,
         action: "assignee",
-        summary: newAssignee[0]?.name ? `assigned to ${newAssignee[0].name}` : `unassigned ticket`,
+        summary: namesList ? `set assignees to ${namesList}` : `unassigned ticket`,
       });
-      if (assigneeId) {
+      if (newlyAdded.length > 0) {
         await emitTicketNotification(sql, {
           ticketId,
           actorId: user.id,
@@ -248,18 +311,28 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
           bucket: "important",
           title: `${user.name} assigned you to "${title || existing.title}"`,
           isInternal: isInternalOnly,
-          targetUserIds: [Number(assigneeId)],
+          targetUserIds: newlyAdded,
         });
       }
     }
+    const oldStart = existing.start_date ? String(existing.start_date).slice(0, 10) : "";
+    const newStart = startDate ? String(startDate).slice(0, 10) : "";
+    if (oldStart !== newStart || String(existing.start_time || "") !== String(startTime || "")) {
+      await logTicketActivity(sql, {
+        ticketId,
+        userId: user.id,
+        action: "start_date",
+        summary: newStart ? `set start date to ${newStart}${startTime ? ` ${startTime}` : ""}` : `cleared start date`,
+      });
+    }
     const oldDue = existing.due_date ? String(existing.due_date).slice(0, 10) : "";
     const newDue = dueDate ? String(dueDate).slice(0, 10) : "";
-    if (oldDue !== newDue) {
+    if (oldDue !== newDue || String(existing.due_time || "") !== String(dueTime || "")) {
       await logTicketActivity(sql, {
         ticketId,
         userId: user.id,
         action: "due_date",
-        summary: newDue ? `set due date to ${newDue}` : `cleared due date`,
+        summary: newDue ? `set due date to ${newDue}${dueTime ? ` ${dueTime}` : ""}` : `cleared due date`,
       });
       await emitTicketNotification(sql, {
         ticketId,
@@ -267,7 +340,7 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
         kind: "due_date",
         bucket: "other",
         title: newDue
-          ? `${user.name} set due date of "${title || existing.title}" to ${newDue}`
+          ? `${user.name} set due date of "${title || existing.title}" to ${newDue}${dueTime ? ` ${dueTime}` : ""}`
           : `${user.name} cleared due date of "${title || existing.title}"`,
         isInternal: isInternalOnly,
       });
@@ -289,7 +362,7 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
       });
     }
 
-    return new Response(JSON.stringify({ ok: true, ticket: updated[0] }), {
+    return new Response(JSON.stringify({ ok: true, ticket: { ...updated[0], assignees: updatedAssignees } }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });

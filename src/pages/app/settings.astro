@@ -1,0 +1,1738 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import { getAppSessionUser } from "../../lib/app/auth";
+import { ensureAppSchema, getAppSql } from "../../lib/app/db";
+import {
+  getUserNotificationPreferences,
+  NOTIFICATION_EVENT_META,
+} from "../../lib/app/notificationPrefs";
+import { isNotificationEmailConfigured } from "../../lib/app/notificationEmail";
+import {
+  APP_PERMISSION_DEFINITIONS,
+  getDefaultPermissionsForRole,
+  hasPermission,
+  normalizePermissions,
+  type AppRole,
+} from "../../lib/app/permissions";
+
+export const prerender = false;
+
+const user = await getAppSessionUser(Astro.cookies);
+if (!user) {
+  return Astro.redirect("/app/login");
+}
+
+await ensureAppSchema();
+const sql = getAppSql();
+
+const canManagePermissions = hasPermission(user, "manage_permissions");
+const canSendInvitations = hasPermission(user, "send_invitations");
+
+const [prefs, clients, users, invitations] = await Promise.all([
+  getUserNotificationPreferences(sql, user.id),
+  canSendInvitations
+    ? sql`SELECT id, name, slug FROM app_clients ORDER BY name ASC`
+    : Promise.resolve([]),
+  canManagePermissions
+    ? sql`
+        SELECT u.id, u.email, u.name, u.role, u.permissions, u.is_active,
+               COALESCE(
+                 json_agg(cm.client_id) FILTER (WHERE cm.client_id IS NOT NULL),
+                 '[]'::json
+               ) AS client_ids
+        FROM app_users u
+        LEFT JOIN app_client_members cm ON cm.user_id = u.id
+        GROUP BY u.id
+        ORDER BY u.created_at ASC
+      `
+    : Promise.resolve([]),
+  canSendInvitations
+    ? sql`
+        SELECT i.id, i.email, i.name, i.role, i.status, i.token, i.created_at, c.name AS client_name
+        FROM app_invitations i
+        LEFT JOIN app_clients c ON c.id = i.client_id
+        ORDER BY i.created_at DESC
+        LIMIT 25
+      `
+    : Promise.resolve([]),
+]);
+
+const emailConfigured = isNotificationEmailConfigured();
+const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
+const TIMEZONES = [
+  "America/Argentina/Buenos_Aires",
+  "America/Santiago",
+  "America/Bogota",
+  "America/Mexico_City",
+  "America/New_York",
+  "America/Los_Angeles",
+  "Europe/Madrid",
+  "UTC",
+];
+
+const defaultAdminPerms = getDefaultPermissionsForRole("admin");
+const defaultClientPerms = getDefaultPermissionsForRole("client");
+const defaultEmployeePerms = getDefaultPermissionsForRole("employee");
+
+const PERM_GROUPS = (["Clients & Tickets", "Chat", "Administration"] as const).map((group) => ({
+  group,
+  items: APP_PERMISSION_DEFINITIONS.filter((p) => p.group === group),
+}));
+const CLIENT_LOCKED_KEYS = new Set([
+  "view_all_clients",
+  "view_all_tickets",
+  "use_talk_in_private",
+  "manage_permissions",
+  "send_invitations",
+]);
+const TOTAL_PERM_COUNT = APP_PERMISSION_DEFINITIONS.length;
+
+const roleLabel =
+  user.role === "admin"
+    ? "Admin"
+    : user.role === "employee"
+      ? "Adaptif Team"
+      : "Client";
+const userInitials =
+  String(user.name || "")
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || "")
+    .join("") || "U";
+
+const reqSection = Astro.url.searchParams.get("section") || "";
+const initialSection =
+  reqSection === "team" && canManagePermissions
+    ? "team"
+    : reqSection === "invitations" && canSendInvitations
+      ? "invitations"
+      : "notifications";
+---
+
+<AppLayout title="Preferences & Settings — Adaptif App" user={user} activeSection="admin">
+  <div id="np-fs-shell" class="np-fs-shell" data-active-section={initialSection}>
+    <aside class="np-fs-sidebar" aria-label="Preferences & Settings navigation">
+      <div class="np-fs-sidebar-head">
+        <div class="np-fs-brand-row">
+          <span class="np-fs-title">Preferences</span>
+          <span class="np-fs-badge">Workspace</span>
+        </div>
+        <div class="np-fs-user-card">
+          <span class="np-fs-avatar">{userInitials}</span>
+          <div class="np-fs-user-meta">
+            <span class="np-fs-user-name">{user.name}</span>
+            <span class="np-fs-user-role">{roleLabel}</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="np-fs-nav" aria-label="Settings sections">
+        <div class="np-fs-nav-group">
+          <span class="np-fs-nav-label">Personal</span>
+          <button
+            type="button"
+            class={`np-nav-item ${initialSection === "notifications" ? "is-active" : ""}`}
+            data-settings-tab="notifications"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span>Notifications</span>
+          </button>
+        </div>
+
+        {(canSendInvitations || canManagePermissions) && (
+          <div class="np-fs-nav-group">
+            <span class="np-fs-nav-label">Administration</span>
+            {canSendInvitations && (
+              <button
+                type="button"
+                class={`np-nav-item ${initialSection === "invitations" ? "is-active" : ""}`}
+                data-settings-tab="invitations"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                <span>Invitations</span>
+              </button>
+            )}
+            {canManagePermissions && (
+              <button
+                type="button"
+                class={`np-nav-item ${initialSection === "team" ? "is-active" : ""}`}
+                data-settings-tab="team"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                <span>Team &amp; Permissions</span>
+              </button>
+            )}
+          </div>
+        )}
+      </nav>
+
+      <div class="np-fs-sidebar-foot">
+        <a href="/app/notifications" data-astro-prefetch="hover" class="np-nav-link">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+          <span>Notifications Inbox</span>
+        </a>
+        <a id="np-sidebar-close-btn" href="/app/views" class="np-nav-link is-return">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          <span>Back to Task Manager</span>
+        </a>
+      </div>
+    </aside>
+
+    <div id="np-fs-content" class="np-fs-content">
+      <div class="np-fs-topbar">
+        <div class="np-fs-topbar-inner">
+          <div>
+            <h1 id="settings-page-title" class="cl-title">
+              {initialSection === "team"
+                ? "Team & Permissions"
+                : initialSection === "invitations"
+                  ? "Send Email Invitation"
+                  : "Notification Preferences"}
+            </h1>
+            <p id="settings-page-sub" class="cl-sub">
+              {initialSection === "team"
+                ? "Manage roles, account status, and granular access per user."
+                : initialSection === "invitations"
+                  ? "Invite a client right after payment or add Adaptif team members."
+                  : "Control where and when Adaptif notifies you about tickets, mentions, and chats."}
+            </p>
+          </div>
+          <div class="np-fs-topbar-actions">
+            <span id="np-save-status" class="np-save-status" aria-live="polite" hidden={initialSection !== "notifications"}>Saved</span>
+            <a id="np-close-btn" href="/app/views" class="app-btn-ghost np-close-btn" title="Close preferences (Esc)" aria-label="Close preferences">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              <span>Close</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="np-fs-root">
+        <!-- PANEL 1: NOTIFICATION PREFERENCES -->
+        <div id="settings-panel-notifications" class="settings-panel" hidden={initialSection !== "notifications"}>
+          <div id="np-root" class="np-root">
+            <section id="np-sec-channels" class="np-section">
+              <div class="np-section-head">
+                <h2 class="np-section-title">Channels &amp; Delivery</h2>
+                <p class="np-section-desc">Choose which notification channels are active for your account.</p>
+              </div>
+
+              <div class="np-rows">
+                <div class="np-row">
+                  <div class="np-row-info">
+                    <span class="np-row-label">In-App Notifications</span>
+                    <span class="np-row-hint">Show updates inside your Notifications inbox and sidebar badge.</span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    class="np-switch"
+                    data-pref-field="inAppEnabled"
+                    aria-checked={prefs.inAppEnabled ? "true" : "false"}
+                    aria-label="In-App Notifications"
+                  >
+                    <span class="np-switch-thumb"></span>
+                  </button>
+                </div>
+
+                <div class="np-row">
+                  <div class="np-row-info">
+                    <span class="np-row-label">Email Notifications</span>
+                    <span class="np-row-hint">
+                      Receive email alerts for important updates and mentions.
+                      <span class={`np-email-badge ${emailConfigured ? "is-ready" : ""}`}>
+                        {emailConfigured ? "Resend email delivery active" : "RESEND_API_KEY not configured"}
+                      </span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    class="np-switch"
+                    data-pref-field="emailEnabled"
+                    aria-checked={prefs.emailEnabled ? "true" : "false"}
+                    aria-label="Email Notifications"
+                  >
+                    <span class="np-switch-thumb"></span>
+                  </button>
+                </div>
+
+                <div class="np-row">
+                  <div class="np-row-info">
+                    <span class="np-row-label">Email Digest Frequency</span>
+                    <span class="np-row-hint">Deliver email alerts immediately or bundled once per day.</span>
+                  </div>
+                  <div class="np-select-wrap">
+                    <select id="np-digest" class="app-select" aria-label="Email Digest Frequency">
+                      <option value="instant" selected={prefs.digestMode === "instant"}>Instant</option>
+                      <option value="daily" selected={prefs.digestMode === "daily"}>Daily digest</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section id="np-sec-events" class="np-section">
+              <div class="np-section-head">
+                <h2 class="np-section-title">Events</h2>
+                <p class="np-section-desc">Fine-tune which ticket and chat activities notify you per channel.</p>
+              </div>
+
+              <div class="np-matrix">
+                <div class="np-matrix-head" aria-hidden="true">
+                  <span>Event</span>
+                  <span class="np-col-head">In-App</span>
+                  <span class="np-col-head">Email</span>
+                </div>
+
+                {NOTIFICATION_EVENT_META.map((ev) => {
+                  const val = prefs.events[ev.key] || { inApp: ev.defaultInApp, email: ev.defaultEmail };
+                  return (
+                    <div class="np-matrix-row" data-event-row={ev.key}>
+                      <div class="np-row-info">
+                        <span class="np-row-label">{ev.label}</span>
+                        <span class="np-row-hint">{ev.description}</span>
+                      </div>
+                      <div class="np-col-cell">
+                        <button
+                          type="button"
+                          role="switch"
+                          class="np-switch"
+                          data-pref-event={ev.key}
+                          data-pref-channel="inApp"
+                          aria-checked={val.inApp ? "true" : "false"}
+                          aria-label={`${ev.label} In-App`}
+                        >
+                          <span class="np-switch-thumb"></span>
+                        </button>
+                      </div>
+                      <div class="np-col-cell">
+                        <button
+                          type="button"
+                          role="switch"
+                          class="np-switch"
+                          data-pref-event={ev.key}
+                          data-pref-channel="email"
+                          aria-checked={val.email ? "true" : "false"}
+                          aria-label={`${ev.label} Email`}
+                        >
+                          <span class="np-switch-thumb"></span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section id="np-sec-watchers" class="np-section">
+              <div class="np-section-head">
+                <h2 class="np-section-title">Watchers &amp; Behavior</h2>
+                <p class="np-section-desc">Control how Adaptif automatically follows tickets on your behalf.</p>
+              </div>
+
+              <div class="np-rows">
+                <div class="np-row">
+                  <div class="np-row-info">
+                    <span class="np-row-label">Auto-watch tickets I create</span>
+                    <span class="np-row-hint">Automatically follow new tickets and sub-tickets you create.</span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    class="np-switch"
+                    data-pref-field="autoWatchCreated"
+                    aria-checked={prefs.autoWatchCreated ? "true" : "false"}
+                    aria-label="Auto-watch tickets I create"
+                  >
+                    <span class="np-switch-thumb"></span>
+                  </button>
+                </div>
+
+                <div class="np-row">
+                  <div class="np-row-info">
+                    <span class="np-row-label">Auto-watch tickets I comment on</span>
+                    <span class="np-row-hint">Start following a ticket automatically when you post a comment.</span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    class="np-switch"
+                    data-pref-field="autoWatchCommented"
+                    aria-checked={prefs.autoWatchCommented ? "true" : "false"}
+                    aria-label="Auto-watch tickets I comment on"
+                  >
+                    <span class="np-switch-thumb"></span>
+                  </button>
+                </div>
+
+                <div class="np-row">
+                  <div class="np-row-info">
+                    <span class="np-row-label">Notify me about my own actions</span>
+                    <span class="np-row-hint">Receive inbox alerts even for updates you triggered yourself.</span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    class="np-switch"
+                    data-pref-field="notifySelf"
+                    aria-checked={prefs.notifySelf ? "true" : "false"}
+                    aria-label="Notify me about my own actions"
+                  >
+                    <span class="np-switch-thumb"></span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <section id="np-sec-quiet" class="np-section">
+              <div class="np-section-head">
+                <h2 class="np-section-title">Quiet Hours (Do Not Disturb)</h2>
+                <p class="np-section-desc">Pause new notifications during off-hours in your local timezone.</p>
+              </div>
+
+              <div class="np-rows">
+                <div class="np-row">
+                  <div class="np-row-info">
+                    <span class="np-row-label">Enable Quiet Hours</span>
+                    <span class="np-row-hint">Suppresses new notifications between the selected start and end times.</span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    class="np-switch"
+                    data-pref-qh="enabled"
+                    aria-checked={prefs.quietHours.enabled ? "true" : "false"}
+                    aria-label="Enable Quiet Hours"
+                  >
+                    <span class="np-switch-thumb"></span>
+                  </button>
+                </div>
+
+                <div id="np-qh-details" class={`np-quiet-controls ${prefs.quietHours.enabled ? "" : "is-dimmed"}`}>
+                  <div class="np-qh-field">
+                    <label for="np-qh-start" class="np-qh-label">Start time</label>
+                    <select id="np-qh-start" class="app-select" aria-label="Quiet Hours start time">
+                      {HOURS.map((h) => (
+                        <option value={h} selected={prefs.quietHours.start === h}>{h}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div class="np-qh-field">
+                    <label for="np-qh-end" class="np-qh-label">End time</label>
+                    <select id="np-qh-end" class="app-select" aria-label="Quiet Hours end time">
+                      {HOURS.map((h) => (
+                        <option value={h} selected={prefs.quietHours.end === h}>{h}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div class="np-qh-field np-qh-tz">
+                    <label for="np-qh-tz" class="np-qh-label">Timezone</label>
+                    <select id="np-qh-tz" class="app-select" aria-label="Quiet Hours timezone">
+                      {TIMEZONES.map((tz) => (
+                        <option value={tz} selected={prefs.quietHours.timezone === tz}>{tz}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- PANEL 2: INVITATIONS -->
+        {canSendInvitations && (
+          <div id="settings-panel-invitations" class="settings-panel" hidden={initialSection !== "invitations"}>
+            <form id="invite-form" class="invite-form">
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="inv-email">Email address</label>
+                  <input id="inv-email" name="email" type="email" class="app-input" placeholder="client@brand.com" required />
+                </div>
+                <div class="field">
+                  <label for="inv-name">Name (optional)</label>
+                  <input id="inv-name" name="name" type="text" class="app-input" placeholder="Contact name" />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="inv-role">Access level</label>
+                  <select id="inv-role" name="role" class="app-select">
+                    <option value="client" selected>Client</option>
+                    <option value="employee">Employee (Adaptif Team)</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inv-client">Assigned Brand</label>
+                  <select id="inv-client" name="clientId" class="app-select">
+                    <option value="">— Select brand —</option>
+                    {clients.map((c: any) => (
+                      <option value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div class="perm-box">
+                <div class="perm-box-title">Permissions included in this invitation</div>
+                <div id="inv-perms-grid" class="perms-grid">
+                  {APP_PERMISSION_DEFINITIONS.map((perm) => (
+                    <label class="perm-check">
+                      <input
+                        type="checkbox"
+                        name={`perm_${perm.key}`}
+                        data-perm-key={perm.key}
+                        checked={Boolean(defaultClientPerms[perm.key])}
+                      />
+                      <span>
+                        <strong>{perm.label}</strong>
+                        <small>{perm.description}</small>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div id="inv-feedback" class="inv-feedback" hidden></div>
+
+              <button type="submit" class="app-btn-primary" style="align-self:flex-start;">
+                Send Invitation &amp; Generate Link
+              </button>
+            </form>
+
+            {invitations.length > 0 && (
+              <div class="recent-invites">
+                <h3>Recent invitations</h3>
+                <div class="invite-list">
+                  {invitations.map((inv: any) => (
+                    <div class="invite-item">
+                      <div>
+                        <strong>{inv.email}</strong>
+                        <span class="invite-meta">
+                          {inv.role} {inv.client_name ? `· ${inv.client_name}` : ""}
+                        </span>
+                      </div>
+                      <div class="invite-actions">
+                        <span class={`status-pill status-${inv.status}`}>{inv.status}</span>
+                        {inv.status === "pending" && (
+                          <button
+                            type="button"
+                            class="app-btn-ghost copy-invite-btn"
+                            data-invite-path={`/app/invite/${inv.token}`}
+                          >
+                            Copy link
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        <!-- PANEL 3: TEAM & PERMISSIONS -->
+        {canManagePermissions && (
+          <div id="settings-panel-team" class="settings-panel" hidden={initialSection !== "team"}>
+            <div id="adm-team-section">
+              <div class="adm-team-head">
+                <div class="adm-team-toolbar">
+                  <div class="adm-search-wrap">
+                    <svg class="adm-search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="11" cy="11" r="8" />
+                      <path d="m21 21-4.3-4.3" />
+                    </svg>
+                    <input
+                      id="adm-user-search"
+                      type="search"
+                      class="app-input adm-search-input"
+                      placeholder="Search member..."
+                      autocomplete="off"
+                      aria-label="Filter team members"
+                    />
+                  </div>
+
+                  <div id="adm-role-tabs" class="view-tabs" role="tablist" aria-label="Filter by role">
+                    <button type="button" class="view-tab is-active" data-role-filter="all" role="tab" aria-selected="true">All</button>
+                    <button type="button" class="view-tab" data-role-filter="admin" role="tab" aria-selected="false">Admin</button>
+                    <button type="button" class="view-tab" data-role-filter="employee" role="tab" aria-selected="false">Employee</button>
+                    <button type="button" class="view-tab" data-role-filter="client" role="tab" aria-selected="false">Client</button>
+                  </div>
+                </div>
+                <span class="adm-count-pill">{users.length} members</span>
+              </div>
+
+              <div id="adm-members-list" class="adm-members-list">
+                {users.map((u: any) => {
+                  const role = (u.role as AppRole) || "client";
+                  const perms = normalizePermissions(role, u.permissions);
+                  const roleDefaults = getDefaultPermissionsForRole(role);
+                  const enabledCount = APP_PERMISSION_DEFINITIONS.filter((p) => Boolean(perms[p.key])).length;
+                  const isCustom = role !== "admin" && APP_PERMISSION_DEFINITIONS.some((p) => Boolean(perms[p.key]) !== Boolean(roleDefaults[p.key]));
+                  const isSelf = Number(u.id) === user.id;
+                  const isActive = Boolean(u.is_active);
+                  const initials = String(u.name || "").split(/\s+/).slice(0, 2).map((w: string) => w[0]?.toUpperCase() || "").join("") || "U";
+                  const searchStr = `${u.name || ""} ${u.email || ""} ${role}`.toLowerCase();
+
+                  return (
+                    <div
+                      class="adm-member-row"
+                      data-user-id={u.id}
+                      data-role={role}
+                      data-search={searchStr}
+                    >
+                      <div class="adm-member-summary">
+                        <div class="adm-user-id">
+                          <span class="adm-user-avatar">{initials}</span>
+                          <div class="adm-user-meta">
+                            <div class="adm-user-name-line">
+                              <span class="user-perm-name">{u.name}</span>
+                              {isSelf && <span class="adm-you-pill">You</span>}
+                            </div>
+                            <div class="user-perm-email">{u.email}</div>
+                          </div>
+                        </div>
+
+                        <div class="adm-member-right">
+                          <span
+                            class={`adm-access-pill ${role === "admin" || isCustom ? "is-accent" : ""}`}
+                            data-access-pill
+                          >
+                            {role === "admin" ? (
+                              <>
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                                <span>Full access</span>
+                              </>
+                            ) : (
+                              <span>{`${isCustom ? "Custom" : "Default"} · ${enabledCount}/${TOTAL_PERM_COUNT}`}</span>
+                            )}
+                          </span>
+
+                          <span class="user-save-status" aria-live="polite"></span>
+
+                          <select class="app-select user-role-select" aria-label={`Role for ${u.name}`}>
+                            <option value="admin" selected={role === "admin"}>Admin</option>
+                            <option value="employee" selected={role === "employee"}>Employee</option>
+                            <option value="client" selected={role === "client"}>Client</option>
+                          </select>
+
+                          <div class="adm-active-wrap" title={isSelf ? "You cannot deactivate your own account" : "Toggle account access"}>
+                            <button
+                              type="button"
+                              role="switch"
+                              class="np-switch user-active-switch"
+                              aria-checked={isActive ? "true" : "false"}
+                              aria-label={`Active status for ${u.name}`}
+                              disabled={isSelf}
+                            >
+                              <span class="np-switch-thumb" aria-hidden="true"></span>
+                            </button>
+                            <span class={`adm-active-label ${isActive ? "" : "is-paused"}`}>
+                              {isActive ? "Active" : "Paused"}
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            class="app-btn-ghost adm-expand-btn"
+                            aria-expanded="false"
+                          >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                            <span>Permissions</span>
+                            <svg class="adm-expand-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div class="adm-perm-drawer">
+                        <div class="adm-perm-drawer-inner">
+                          <div class="adm-admin-note" hidden={role !== "admin"}>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                            <span>Admins automatically inherit full workspace access across all clients, tickets, chats, and settings.</span>
+                          </div>
+
+                          <div class="adm-perm-groups-wrap" hidden={role === "admin"}>
+                            <div class="adm-drawer-bar">
+                              <span class="adm-drawer-hint">Changes save automatically</span>
+                              <button type="button" class="app-btn-ghost adm-reset-btn" hidden={!isCustom}>
+                                Reset to defaults
+                              </button>
+                            </div>
+
+                            <div class="adm-perm-groups">
+                              {PERM_GROUPS.map((grp) => {
+                                const grpEnabled = grp.items.filter((p) => Boolean(perms[p.key])).length;
+                                return (
+                                  <div class="adm-perm-group" data-perm-group={grp.group}>
+                                    <div class="adm-perm-group-head">
+                                      <span class="adm-perm-group-title">{grp.group}</span>
+                                      <span class="adm-perm-group-count" data-group-count>{`${grpEnabled}/${grp.items.length}`}</span>
+                                    </div>
+                                    <div class="adm-perm-group-list">
+                                      {grp.items.map((perm) => {
+                                        const lockedForClient = role === "client" && CLIENT_LOCKED_KEYS.has(perm.key);
+                                        const checked = lockedForClient ? false : Boolean(perms[perm.key]);
+                                        return (
+                                          <div class={`adm-perm-item ${lockedForClient ? "is-locked" : ""}`} data-perm-row={perm.key}>
+                                            <div class="adm-perm-info">
+                                              <div class="adm-perm-label-row">
+                                                <span class="adm-perm-label">{perm.label}</span>
+                                                <span class="adm-internal-tag" hidden={!lockedForClient}>Internal</span>
+                                              </div>
+                                              <span class="adm-perm-desc">{perm.description}</span>
+                                            </div>
+                                            <button
+                                              type="button"
+                                              role="switch"
+                                              class="np-switch user-perm-switch"
+                                              data-perm-key={perm.key}
+                                              data-client-locked={CLIENT_LOCKED_KEYS.has(perm.key) ? "1" : "0"}
+                                              aria-checked={checked ? "true" : "false"}
+                                              aria-label={`${perm.label} for ${u.name}`}
+                                              disabled={lockedForClient}
+                                            >
+                                              <span class="np-switch-thumb" aria-hidden="true"></span>
+                                            </button>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div id="adm-no-members" class="adm-empty-filter" hidden>
+                No team members match your filter.
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  </div>
+
+<script
+  is:inline
+  data-astro-rerun
+  define:vars={{
+    defaultAdminPerms,
+    defaultClientPerms,
+    defaultEmployeePerms,
+  }}
+>
+  (() => {
+    const shell = document.getElementById("np-fs-shell");
+    if (!shell || shell.dataset.bound === "1") return;
+    shell.dataset.bound = "1";
+
+    const SECTION_META = {
+      notifications: {
+        title: "Notification Preferences",
+        sub: "Control where and when Adaptif notifies you about tickets, mentions, and chats.",
+      },
+      invitations: {
+        title: "Send Email Invitation",
+        sub: "Invite a client right after payment or add Adaptif team members.",
+      },
+      team: {
+        title: "Team & Permissions",
+        sub: "Manage roles, account status, and granular access per user.",
+      },
+    };
+
+    const tabButtons = Array.from(shell.querySelectorAll("[data-settings-tab]"));
+    const titleEl = document.getElementById("settings-page-title");
+    const subEl = document.getElementById("settings-page-sub");
+    const statusBadgeEl = document.getElementById("np-save-status");
+    const contentEl = document.getElementById("np-fs-content");
+
+    const switchSettingsTab = (tabName, updateUrl = true) => {
+      const targetPanel = document.getElementById(`settings-panel-${tabName}`);
+      if (!targetPanel) return;
+      shell.dataset.activeSection = tabName;
+
+      tabButtons.forEach((btn) => {
+        btn.classList.toggle("is-active", btn.getAttribute("data-settings-tab") === tabName);
+      });
+
+      shell.querySelectorAll(".settings-panel").forEach((panel) => {
+        panel.hidden = panel !== targetPanel;
+      });
+
+      const meta = SECTION_META[tabName] || SECTION_META.notifications;
+      if (titleEl) titleEl.textContent = meta.title;
+      if (subEl) subEl.textContent = meta.sub;
+      if (statusBadgeEl) statusBadgeEl.hidden = tabName !== "notifications";
+      if (contentEl) contentEl.scrollTop = 0;
+
+      if (updateUrl) {
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.set("section", tabName);
+          history.replaceState({}, "", u.pathname + u.search);
+        } catch {}
+      }
+    };
+
+    const urlSection = new URLSearchParams(window.location.search).get("section");
+    if (urlSection && document.getElementById(`settings-panel-${urlSection}`)) {
+      switchSettingsTab(urlSection, false);
+    }
+
+    tabButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextTab = btn.getAttribute("data-settings-tab");
+        if (nextTab) switchSettingsTab(nextTab, true);
+      });
+    });
+
+    // Escape closes full-screen Preferences & Settings
+    if (!window.__adaptifSettingsEscBound) {
+      window.__adaptifSettingsEscBound = true;
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        const activeShell = document.getElementById("np-fs-shell");
+        if (!activeShell || !document.body.contains(activeShell)) return;
+        if (document.querySelector(".app-cselect-menu")) return;
+        document.getElementById("np-close-btn")?.click();
+      });
+    }
+
+    // 1. Notification Preferences logic
+    const npRoot = document.getElementById("np-root");
+    if (npRoot && !npRoot.dataset.bound) {
+      npRoot.dataset.bound = "1";
+      const digestEl = document.getElementById("np-digest");
+      const qhStartEl = document.getElementById("np-qh-start");
+      const qhEndEl = document.getElementById("np-qh-end");
+      const qhTzEl = document.getElementById("np-qh-tz");
+      const qhDetailsEl = document.getElementById("np-qh-details");
+
+      let statusTimer = null;
+      const showStatus = (text, isError) => {
+        if (!statusBadgeEl) return;
+        statusBadgeEl.textContent = text;
+        statusBadgeEl.classList.toggle("is-visible", true);
+        statusBadgeEl.classList.toggle("is-error", Boolean(isError));
+        if (statusTimer) clearTimeout(statusTimer);
+        statusTimer = setTimeout(() => {
+          statusBadgeEl.classList.remove("is-visible");
+        }, 2000);
+      };
+
+      const syncChannelDimming = () => {
+        const inAppOn = npRoot.querySelector('.np-switch[data-pref-field="inAppEnabled"]')?.getAttribute("aria-checked") === "true";
+        const emailOn = npRoot.querySelector('.np-switch[data-pref-field="emailEnabled"]')?.getAttribute("aria-checked") === "true";
+        npRoot.querySelectorAll('.np-switch[data-pref-channel="inApp"]').forEach((el) => {
+          el.classList.toggle("is-channel-off", !inAppOn);
+        });
+        npRoot.querySelectorAll('.np-switch[data-pref-channel="email"]').forEach((el) => {
+          el.classList.toggle("is-channel-off", !emailOn);
+        });
+        const qhOn = npRoot.querySelector('.np-switch[data-pref-qh="enabled"]')?.getAttribute("aria-checked") === "true";
+        qhDetailsEl?.classList.toggle("is-dimmed", !qhOn);
+      };
+
+      const collectPayload = () => {
+        const getBool = (sel) => npRoot.querySelector(sel)?.getAttribute("aria-checked") === "true";
+        const events = {};
+        npRoot.querySelectorAll("[data-event-row]").forEach((row) => {
+          const key = row.getAttribute("data-event-row");
+          if (!key) return;
+          events[key] = {
+            inApp: row.querySelector('[data-pref-channel="inApp"]')?.getAttribute("aria-checked") === "true",
+            email: row.querySelector('[data-pref-channel="email"]')?.getAttribute("aria-checked") === "true",
+          };
+        });
+        return {
+          inAppEnabled: getBool('.np-switch[data-pref-field="inAppEnabled"]'),
+          emailEnabled: getBool('.np-switch[data-pref-field="emailEnabled"]'),
+          digestMode: digestEl ? digestEl.value : "instant",
+          events,
+          autoWatchCreated: getBool('.np-switch[data-pref-field="autoWatchCreated"]'),
+          autoWatchCommented: getBool('.np-switch[data-pref-field="autoWatchCommented"]'),
+          notifySelf: getBool('.np-switch[data-pref-field="notifySelf"]'),
+          quietHours: {
+            enabled: getBool('.np-switch[data-pref-qh="enabled"]'),
+            start: qhStartEl ? qhStartEl.value : "22:00",
+            end: qhEndEl ? qhEndEl.value : "08:00",
+            timezone: qhTzEl ? qhTzEl.value : "America/Argentina/Buenos_Aires",
+          },
+        };
+      };
+
+      const saveNow = async () => {
+        syncChannelDimming();
+        showStatus("Saving…", false);
+        try {
+          const res = await fetch("/api/app/notifications/preferences", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ preferences: collectPayload() }),
+          });
+          if (!res.ok) {
+            showStatus("Error saving", true);
+            return;
+          }
+          showStatus("Saved", false);
+        } catch {
+          showStatus("Error saving", true);
+        }
+      };
+
+      npRoot.addEventListener("click", (e) => {
+        const sw = e.target.closest?.(".np-switch");
+        if (!sw) return;
+        const next = sw.getAttribute("aria-checked") !== "true";
+        sw.setAttribute("aria-checked", String(next));
+        saveNow();
+      });
+
+      [digestEl, qhStartEl, qhEndEl, qhTzEl].forEach((sel) => {
+        sel?.addEventListener("change", saveNow);
+      });
+
+      syncChannelDimming();
+    }
+
+    // 2. Invitations logic
+    const invRoleSelect = document.getElementById("inv-role");
+    const invPermsGrid = document.getElementById("inv-perms-grid");
+    if (invRoleSelect && !invRoleSelect.dataset.bound) {
+      invRoleSelect.dataset.bound = "1";
+      invRoleSelect.addEventListener("change", () => {
+        const role = invRoleSelect.value;
+        const checks = invPermsGrid?.querySelectorAll("input[type='checkbox']") || [];
+        checks.forEach((cb) => {
+          const key = cb.dataset.permKey;
+          if (role === "admin") cb.checked = true;
+          else if (role === "employee") cb.checked = Boolean(defaultEmployeePerms[key]);
+          else cb.checked = Boolean(defaultClientPerms[key]);
+        });
+      });
+    }
+
+    const inviteForm = document.getElementById("invite-form");
+    const invFeedback = document.getElementById("inv-feedback");
+    if (inviteForm && !inviteForm.dataset.bound) {
+      inviteForm.dataset.bound = "1";
+      inviteForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        invFeedback.hidden = true;
+        const formData = new FormData(inviteForm);
+        const permissions = {};
+        invPermsGrid?.querySelectorAll("input[type='checkbox']").forEach((cb) => {
+          permissions[cb.dataset.permKey] = cb.checked;
+        });
+        const payload = {
+          email: formData.get("email"),
+          name: formData.get("name"),
+          role: formData.get("role"),
+          clientId: formData.get("clientId") ? Number(formData.get("clientId")) : null,
+          permissions,
+        };
+        const res = await fetch("/api/app/invitations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        invFeedback.hidden = false;
+        if (!res.ok) {
+          invFeedback.className = "inv-feedback is-error";
+          invFeedback.textContent = data.error || "Failed to send invitation.";
+          return;
+        }
+        invFeedback.className = "inv-feedback is-ok";
+        invFeedback.textContent = "";
+        const prefix = data.emailSent
+          ? "Invitation email sent. Direct link: "
+          : `Invitation created (${data.emailError || "no email"}). Share this link: `;
+        invFeedback.appendChild(document.createTextNode(prefix));
+        const codeEl = document.createElement("code");
+        codeEl.textContent = String(data.inviteUrl || "");
+        invFeedback.appendChild(codeEl);
+      });
+    }
+
+    document.querySelectorAll(".copy-invite-btn").forEach((btn) => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", async () => {
+        try {
+          const url = window.location.origin + btn.dataset.invitePath;
+          await navigator.clipboard.writeText(url);
+          const old = btn.textContent;
+          btn.textContent = "Copied ✓";
+          setTimeout(() => (btn.textContent = old), 1800);
+        } catch {}
+      });
+    });
+
+    // 3. Team & Permissions directory logic
+    const searchInput = document.getElementById("adm-user-search");
+    const roleTabs = document.getElementById("adm-role-tabs");
+    const noMembersEl = document.getElementById("adm-no-members");
+    const memberRows = Array.from(document.querySelectorAll(".adm-member-row"));
+    let activeRoleFilter = "all";
+
+    const applyMemberFilter = () => {
+      const q = String(searchInput?.value || "").trim().toLowerCase();
+      let visible = 0;
+      memberRows.forEach((row) => {
+        const hay = row.dataset.search || "";
+        const rowRole = row.dataset.role || "";
+        const show = (!q || hay.includes(q)) && (activeRoleFilter === "all" || rowRole === activeRoleFilter);
+        row.hidden = !show;
+        if (show) visible += 1;
+      });
+      if (noMembersEl) noMembersEl.hidden = visible > 0 || memberRows.length === 0;
+    };
+
+    if (searchInput && !searchInput.dataset.bound) {
+      searchInput.dataset.bound = "1";
+      searchInput.addEventListener("input", applyMemberFilter);
+    }
+
+    if (roleTabs && !roleTabs.dataset.bound) {
+      roleTabs.dataset.bound = "1";
+      roleTabs.querySelectorAll(".view-tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          activeRoleFilter = tab.dataset.roleFilter || "all";
+          roleTabs.querySelectorAll(".view-tab").forEach((t) => {
+            const on = t === tab;
+            t.classList.toggle("is-active", on);
+            t.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          applyMemberFilter();
+        });
+      });
+    }
+
+    const defaultsForRole = (role) => {
+      if (role === "admin") return defaultAdminPerms;
+      if (role === "employee") return defaultEmployeePerms;
+      return defaultClientPerms;
+    };
+
+    memberRows.forEach((row) => {
+      if (row.dataset.bound) return;
+      row.dataset.bound = "1";
+      const userId = Number(row.dataset.userId);
+      const roleSelect = row.querySelector(".user-role-select");
+      const activeSwitch = row.querySelector(".user-active-switch");
+      const activeLabel = row.querySelector(".adm-active-label");
+      const expandBtn = row.querySelector(".adm-expand-btn");
+      const adminNote = row.querySelector(".adm-admin-note");
+      const groupsWrap = row.querySelector(".adm-perm-groups-wrap");
+      const resetBtn = row.querySelector(".adm-reset-btn");
+      const accessPill = row.querySelector("[data-access-pill]");
+      const statusEl = row.querySelector(".user-save-status");
+      const permSwitches = Array.from(row.querySelectorAll(".user-perm-switch"));
+      const permGroups = Array.from(row.querySelectorAll(".adm-perm-group"));
+      let saveSeq = 0;
+      let statusTimer = null;
+
+      const setStatus = (text, color) => {
+        if (!statusEl) return;
+        if (statusTimer) clearTimeout(statusTimer);
+        statusEl.textContent = text;
+        statusEl.style.color = color || "var(--color-text-muted)";
+      };
+
+      const readPerms = () => {
+        const out = {};
+        permSwitches.forEach((sw) => {
+          out[sw.dataset.permKey] = sw.getAttribute("aria-checked") === "true";
+        });
+        return out;
+      };
+
+      const applyPermsToSwitches = (role, permsMap) => {
+        permSwitches.forEach((sw) => {
+          const key = sw.dataset.permKey;
+          const isClientLocked = role === "client" && sw.dataset.clientLocked === "1";
+          const val = isClientLocked ? false : Boolean(permsMap[key]);
+          sw.setAttribute("aria-checked", val ? "true" : "false");
+          sw.disabled = isClientLocked;
+          const item = sw.closest(".adm-perm-item");
+          item?.classList.toggle("is-locked", isClientLocked);
+          const tag = item?.querySelector(".adm-internal-tag");
+          if (tag) tag.hidden = !isClientLocked;
+        });
+      };
+
+      const syncSummary = () => {
+        const role = roleSelect?.value || "client";
+        row.dataset.role = role;
+        const nameText = row.querySelector(".user-perm-name")?.textContent || "";
+        const emailText = row.querySelector(".user-perm-email")?.textContent || "";
+        row.dataset.search = `${nameText} ${emailText} ${role}`.toLowerCase();
+
+        const isAdmin = role === "admin";
+        if (adminNote) adminNote.hidden = !isAdmin;
+        if (groupsWrap) groupsWrap.hidden = isAdmin;
+
+        const defaults = defaultsForRole(role);
+        let enabledTotal = 0;
+        let isCustom = false;
+        permSwitches.forEach((sw) => {
+          const on = sw.getAttribute("aria-checked") === "true";
+          if (on) enabledTotal += 1;
+          if (!isAdmin && on !== Boolean(defaults[sw.dataset.permKey])) isCustom = true;
+        });
+
+        permGroups.forEach((grp) => {
+          const gSwitches = Array.from(grp.querySelectorAll(".user-perm-switch"));
+          const gOn = gSwitches.filter((sw) => sw.getAttribute("aria-checked") === "true").length;
+          const cntEl = grp.querySelector("[data-group-count]");
+          if (cntEl) cntEl.textContent = `${gOn}/${gSwitches.length}`;
+        });
+
+        if (resetBtn) resetBtn.hidden = isAdmin || !isCustom;
+        if (accessPill) {
+          accessPill.classList.toggle("is-accent", isAdmin || isCustom);
+          if (isAdmin) {
+            accessPill.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Full access</span>`;
+          } else {
+            accessPill.textContent = `${isCustom ? "Custom" : "Default"} · ${enabledTotal}/${permSwitches.length}`;
+          }
+        }
+      };
+
+      const persistUser = async () => {
+        const seq = ++saveSeq;
+        setStatus("Saving…", "var(--color-text-muted)");
+        const res = await fetch("/api/app/users", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId,
+            role: roleSelect?.value || "client",
+            isActive: activeSwitch?.getAttribute("aria-checked") === "true",
+            permissions: readPerms(),
+          }),
+        });
+        if (seq !== saveSeq) return;
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setStatus(data.error || "Error saving", "#fca5a5");
+          return;
+        }
+        setStatus("Saved", "#6ee7b7");
+        statusTimer = setTimeout(() => {
+          if (statusEl) statusEl.textContent = "";
+        }, 2000);
+      };
+
+      expandBtn?.addEventListener("click", () => {
+        const willOpen = !row.classList.contains("is-open");
+        if (willOpen) {
+          memberRows.forEach((other) => {
+            if (other !== row && other.classList.contains("is-open")) {
+              other.classList.remove("is-open");
+              other.querySelector(".adm-expand-btn")?.setAttribute("aria-expanded", "false");
+            }
+          });
+        }
+        row.classList.toggle("is-open", willOpen);
+        expandBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      });
+
+      roleSelect?.addEventListener("change", () => {
+        const nextRole = roleSelect.value || "client";
+        applyPermsToSwitches(nextRole, defaultsForRole(nextRole));
+        syncSummary();
+        applyMemberFilter();
+        void persistUser();
+      });
+
+      activeSwitch?.addEventListener("click", () => {
+        if (activeSwitch.disabled) return;
+        const next = activeSwitch.getAttribute("aria-checked") !== "true";
+        activeSwitch.setAttribute("aria-checked", next ? "true" : "false");
+        if (activeLabel) {
+          activeLabel.textContent = next ? "Active" : "Paused";
+          activeLabel.classList.toggle("is-paused", !next);
+        }
+        void persistUser();
+      });
+
+      permSwitches.forEach((sw) => {
+        sw.addEventListener("click", () => {
+          if (sw.disabled) return;
+          const next = sw.getAttribute("aria-checked") !== "true";
+          sw.setAttribute("aria-checked", next ? "true" : "false");
+          syncSummary();
+          void persistUser();
+        });
+      });
+
+      resetBtn?.addEventListener("click", () => {
+        const role = roleSelect?.value || "client";
+        applyPermsToSwitches(role, defaultsForRole(role));
+        syncSummary();
+        void persistUser();
+      });
+    });
+  })();
+</script>
+</AppLayout>
+
+<style>
+  .np-fs-nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 12px;
+  }
+
+  .np-fs-nav-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+    padding: 0 12px 4px;
+  }
+
+  .invite-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .form-row-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field label {
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+  }
+
+  .perm-box {
+    padding: 12px 0 4px;
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+  }
+
+  .perm-box-title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-text-muted);
+    margin-bottom: 10px;
+  }
+
+  .perms-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 6px 14px;
+  }
+
+  .perm-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 7px 6px;
+    border-radius: 8px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: background-color 140ms ease;
+  }
+
+  .perm-check:hover {
+    background: rgba(255, 255, 255, 0.035);
+  }
+
+  .perm-check input {
+    margin-top: 2px;
+    accent-color: #48C8FF;
+  }
+
+  .perm-check strong {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--color-text-primary);
+  }
+
+  .perm-check small {
+    display: block;
+    font-size: 0.73rem;
+    color: var(--color-text-muted);
+    line-height: 1.35;
+    margin-top: 2px;
+  }
+
+  .inv-feedback {
+    padding: 11px 14px;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    word-break: break-all;
+  }
+
+  .inv-feedback.is-ok {
+    background: rgba(52, 211, 153, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    color: #a7f3d0;
+  }
+
+  .inv-feedback.is-error {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+  }
+
+  .recent-invites {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: var(--border-hairline);
+  }
+
+  .recent-invites h3 {
+    margin: 0 0 12px;
+    font-size: 0.95rem;
+  }
+
+  .invite-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .invite-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.025);
+    border: var(--border-hairline);
+    flex-wrap: wrap;
+  }
+
+  .invite-meta {
+    display: block;
+    font-size: 0.76rem;
+    color: var(--color-text-muted);
+  }
+
+  .invite-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .status-pill {
+    font-size: 0.72rem;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .status-pending {
+    background: rgba(251, 191, 36, 0.14);
+    color: #fde68a;
+  }
+
+  .status-accepted {
+    background: rgba(52, 211, 153, 0.14);
+    color: #6ee7b7;
+  }
+
+  .adm-team-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+
+  .adm-team-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .adm-count-pill {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .adm-search-wrap {
+    position: relative;
+    width: 200px;
+  }
+
+  .adm-search-ico {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--color-text-muted);
+    pointer-events: none;
+  }
+
+  .adm-search-input {
+    padding: 7px 12px 7px 32px;
+    font-size: 0.82rem;
+    border-radius: 999px;
+  }
+
+  .adm-members-list {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+  }
+
+  .adm-member-row {
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .adm-member-row[hidden] {
+    display: none;
+  }
+
+  .adm-member-row.is-open {
+    background: rgba(255, 255, 255, 0.015);
+  }
+
+  .adm-member-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 4px;
+    flex-wrap: wrap;
+  }
+
+  .adm-user-id {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .adm-user-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    background: rgba(72, 200, 255, 0.14);
+    border: 1px solid rgba(72, 200, 255, 0.32);
+    color: #7dd3fc;
+    font-size: 0.75rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .adm-user-meta {
+    min-width: 0;
+  }
+
+  .adm-user-name-line {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .user-perm-name {
+    font-weight: 600;
+    font-size: 0.94rem;
+    color: var(--color-text-white);
+  }
+
+  .adm-you-pill {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(72, 200, 255, 0.14);
+    border: 1px solid rgba(72, 200, 255, 0.3);
+    color: var(--color-brand-cyan);
+    white-space: nowrap;
+  }
+
+  .user-perm-email {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+  }
+
+  .adm-member-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+
+  .adm-member-right :global(.app-cselect-trigger.user-role-select) {
+    width: auto;
+    min-width: 118px;
+    flex-shrink: 0;
+  }
+
+  .adm-access-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 500;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .adm-access-pill.is-accent {
+    background: rgba(72, 200, 255, 0.11);
+    border-color: rgba(72, 200, 255, 0.3);
+    color: #7dd3fc;
+  }
+
+  .user-save-status {
+    font-size: 0.76rem;
+    min-width: 48px;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .adm-active-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .adm-active-label {
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+    min-width: 40px;
+    white-space: nowrap;
+  }
+
+  .adm-active-label.is-paused {
+    color: var(--color-text-muted);
+  }
+
+  .adm-expand-btn {
+    padding: 6px 12px;
+    font-size: 0.78rem;
+  }
+
+  .adm-member-row.is-open .adm-expand-btn {
+    color: var(--color-text-white);
+    border-color: rgba(72, 200, 255, 0.45);
+    background: rgba(72, 200, 255, 0.1);
+  }
+
+  .adm-expand-chev {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .adm-member-row.is-open .adm-expand-chev {
+    transform: rotate(180deg);
+  }
+
+  .adm-perm-drawer {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .adm-member-row.is-open .adm-perm-drawer {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  .adm-perm-drawer-inner {
+    overflow: hidden;
+    padding: 0 4px;
+  }
+
+  .adm-member-row.is-open .adm-perm-drawer-inner {
+    padding: 4px 4px 18px;
+  }
+
+  .adm-admin-note {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(72, 200, 255, 0.07);
+    border: 1px solid rgba(72, 200, 255, 0.22);
+    color: #bae6fd;
+    font-size: 0.82rem;
+    line-height: 1.4;
+  }
+
+  .adm-admin-note[hidden] {
+    display: none;
+  }
+
+  .adm-drawer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .adm-drawer-hint {
+    font-size: 0.76rem;
+    color: var(--color-text-muted);
+  }
+
+  .adm-reset-btn {
+    padding: 4px 10px;
+    font-size: 0.74rem;
+  }
+
+  .adm-perm-groups {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  @media (max-width: 920px) {
+    .adm-perm-groups {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .adm-perm-group {
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 12px;
+    padding: 12px 14px;
+    background: rgba(255, 255, 255, 0.015);
+  }
+
+  .adm-perm-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+  }
+
+  .adm-perm-group-title {
+    font-size: 0.73rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary);
+  }
+
+  .adm-perm-group-count {
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  .adm-perm-group-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .adm-perm-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+  }
+
+  .adm-perm-item:last-child {
+    border-bottom: none;
+    padding-bottom: 2px;
+  }
+
+  .adm-perm-item.is-locked {
+    opacity: 0.52;
+  }
+
+  .adm-perm-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .adm-perm-label-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .adm-perm-label {
+    font-size: 0.81rem;
+    font-weight: 500;
+    color: var(--color-text-primary);
+  }
+
+  .adm-internal-tag {
+    font-size: 0.65rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  .adm-perm-desc {
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+    line-height: 1.3;
+  }
+
+  .adm-empty-filter {
+    padding: 28px 0;
+    text-align: center;
+    font-size: 0.86rem;
+    color: var(--color-text-muted);
+  }
+</style>

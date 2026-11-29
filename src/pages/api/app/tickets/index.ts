@@ -40,11 +40,21 @@ export const GET: APIRoute = async ({ request, cookies }) => {
       SELECT t.*,
              u.name AS assignee_name,
              u.email AS assignee_email,
+             COALESCE((
+               SELECT json_agg(json_build_object('id', u2.id, 'name', u2.name, 'email', u2.email) ORDER BY u2.name ASC)
+               FROM app_ticket_assignees ta
+               INNER JOIN app_users u2 ON u2.id = ta.user_id
+               WHERE ta.ticket_id = t.id
+             ), '[]'::json) AS assignees,
              s.name AS status_name,
              s.color AS status_color,
              s.slug AS status_slug,
              (SELECT COUNT(*)::int FROM app_tickets st WHERE st.parent_ticket_id = t.id AND (${showInternal} OR st.is_internal_only = false)) AS sub_count,
-             (SELECT COUNT(*)::int FROM app_tickets st JOIN app_statuses ss ON ss.id = st.status_id WHERE st.parent_ticket_id = t.id AND ss.slug = 'done' AND (${showInternal} OR st.is_internal_only = false)) AS sub_done_count
+             (SELECT COUNT(*)::int FROM app_tickets st JOIN app_statuses ss ON ss.id = st.status_id WHERE st.parent_ticket_id = t.id AND ss.slug IN ('done', 'completed', 'sent', 'published', 'cancelled') AND (${showInternal} OR st.is_internal_only = false)) AS sub_done_count,
+             (SELECT COUNT(*)::int FROM app_ticket_checklist_items ci WHERE ci.ticket_id = t.id) AS checklist_total,
+             (SELECT COUNT(*)::int FROM app_ticket_checklist_items ci WHERE ci.ticket_id = t.id AND ci.is_done = true) AS checklist_done,
+             (SELECT COUNT(*)::int FROM app_ticket_attachments att WHERE att.ticket_id = t.id) AS attachment_count,
+             (SELECT COUNT(*)::int FROM app_ticket_comments cmt WHERE cmt.ticket_id = t.id AND (${user.role !== "client"} OR cmt.is_internal = false)) AS comment_count
       FROM app_tickets t
       LEFT JOIN app_users u ON u.id = t.assignee_id
       LEFT JOIN app_statuses s ON s.id = t.status_id
@@ -88,9 +98,17 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const priority = ["low", "medium", "high", "urgent"].includes(String(body?.priority))
       ? String(body.priority)
       : "medium";
-    const assigneeId = body?.assigneeId ? Number(body.assigneeId) : null;
+    const rawAssigneeIds: number[] = Array.isArray(body?.assigneeIds)
+      ? Array.from(new Set(body.assigneeIds.map((x: unknown) => Number(x)).filter((n: number) => Number.isFinite(n) && n > 0)))
+      : body?.assigneeId
+        ? [Number(body.assigneeId)]
+        : [];
+    const assigneeId = rawAssigneeIds[0] ?? null;
+    const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
     const startDate = body?.startDate ? String(body.startDate).slice(0, 10) : null;
     const dueDate = body?.dueDate ? String(body.dueDate).slice(0, 10) : null;
+    const startTime = startDate && TIME_RE.test(String(body?.startTime || "")) ? String(body.startTime) : "";
+    const dueTime = dueDate && TIME_RE.test(String(body?.dueTime || "")) ? String(body.dueTime) : "";
     const isInternalOnly =
       user.role !== "client" && Boolean(body?.isInternalOnly);
 
@@ -130,19 +148,33 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const inserted = await sql`
       INSERT INTO app_tickets (
         client_id, parent_ticket_id, status_id, title, description,
-        priority, assignee_id, created_by, start_date, due_date, position, is_internal_only
+        priority, assignee_id, created_by, start_date, due_date, start_time, due_time, position, is_internal_only
       )
       VALUES (
         ${clientId}, ${parentTicketId}, ${statusId}, ${title}, ${description},
-        ${priority}, ${assigneeId}, ${user.id}, ${startDate}, ${dueDate}, ${position}, ${isInternalOnly}
+        ${priority}, ${assigneeId}, ${user.id}, ${startDate}, ${dueDate}, ${startTime}, ${dueTime}, ${position}, ${isInternalOnly}
       )
       RETURNING *
     `;
 
     const newTicket = inserted[0];
+    let assignees: any[] = [];
     if (newTicket) {
+      const tid = Number(newTicket.id);
+      for (const uid of rawAssigneeIds) {
+        await sql`
+          INSERT INTO app_ticket_assignees (ticket_id, user_id)
+          VALUES (${tid}, ${uid})
+          ON CONFLICT (ticket_id, user_id) DO NOTHING
+        `;
+      }
+      if (rawAssigneeIds.length > 0) {
+        assignees = await sql`
+          SELECT id, name, email FROM app_users WHERE id = ANY(${rawAssigneeIds}::int[]) ORDER BY name ASC
+        `;
+      }
       await logTicketActivity(sql, {
-        ticketId: Number(newTicket.id),
+        ticketId: tid,
         userId: user.id,
         action: parentTicketId ? "subticket_created" : "created",
         summary: parentTicketId ? `created sub-ticket "${title}"` : `created this ticket`,
@@ -157,22 +189,22 @@ export const POST: APIRoute = async ({ request, cookies }) => {
           isInternal: isInternalOnly,
         });
       }
-      await autoWatchTicket(sql, Number(newTicket.id), user.id, "created");
-      if (assigneeId) {
+      await autoWatchTicket(sql, tid, user.id, "created");
+      if (rawAssigneeIds.length > 0) {
         await emitTicketNotification(sql, {
-          ticketId: Number(newTicket.id),
+          ticketId: tid,
           actorId: user.id,
           kind: "assigned",
           bucket: "important",
           title: `${user.name} assigned you to "${title}"`,
           body: description,
           isInternal: isInternalOnly,
-          targetUserIds: [assigneeId],
+          targetUserIds: rawAssigneeIds,
         });
       }
     }
 
-    return new Response(JSON.stringify({ ok: true, ticket: newTicket }), {
+    return new Response(JSON.stringify({ ok: true, ticket: { ...newTicket, assignees } }), {
       status: 201,
       headers: { "Content-Type": "application/json" },
     });

@@ -1,6 +1,7 @@
 ---
 import AppLayout from "../../../layouts/AppLayout.astro";
 import CalendarPanel from "../../../components/app/CalendarPanel.astro";
+import ListPanel from "../../../components/app/ListPanel.astro";
 import { getAppSessionUser } from "../../../lib/app/auth";
 import { getClientBySlugForUser } from "../../../lib/app/access";
 import { ensureAppSchema, getAppSql } from "../../../lib/app/db";
@@ -112,9 +113,7 @@ const canDelete = hasPermission(user, "delete_tickets");
   </section>
 
   <!-- VIEW: LIST -->
-  <section id="view-list" class="view-panel" hidden>
-    <div id="list-board" class="list-board"></div>
-  </section>
+  <ListPanel isGlobal={false} canCreate={canCreate} />
 
   <!-- VIEW: CALENDAR -->
   <CalendarPanel isGlobal={false} canCreate={canCreate} />

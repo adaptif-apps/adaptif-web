@@ -190,6 +190,8 @@ function mount(config: BoardWorkspaceConfig) {
     renderActiveView();
     if (currentView === "calendar") {
       requestAnimationFrame(() => syncCalControlsUi());
+    } else if (currentView === "list") {
+      requestAnimationFrame(() => syncListControlsUi());
     }
   }
 
@@ -628,93 +630,235 @@ function mount(config: BoardWorkspaceConfig) {
     });
   }
 
-  function renderBrandListRow(t: any, isSub: boolean): string {
+  const listPrefsKey = isGlobal ? "list_prefs_global" : `list_prefs_${clientId}`;
+  const defaultListPrefs = {
+    groupBy: "status" as "status" | "priority" | "assignee" | "brand",
+    showClosed: true,
+    sortBy: "position" as "position" | "title" | "priority" | "assignee" | "due",
+    sortDir: "asc" as "asc" | "desc",
+  };
+  let listPrefs = { ...defaultListPrefs, ...(readUi()[listPrefsKey] || {}) };
+  let listSearchQuery = "";
+  const expandedListSubs = new Set<number>();
+  const collapsedListGroups = new Set<string>();
+  const expandedEmptyListGroups = new Set<string>();
+
+  const saveListPrefs = (patch: Partial<typeof defaultListPrefs>) => {
+    listPrefs = { ...listPrefs, ...patch };
+    writeUi({ [listPrefsKey]: listPrefs });
+  };
+
+  function renderListRow(t: any, isSub: boolean): string {
     const subs = isSub ? [] : getSubTickets(t.id);
-    const due = formatTicketDateLabel(t) || "—";
+    const isSubOpen = expandedListSubs.has(Number(t.id));
     const st = getStatusById(t.status_id);
+    const stColor = st?.color || t.status_color || "#48C8FF";
+    const stName = st?.name || t.status_name || "Status";
+    const due = formatTicketDateLabel(t) || "Set date";
     const assignees = getAssigneesList(t);
     const assigneeLabel = assignees.length ? assignees.map((a) => a.name).join(", ") : "Unassigned";
 
-    return `
-      <div class="l-row ${isSub ? "is-sub" : ""}">
-        <button type="button" class="l-row-title" data-ticket-id="${t.id}">
-          ${isSub ? `<span class="sub-arrow">↳</span>` : ""}
-          <span>${escapeHtml(t.title)}</span>
+    const ckDone = Number(t.checklist_done || 0);
+    const ckTotal = Number(t.checklist_total || 0);
+    const commentCount = Number(t.comment_count || 0);
+    const attCount = Number(t.attachment_count || 0);
+    const doneSubs = subs.filter((s) => TERMINAL_SLUGS.has(String(getStatusById(s.status_id)?.slug || "").toLowerCase())).length;
+
+    const badges: string[] = [];
+    if (!isSub && subs.length > 0) {
+      badges.push(`<span class="l-meta-pill ${doneSubs === subs.length ? "is-done" : ""}" title="Sub-tickets">${ICON_SUB} ${doneSubs}/${subs.length}</span>`);
+    }
+    if (ckTotal > 0) {
+      badges.push(`<span class="l-meta-pill ${ckDone === ckTotal ? "is-done" : ""}" title="Checklist">${ICON_CHECKLIST} ${ckDone}/${ckTotal}</span>`);
+    }
+    if (commentCount > 0) {
+      badges.push(`<span class="l-meta-pill" title="Comments">${ICON_COMMENT} ${commentCount}</span>`);
+    }
+    if (attCount > 0) {
+      badges.push(`<span class="l-meta-pill" title="Attachments">${ICON_CLIP} ${attCount}</span>`);
+    }
+
+    const chevHtml = isSub
+      ? `<span class="sub-arrow" style="color:var(--color-text-muted);flex-shrink:0;">↳</span>`
+      : subs.length > 0
+        ? `<button type="button" class="l-sub-chev ${isSubOpen ? "is-open" : ""}" data-list-sub-toggle="${t.id}" title="${isSubOpen ? "Collapse subtasks" : "Expand subtasks"}" aria-label="Toggle subtasks"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>`
+        : `<span class="l-sub-spacer"></span>`;
+
+    const rowHtml = `
+      <div class="l-row ${isSub ? "is-sub" : ""} ${isGlobal ? "" : "is-brand-mode"}" data-ticket-id="${t.id}">
+        <div class="l-row-main">
+          ${chevHtml}
+          <span class="cal-status-dot" data-cal-status-ticket="${t.id}" style="background:${stColor}" title="${escapeHtml(stName)} — Click to change status" role="button" tabindex="0"></span>
+          <span class="l-title" data-truncate-tip="${escapeHtml(t.title)}">${escapeHtml(t.title)}</span>
           ${t.is_internal_only ? `<span class="internal-badge">Internal</span>` : ""}
-        </button>
-        <div class="l-row-cols">
-          <span class="status-dot-pill" style="border-color:${st?.color || "#48C8FF"}55;color:${st?.color || "#48C8FF"}">${escapeHtml(st?.name || "")}</span>
-          <span class="prio-badge prio-${t.priority}">${PRIORITY_LABELS[t.priority] || t.priority}</span>
-          <span class="l-assignee">${escapeHtml(assigneeLabel)}</span>
-          <span class="l-due">${escapeHtml(due)}</span>
+          ${badges.length ? `<span class="l-row-badges">${badges.join("")}</span>` : ""}
+        </div>
+        ${isGlobal ? `<div>${renderBrandChip(t)}</div>` : ""}
+        <div>
+          <button type="button" class="l-inline-btn" data-list-prio-ticket="${t.id}" title="Change priority">
+            <span class="prio-badge prio-${t.priority}">${PRIORITY_LABELS[t.priority] || t.priority}</span>
+          </button>
+        </div>
+        <div class="l-assignee" title="${escapeHtml(assigneeLabel)}">${escapeHtml(assigneeLabel)}</div>
+        <div>
+          <button type="button" class="l-inline-btn l-due" data-list-due-ticket="${t.id}" title="Change due date">
+            ${ICON_CALENDAR} <span>${escapeHtml(due)}</span>
+          </button>
         </div>
       </div>
-      ${subs.map((s) => renderBrandListRow(s, true)).join("")}
     `;
+
+    if (!isSub && subs.length > 0) {
+      return (
+        rowHtml +
+        `<div class="l-sub-wrap ${isSubOpen ? "is-open" : ""}" data-list-sub-wrap="${t.id}">
+          <div class="l-sub-wrap-inner">
+            ${subs.map((s) => renderListRow(s, true)).join("")}
+          </div>
+        </div>`
+      );
+    }
+    return rowHtml;
   }
 
   function renderList() {
     if (!listBoard) return;
-    const parents = getParentTickets();
+    const q = listSearchQuery.trim().toLowerCase();
+    let parents = getParentTickets().filter((t) => {
+      if (!listPrefs.showClosed && TERMINAL_SLUGS.has(getTicketSlug(t))) return false;
+      if (q) {
+        const hay = `${t.title || ""} ${t.client_name || ""} ${getAssigneesList(t).map((a) => a.name).join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
 
-    if (isGlobal) {
-      listBoard.innerHTML = canonicalCols
-        .map((col) => {
-          const rows = parents.filter((t) => getTicketSlug(t) === col.slug);
-          return `
-            <div class="l-group">
-              <div class="l-group-head">
-                <span class="k-col-dot" style="background:${col.color}"></span>
-                <span>${escapeHtml(col.name)}</span>
-                <span class="k-col-count">${rows.length}</span>
-              </div>
-              <div class="l-rows">
+    const PRIO_ORDER: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
+    const sortDirMul = listPrefs.sortDir === "desc" ? -1 : 1;
+    parents = [...parents].sort((a, b) => {
+      let cmp = 0;
+      if (listPrefs.sortBy === "title") {
+        cmp = String(a.title || "").localeCompare(String(b.title || ""));
+      } else if (listPrefs.sortBy === "priority") {
+        cmp = (PRIO_ORDER[String(a.priority || "medium")] ?? 2) - (PRIO_ORDER[String(b.priority || "medium")] ?? 2);
+      } else if (listPrefs.sortBy === "assignee") {
+        const an = getAssigneesList(a)[0]?.name || "zzz";
+        const bn = getAssigneesList(b)[0]?.name || "zzz";
+        cmp = an.localeCompare(bn);
+      } else if (listPrefs.sortBy === "due") {
+        const ad = String(a.due_date || "9999-12-31").slice(0, 10);
+        const bd = String(b.due_date || "9999-12-31").slice(0, 10);
+        cmp = ad.localeCompare(bd);
+      } else {
+        cmp = Number(a.position || 0) - Number(b.position || 0) || Number(a.id) - Number(b.id);
+      }
+      return cmp * sortDirMul;
+    });
+
+    const groups: Array<{ key: string; name: string; color: string; statusId?: number; rows: any[] }> = [];
+    if (listPrefs.groupBy === "priority") {
+      const prios: Array<{ key: string; name: string; color: string }> = [
+        { key: "urgent", name: "Urgent", color: "#fb7185" },
+        { key: "high", name: "High", color: "#fbbf24" },
+        { key: "medium", name: "Medium", color: "#48c8ff" },
+        { key: "low", name: "Low", color: "#64748b" },
+      ];
+      prios.forEach((p) => {
+        groups.push({ ...p, rows: parents.filter((t) => String(t.priority || "medium") === p.key) });
+      });
+    } else if (listPrefs.groupBy === "assignee") {
+      const map = new Map<string, { key: string; name: string; color: string; rows: any[] }>();
+      parents.forEach((t) => {
+        const assignees = getAssigneesList(t);
+        const key = assignees[0] ? String(assignees[0].id) : "unassigned";
+        const name = assignees[0] ? assignees[0].name : "Unassigned";
+        if (!map.has(key)) map.set(key, { key, name, color: key === "unassigned" ? "#64748b" : "#48C8FF", rows: [] });
+        map.get(key)!.rows.push(t);
+      });
+      groups.push(...Array.from(map.values()));
+    } else if (listPrefs.groupBy === "brand" && isGlobal) {
+      const map = new Map<string, { key: string; name: string; color: string; rows: any[] }>();
+      parents.forEach((t) => {
+        const key = String(t.client_id || "0");
+        const name = t.client_name || brandById.get(Number(t.client_id))?.name || "Brand";
+        const color = t.client_color || "#48C8FF";
+        if (!map.has(key)) map.set(key, { key, name, color, rows: [] });
+        map.get(key)!.rows.push(t);
+      });
+      groups.push(...Array.from(map.values()));
+    } else if (isGlobal) {
+      canonicalCols.forEach((col) => {
+        if (!listPrefs.showClosed && TERMINAL_SLUGS.has(col.slug)) return;
+        const stMatch = statuses.find((s) => String(s.slug || "").toLowerCase() === col.slug);
+        groups.push({
+          key: col.slug,
+          name: col.name,
+          color: col.color,
+          statusId: stMatch ? Number(stMatch.id) : undefined,
+          rows: parents.filter((t) => getTicketSlug(t) === col.slug),
+        });
+      });
+    } else {
+      statuses.forEach((st) => {
+        const slug = String(st.slug || "").toLowerCase();
+        if (!listPrefs.showClosed && TERMINAL_SLUGS.has(slug)) return;
+        groups.push({
+          key: String(st.id),
+          name: st.name,
+          color: st.color || "#48C8FF",
+          statusId: Number(st.id),
+          rows: parents.filter((t) => Number(t.status_id) === Number(st.id)),
+        });
+      });
+    }
+
+    const canQuickCreate = listBoard.dataset.canCreate === "1";
+    const sortArrow = (col: string) =>
+      listPrefs.sortBy === col ? (listPrefs.sortDir === "asc" ? " ↑" : " ↓") : "";
+    const sortHeadersHtml = `
+      <div class="l-col-headers ${isGlobal ? "" : "is-brand-mode"}">
+        <button type="button" class="l-sort-btn ${listPrefs.sortBy === "title" ? "is-active" : ""}" data-list-sort="title">Name${sortArrow("title")}</button>
+        ${isGlobal ? `<span class="l-toolbar-label">Brand</span>` : ""}
+        <button type="button" class="l-sort-btn ${listPrefs.sortBy === "priority" ? "is-active" : ""}" data-list-sort="priority">Priority${sortArrow("priority")}</button>
+        <button type="button" class="l-sort-btn ${listPrefs.sortBy === "assignee" ? "is-active" : ""}" data-list-sort="assignee">Assignee${sortArrow("assignee")}</button>
+        <button type="button" class="l-sort-btn ${listPrefs.sortBy === "due" ? "is-active" : ""}" data-list-sort="due">Due Date${sortArrow("due")}</button>
+      </div>
+    `;
+
+    listBoard.innerHTML = groups
+      .map((g) => {
+        const isEmpty = g.rows.length === 0;
+        const isCollapsed = isEmpty
+          ? !expandedEmptyListGroups.has(g.key)
+          : collapsedListGroups.has(g.key);
+        const addBtn =
+          canQuickCreate && g.statusId
+            ? `<button type="button" class="l-group-add" data-list-add-status="${g.statusId}" title="Add ticket in ${escapeHtml(g.name)}" aria-label="Add ticket in ${escapeHtml(g.name)}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>`
+            : "";
+        return `
+          <div class="l-group ${isCollapsed ? "is-collapsed" : ""}" data-list-group-key="${escapeHtml(g.key)}" data-list-empty="${isEmpty ? "1" : "0"}">
+            <div class="l-group-head">
+              <button type="button" class="l-group-toggle" data-list-group-toggle="${escapeHtml(g.key)}" data-list-empty="${isEmpty ? "1" : "0"}">
+                <svg class="l-group-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                <span class="k-col-dot" style="background:${g.color}"></span>
+                <span>${escapeHtml(g.name)}</span>
+              </button>
+              <span class="k-col-count">${g.rows.length}</span>
+              ${addBtn}
+            </div>
+            <div class="l-group-body">
+              <div class="l-group-body-inner">
                 ${
-                  rows.length === 0
-                    ? `<div class="l-empty">No tickets in ${escapeHtml(col.name)}</div>`
-                    : rows
-                        .map((t) => {
-                          const due = formatTicketDateLabel(t) || "—";
-                          const assignees = getAssigneesList(t);
-                          const assigneeLabel = assignees.length ? assignees.map((a) => a.name).join(", ") : "Unassigned";
-                          return `
-                            <button type="button" class="l-row l-row-global" data-ticket-id="${t.id}">
-                              <span class="l-title" data-truncate-tip="${escapeHtml(t.title)}">${escapeHtml(t.title)}</span>
-                              ${renderBrandChip(t)}
-                              <span class="prio-badge prio-${t.priority}">${PRIORITY_LABELS[t.priority] || t.priority}</span>
-                              <span class="l-assignee">${escapeHtml(assigneeLabel)}</span>
-                              <span class="l-due">${escapeHtml(due)}</span>
-                            </button>
-                          `;
-                        })
-                        .join("")
+                  isEmpty
+                    ? `<div class="l-empty">No tickets in ${escapeHtml(g.name)}</div>`
+                    : `${sortHeadersHtml}<div class="l-rows">${g.rows.map((t) => renderListRow(t, false)).join("")}</div>`
                 }
               </div>
             </div>
-          `;
-        })
-        .join("");
-    } else {
-      listBoard.innerHTML = statuses
-        .map((st) => {
-          const group = parents.filter((t) => Number(t.status_id) === Number(st.id));
-          return `
-            <div class="l-group app-card">
-              <div class="l-group-head">
-                <span class="k-col-dot" style="background:${st.color}"></span>
-                <strong>${escapeHtml(st.name)}</strong>
-                <span class="k-col-count">${group.length}</span>
-              </div>
-              ${
-                group.length === 0
-                  ? `<div class="l-empty">No tickets in this status</div>`
-                  : `<div class="l-rows">${group.map((t) => renderBrandListRow(t, false)).join("")}</div>`
-              }
-            </div>
-          `;
-        })
-        .join("");
-    }
+          </div>
+        `;
+      })
+      .join("");
   }
 
   function toIsoDate(d: Date): string {
@@ -1728,6 +1872,50 @@ function mount(config: BoardWorkspaceConfig) {
     });
   });
 
+  // List view toolbar controls
+  function syncListControlsUi() {
+    const groupBtns = document.querySelectorAll<HTMLButtonElement>("[data-list-group]");
+    groupBtns.forEach((b) => {
+      const active = b.dataset.listGroup === listPrefs.groupBy;
+      b.classList.toggle("is-active", active);
+    });
+    const ind = document.querySelector<HTMLElement>(".l-group-indicator");
+    const activeBtn = document.querySelector<HTMLButtonElement>("[data-list-group].is-active");
+    if (ind && activeBtn && activeBtn.offsetWidth > 0) {
+      ind.style.width = `${activeBtn.offsetWidth}px`;
+      ind.style.transform = `translateX(${activeBtn.offsetLeft}px)`;
+      ind.classList.add("is-ready");
+    }
+    const showClosedBtn = document.getElementById("list-show-closed");
+    if (showClosedBtn) {
+      showClosedBtn.classList.toggle("is-active", listPrefs.showClosed);
+      showClosedBtn.setAttribute("aria-pressed", String(listPrefs.showClosed));
+    }
+  }
+  syncListControlsUi();
+
+  document.querySelectorAll<HTMLButtonElement>("[data-list-group]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const g = btn.dataset.listGroup as "status" | "priority" | "assignee" | "brand" | undefined;
+      if (!g || g === listPrefs.groupBy) return;
+      saveListPrefs({ groupBy: g });
+      syncListControlsUi();
+      renderList();
+    });
+  });
+
+  const listSearchEl = document.getElementById("list-search") as HTMLInputElement | null;
+  listSearchEl?.addEventListener("input", () => {
+    listSearchQuery = listSearchEl.value.trim();
+    renderList();
+  });
+
+  document.getElementById("list-show-closed")?.addEventListener("click", () => {
+    saveListPrefs({ showClosed: !listPrefs.showClosed });
+    syncListControlsUi();
+    renderList();
+  });
+
   // Calendar Drag-and-Drop rescheduling
   let calDraggedTicketId: number | null = null;
   const viewCalPanel = document.getElementById("view-calendar");
@@ -1870,7 +2058,7 @@ function mount(config: BoardWorkspaceConfig) {
           ticket.status_name = nextSt.name;
           ticket.status_color = nextSt.color;
           ticket.status_slug = nextSt.slug;
-          renderCalendar();
+          renderActiveView();
           await fetch(`/api/app/tickets/${tid}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -1882,11 +2070,170 @@ function mount(config: BoardWorkspaceConfig) {
         return;
       }
 
+      const subToggle = target.closest?.("[data-list-sub-toggle]");
+      if (subToggle) {
+        e.stopPropagation();
+        const tid = Number(subToggle.getAttribute("data-list-sub-toggle"));
+        if (tid) {
+          const nextOpen = !expandedListSubs.has(tid);
+          if (nextOpen) expandedListSubs.add(tid);
+          else expandedListSubs.delete(tid);
+          subToggle.classList.toggle("is-open", nextOpen);
+          subToggle.setAttribute("title", nextOpen ? "Collapse subtasks" : "Expand subtasks");
+          const wrap = listBoard?.querySelector(`[data-list-sub-wrap="${tid}"]`);
+          wrap?.classList.toggle("is-open", nextOpen);
+        }
+        return;
+      }
+
+      const groupToggle = target.closest?.("[data-list-group-toggle]");
+      if (groupToggle) {
+        const key = groupToggle.getAttribute("data-list-group-toggle") || "";
+        const groupEl = groupToggle.closest(".l-group");
+        const isEmpty = groupEl?.getAttribute("data-list-empty") === "1";
+        if (key && groupEl) {
+          let nextCollapsed = false;
+          if (isEmpty) {
+            const nextExpanded = !expandedEmptyListGroups.has(key);
+            if (nextExpanded) expandedEmptyListGroups.add(key);
+            else expandedEmptyListGroups.delete(key);
+            nextCollapsed = !nextExpanded;
+          } else {
+            nextCollapsed = !collapsedListGroups.has(key);
+            if (nextCollapsed) collapsedListGroups.add(key);
+            else collapsedListGroups.delete(key);
+          }
+          groupEl.classList.toggle("is-collapsed", nextCollapsed);
+        }
+        return;
+      }
+
+      const sortBtn = target.closest?.("[data-list-sort]");
+      if (sortBtn) {
+        const col = sortBtn.getAttribute("data-list-sort") as "title" | "priority" | "assignee" | "due" | null;
+        if (col) {
+          if (listPrefs.sortBy === col) {
+            if (listPrefs.sortDir === "asc") saveListPrefs({ sortDir: "desc" });
+            else saveListPrefs({ sortBy: "position", sortDir: "asc" });
+          } else {
+            saveListPrefs({ sortBy: col, sortDir: "asc" });
+          }
+          renderList();
+        }
+        return;
+      }
+
+      const listAddBtn = target.closest?.("[data-list-add-status]");
+      if (listAddBtn && canCreate) {
+        e.stopPropagation();
+        const statusId = Number(listAddBtn.getAttribute("data-list-add-status"));
+        if (statusId) openNewTicketDock({ statusId });
+        return;
+      }
+
+      const prioBtn = target.closest?.("[data-list-prio-ticket]");
+      if (prioBtn && canEdit) {
+        e.stopPropagation();
+        const tid = Number(prioBtn.getAttribute("data-list-prio-ticket"));
+        const ticket = allTickets.find((t) => Number(t.id) === tid);
+        if (!ticket) return;
+        closeCalStatusMenu();
+
+        const rect = prioBtn.getBoundingClientRect();
+        const menu = document.createElement("div");
+        menu.className = "cal-status-menu";
+        menu.style.top = `${Math.min(window.innerHeight - 180, rect.bottom + 6)}px`;
+        menu.style.left = `${Math.min(window.innerWidth - 170, rect.left)}px`;
+        const prioOpts: Array<{ key: "urgent" | "high" | "medium" | "low"; label: string; color: string }> = [
+          { key: "urgent", label: "Urgent", color: "#ef4444" },
+          { key: "high", label: "High", color: "#f97316" },
+          { key: "medium", label: "Medium", color: "#eab308" },
+          { key: "low", label: "Low", color: "#64748b" },
+        ];
+        menu.innerHTML = prioOpts
+          .map(
+            (p) => `
+            <button type="button" class="cal-status-opt ${String(ticket.priority || "medium").toLowerCase() === p.key ? "is-current" : ""}" data-prio-pick="${p.key}">
+              <span class="cal-status-dot" style="background:${p.color}"></span>
+              <span>${p.label}</span>
+            </button>
+          `
+          )
+          .join("");
+        menu.addEventListener("click", async (ev) => {
+          const optBtn = (ev.target as Element | null)?.closest?.("[data-prio-pick]");
+          if (!optBtn) return;
+          const nextPrio = optBtn.getAttribute("data-prio-pick") as "urgent" | "high" | "medium" | "low";
+          closeCalStatusMenu();
+          if (!nextPrio) return;
+          ticket.priority = nextPrio;
+          renderActiveView();
+          await fetch(`/api/app/tickets/${tid}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ priority: nextPrio }),
+          });
+        });
+        document.body.appendChild(menu);
+        activeCalStatusMenu = menu;
+        return;
+      }
+
+      const dueBtn = target.closest?.("[data-list-due-ticket]");
+      if (dueBtn && canEdit) {
+        e.stopPropagation();
+        const tid = Number(dueBtn.getAttribute("data-list-due-ticket"));
+        const ticket = allTickets.find((t) => Number(t.id) === tid);
+        if (!ticket) return;
+        closeCalStatusMenu();
+
+        const rect = dueBtn.getBoundingClientRect();
+        const menu = document.createElement("div");
+        menu.className = "cal-status-menu";
+        menu.style.padding = "8px";
+        menu.style.top = `${Math.min(window.innerHeight - 100, rect.bottom + 6)}px`;
+        menu.style.left = `${Math.min(window.innerWidth - 190, rect.left)}px`;
+        const curDate = ticket.due_date ? String(ticket.due_date).slice(0, 10) : "";
+        menu.innerHTML = `
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input type="date" class="l-inline-date-input" value="${escapeHtml(curDate)}" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);border-radius:6px;color:#fff;padding:4px 6px;font-size:12px;" />
+            <button type="button" class="cal-status-opt" data-due-clear="1" style="width:auto;padding:4px 8px;">Clear</button>
+          </div>
+        `;
+        const input = menu.querySelector<HTMLInputElement>(".l-inline-date-input");
+        const applyDue = async (val: string | null) => {
+          closeCalStatusMenu();
+          ticket.due_date = val;
+          renderActiveView();
+          await fetch(`/api/app/tickets/${tid}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ dueDate: val }),
+          });
+        };
+        input?.addEventListener("change", () => applyDue(input.value || null));
+        menu.querySelector("[data-due-clear]")?.addEventListener("click", () => applyDue(null));
+        document.body.appendChild(menu);
+        activeCalStatusMenu = menu;
+        input?.focus();
+        return;
+      }
+
       const trigger = target.closest?.("[data-ticket-id]");
       if (!trigger) return;
       if (!trigger.closest("#view-kanban, #view-list, #view-calendar")) return;
       const tid = Number(trigger.getAttribute("data-ticket-id"));
       if (tid) openDrawer(tid);
+    },
+    { signal }
+  );
+
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape" && activeCalStatusMenu) {
+        closeCalStatusMenu();
+      }
     },
     { signal }
   );
@@ -1910,6 +2257,7 @@ function mount(config: BoardWorkspaceConfig) {
         target.closest(".cal-sd-card") ||
         target.closest(".cal-status-menu") ||
         target.closest(".cal-quick-add") ||
+        target.closest(".l-group-add") ||
         target.closest("#btn-new-ticket") ||
         target.closest(".sb-ticket-link") ||
         target.closest(".app-cselect-menu")

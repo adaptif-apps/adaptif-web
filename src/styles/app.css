@@ -726,6 +726,7 @@ html:has(.app-body)::-webkit-scrollbar-track {
 }
 
 .k-col {
+  position: relative;
   flex: 1 0 245px;
   min-width: 245px;
   min-height: calc(100vh - 158px);
@@ -738,10 +739,12 @@ html:has(.app-body)::-webkit-scrollbar-track {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow: hidden;
   transition:
-    flex-basis 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    min-width 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    width 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    flex-basis 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     background 0.18s ease,
     border-color 0.18s ease;
 }
@@ -750,6 +753,8 @@ html:has(.app-body)::-webkit-scrollbar-track {
   flex: 0 0 46px;
   min-width: 46px;
   width: 46px;
+  min-height: 0;
+  align-self: flex-start;
   padding: 14px 6px;
   align-items: center;
   cursor: pointer;
@@ -771,8 +776,7 @@ html:has(.app-body)::-webkit-scrollbar-track {
   gap: 10px;
   padding: 0;
   margin-right: 0;
-  border-bottom: none;
-  flex: 1;
+  border-bottom-color: transparent;
 }
 
 .k-col.is-collapsed .k-col-name {
@@ -781,6 +785,17 @@ html:has(.app-body)::-webkit-scrollbar-track {
   white-space: nowrap;
   letter-spacing: 0.02em;
   color: var(--color-text-secondary);
+  flex: 0 1 auto;
+}
+
+.k-col.is-collapsed .k-col-collapse-btn {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .k-col.is-collapsed .k-col-cards {
@@ -799,7 +814,8 @@ html:has(.app-body)::-webkit-scrollbar-track {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  flex-shrink: 0;
+  transition: opacity 0.16s ease, background 0.15s ease, color 0.15s ease;
 }
 
 .k-col-collapse-btn:hover {
@@ -813,7 +829,8 @@ html:has(.app-body)::-webkit-scrollbar-track {
   gap: 8px;
   padding: 4px 4px 8px;
   margin-right: 6px;
-  border-bottom: var(--border-hairline);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  transition: border-bottom-color 0.22s ease, padding 0.22s ease;
 }
 
 .k-col-dot {
@@ -826,7 +843,41 @@ html:has(.app-body)::-webkit-scrollbar-track {
 .k-col-name {
   font-size: 0.88rem;
   font-weight: 600;
-  flex: 1;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  transform-origin: center center;
+}
+
+.k-col:not(.is-collapsed) .k-col-name.is-editable {
+  cursor: text;
+  border-radius: 5px;
+  padding: 1px 5px;
+  margin-left: -5px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.k-col:not(.is-collapsed) .k-col-name.is-editable:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.k-col-name-input {
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(72, 200, 255, 0.5);
+  border-radius: 6px;
+  padding: 1px 6px;
+  margin-left: -5px;
+  min-width: 70px;
+  max-width: 155px;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(72, 200, 255, 0.14);
+}
+
+.k-col:not(.is-collapsed) .k-col-name + * {
+  margin-left: auto;
 }
 
 .k-col-count {

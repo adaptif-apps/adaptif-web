@@ -273,6 +273,7 @@ function mount(config: BoardWorkspaceConfig) {
   }
 
   const expandedEmptyCols = new Set<string>();
+  const collapsedNonEmptyCols = new Set<string>();
 
   function renderKanban() {
     if (!kanbanBoard) return;
@@ -282,16 +283,14 @@ function mount(config: BoardWorkspaceConfig) {
       ? canonicalCols
           .map((col) => {
             const colTickets = parents.filter((t) => getTicketSlug(t) === col.slug);
-            const isCollapsed = colTickets.length === 0 && !expandedEmptyCols.has(col.slug);
-            const collapseBtn =
-              colTickets.length === 0 && !isCollapsed
-                ? `<button type="button" class="k-col-collapse-btn" data-col-collapse="${col.slug}" title="Collapse empty column" aria-label="Collapse empty column"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg></button>`
-                : "";
+            const isEmpty = colTickets.length === 0;
+            const isCollapsed = isEmpty ? !expandedEmptyCols.has(col.slug) : collapsedNonEmptyCols.has(col.slug);
+            const collapseBtn = `<button type="button" class="k-col-collapse-btn" data-col-collapse="${col.slug}" title="Collapse column" aria-label="Collapse column"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg></button>`;
             return `
-              <div class="k-col ${isCollapsed ? "is-collapsed" : ""}" data-status-slug="${col.slug}" data-col-key="${col.slug}" ${isCollapsed ? 'title="Click to expand"' : ""}>
+              <div class="k-col ${isCollapsed ? "is-collapsed" : ""}" data-status-slug="${col.slug}" data-col-key="${col.slug}" data-col-empty="${isEmpty ? "1" : "0"}" ${isCollapsed ? 'title="Click to expand"' : ""}>
                 <div class="k-col-head">
                   <span class="k-col-dot ${canEdit ? "is-editable" : ""}" data-status-slug="${col.slug}" style="background:${col.color}" ${canEdit ? 'title="Change status color"' : ""}></span>
-                  <span class="k-col-name">${escapeHtml(col.name)}</span>
+                  <span class="k-col-name ${canEdit ? "is-editable" : ""}" data-status-slug="${col.slug}" ${canEdit ? 'title="Click to rename status"' : ""}>${escapeHtml(col.name)}</span>
                   ${collapseBtn}
                   <span class="k-col-count">${colTickets.length}</span>
                 </div>
@@ -306,16 +305,14 @@ function mount(config: BoardWorkspaceConfig) {
           .map((st) => {
             const colTickets = parents.filter((t) => Number(t.status_id) === Number(st.id));
             const colKey = String(st.id);
-            const isCollapsed = colTickets.length === 0 && !expandedEmptyCols.has(colKey);
-            const collapseBtn =
-              colTickets.length === 0 && !isCollapsed
-                ? `<button type="button" class="k-col-collapse-btn" data-col-collapse="${colKey}" title="Collapse empty column" aria-label="Collapse empty column"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg></button>`
-                : "";
+            const isEmpty = colTickets.length === 0;
+            const isCollapsed = isEmpty ? !expandedEmptyCols.has(colKey) : collapsedNonEmptyCols.has(colKey);
+            const collapseBtn = `<button type="button" class="k-col-collapse-btn" data-col-collapse="${colKey}" title="Collapse column" aria-label="Collapse column"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg></button>`;
             return `
-              <div class="k-col ${isCollapsed ? "is-collapsed" : ""}" data-status-id="${st.id}" data-col-key="${colKey}" ${isCollapsed ? 'title="Click to expand"' : ""}>
+              <div class="k-col ${isCollapsed ? "is-collapsed" : ""}" data-status-id="${st.id}" data-col-key="${colKey}" data-col-empty="${isEmpty ? "1" : "0"}" ${isCollapsed ? 'title="Click to expand"' : ""}>
                 <div class="k-col-head">
                   <span class="k-col-dot ${canEdit ? "is-editable" : ""}" data-status-id="${st.id}" style="background:${st.color}" ${canEdit ? 'title="Change status color"' : ""}></span>
-                  <span class="k-col-name">${escapeHtml(st.name)}</span>
+                  <span class="k-col-name ${canEdit ? "is-editable" : ""}" data-status-id="${st.id}" ${canEdit ? 'title="Click to rename status"' : ""}>${escapeHtml(st.name)}</span>
                   ${collapseBtn}
                   <span class="k-col-count">${colTickets.length}</span>
                 </div>
@@ -398,6 +395,83 @@ function mount(config: BoardWorkspaceConfig) {
       });
     });
 
+    kanbanBoard.querySelectorAll<HTMLElement>(".k-col-name.is-editable").forEach((nameEl) => {
+      nameEl.addEventListener("click", (e) => {
+        const colEl = nameEl.closest<HTMLElement>(".k-col");
+        if (!colEl || colEl.classList.contains("is-collapsed")) return;
+        e.stopPropagation();
+        if (nameEl.querySelector("input")) return;
+
+        const currentName = (nameEl.textContent || "").trim();
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "k-col-name-input";
+        input.maxLength = 40;
+        input.value = currentName;
+        nameEl.replaceWith(input);
+        input.focus();
+        input.select();
+
+        let done = false;
+        const finish = async (commit: boolean) => {
+          if (done) return;
+          done = true;
+          const nextName = commit ? input.value.trim().slice(0, 40) : "";
+          const finalName = nextName || currentName;
+          nameEl.textContent = finalName;
+          input.replaceWith(nameEl);
+          if (!commit || !nextName || nextName === currentName) return;
+
+          if (isGlobal) {
+            const slug = nameEl.dataset.statusSlug;
+            const colObj = canonicalCols.find((c) => c.slug === slug);
+            const matching = statuses.filter((s) => String(s.slug).toLowerCase() === slug);
+            if (colObj) colObj.name = finalName;
+            matching.forEach((s) => {
+              s.name = finalName;
+            });
+            allTickets.forEach((t) => {
+              if (getTicketSlug(t) === slug) t.status_name = finalName;
+            });
+            await Promise.all(
+              matching.map((s) =>
+                fetch(`/api/app/statuses/${s.id}`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ name: finalName }),
+                })
+              )
+            );
+          } else {
+            const sid = Number(nameEl.dataset.statusId);
+            const st = statuses.find((s) => Number(s.id) === sid);
+            if (st) st.name = finalName;
+            allTickets.forEach((t) => {
+              if (Number(t.status_id) === sid) t.status_name = finalName;
+            });
+            if (sid) {
+              await fetch(`/api/app/statuses/${sid}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: finalName }),
+              });
+            }
+          }
+        };
+
+        input.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            finish(true);
+          } else if (ev.key === "Escape") {
+            ev.preventDefault();
+            finish(false);
+          }
+        });
+        input.addEventListener("blur", () => finish(true));
+      });
+    });
+
     const addTrig = document.getElementById("k-add-col-trigger");
     const addForm = document.getElementById("k-add-col-form");
     const addInput = document.getElementById("k-add-col-name") as HTMLInputElement | null;
@@ -452,16 +526,209 @@ function mount(config: BoardWorkspaceConfig) {
       }
     });
 
-    // Collapse / Expand empty columns
-    kanbanBoard.querySelectorAll<HTMLElement>(".k-col.is-collapsed").forEach((colEl) => {
+    // Collapse / Expand columns with smooth morph & zero DOM rebuild
+    const morphKanbanCol = (colEl: HTMLElement, nextCollapsed: boolean) => {
+      const key = colEl.dataset.colKey;
+      if (!key) return;
+      const isEmpty = colEl.dataset.colEmpty === "1";
+      if (isEmpty) {
+        if (nextCollapsed) expandedEmptyCols.delete(key);
+        else expandedEmptyCols.add(key);
+      } else {
+        if (nextCollapsed) collapsedNonEmptyCols.add(key);
+        else collapsedNonEmptyCols.delete(key);
+      }
+
+      const dot = colEl.querySelector<HTMLElement>(".k-col-dot");
+      const name = colEl.querySelector<HTMLElement>(".k-col-name");
+      const count = colEl.querySelector<HTMLElement>(".k-col-count");
+      const colHead = colEl.querySelector<HTMLElement>(".k-col-head");
+      const collapseBtn = colEl.querySelector<HTMLElement>(".k-col-collapse-btn");
+      const cardsEl = colEl.querySelector<HTMLElement>(".k-col-cards");
+      const parts = [dot, name, count].filter((el): el is HTMLElement => Boolean(el));
+
+      // Clear any previous in-flight morph styles
+      colEl.style.transition = "none";
+      colEl.style.width = "";
+      colEl.style.flex = "";
+      colEl.style.flexBasis = "";
+      colEl.style.minWidth = "";
+      colEl.style.minHeight = "";
+      colEl.style.height = "";
+      if (colHead) {
+        colHead.style.transition = "none";
+        colHead.style.height = "";
+      }
+      if (collapseBtn) {
+        collapseBtn.style.transition = "none";
+        collapseBtn.style.position = "";
+        collapseBtn.style.left = "";
+        collapseBtn.style.top = "";
+        collapseBtn.style.margin = "";
+        collapseBtn.style.opacity = "";
+      }
+      parts.forEach((el) => {
+        el.style.transition = "none";
+        el.style.position = "";
+        el.style.left = "";
+        el.style.top = "";
+        el.style.margin = "";
+        el.style.transform = "";
+      });
+      void colEl.offsetWidth;
+
+      // Measure FIRST state (relative to colEl)
+      const firstColRect = colEl.getBoundingClientRect();
+      const firstRel = new Map<HTMLElement, { cx: number; cy: number }>();
+      parts.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        firstRel.set(el, {
+          cx: r.left - firstColRect.left + r.width / 2,
+          cy: r.top - firstColRect.top + r.height / 2,
+        });
+      });
+
+      // Measure LAST state (relative to colEl padding-box) without transition
+      colEl.classList.toggle("is-collapsed", nextCollapsed);
+      void colEl.offsetWidth;
+      const lastColRect = colEl.getBoundingClientRect();
+      const lastHeadHeight = colHead ? colHead.getBoundingClientRect().height : 0;
+      const padLeft = colEl.clientLeft;
+      const padTop = colEl.clientTop;
+      const collapseBtnLast =
+        collapseBtn && !nextCollapsed
+          ? (() => {
+              const r = collapseBtn.getBoundingClientRect();
+              return {
+                left: r.left - lastColRect.left - padLeft,
+                top: r.top - lastColRect.top - padTop,
+              };
+            })()
+          : null;
+      const lastRel = new Map<HTMLElement, { left: number; top: number; cx: number; cy: number }>();
+      parts.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        lastRel.set(el, {
+          left: r.left - lastColRect.left - padLeft,
+          top: r.top - lastColRect.top - padTop,
+          cx: r.left - lastColRect.left + r.width / 2,
+          cy: r.top - lastColRect.top + r.height / 2,
+        });
+      });
+
+      // Lock colEl at FIRST size while already in target collapsed class, and pin parts at FIRST coords
+      colEl.style.flex = "0 0 auto";
+      colEl.style.width = `${firstColRect.width}px`;
+      colEl.style.minWidth = `${firstColRect.width}px`;
+      colEl.style.minHeight = `${firstColRect.height}px`;
+      colEl.style.height = `${firstColRect.height}px`;
+      if (colHead && !nextCollapsed && lastHeadHeight > 0) {
+        colHead.style.height = `${lastHeadHeight}px`;
+      }
+      if (collapseBtn && !nextCollapsed && collapseBtnLast) {
+        collapseBtn.style.position = "absolute";
+        collapseBtn.style.left = `${collapseBtnLast.left}px`;
+        collapseBtn.style.top = `${collapseBtnLast.top}px`;
+        collapseBtn.style.margin = "0";
+        collapseBtn.style.opacity = "0";
+      }
+      if (cardsEl && !nextCollapsed && !isEmpty) {
+        cardsEl.style.transition = "none";
+        cardsEl.style.opacity = "0";
+      }
+      if (nextCollapsed) colEl.setAttribute("title", "Click to expand");
+      else colEl.removeAttribute("title");
+
+      parts.forEach((el) => {
+        const f = firstRel.get(el)!;
+        const l = lastRel.get(el)!;
+        el.style.position = "absolute";
+        el.style.left = `${l.left}px`;
+        el.style.top = `${l.top}px`;
+        el.style.margin = "0";
+        const dx = f.cx - l.cx;
+        const dy = f.cy - l.cy;
+        const rot = el === name ? ` rotate(${nextCollapsed ? -90 : 90}deg)` : "";
+        el.style.transform = `translate3d(${dx}px, ${dy}px, 0)${rot}`;
+      });
+      void colEl.offsetWidth;
+
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        colEl.removeEventListener("transitionend", onEnd);
+        colEl.style.transition = "";
+        colEl.style.flex = "";
+        colEl.style.width = "";
+        colEl.style.minWidth = "";
+        colEl.style.minHeight = "";
+        colEl.style.height = "";
+        if (colHead) {
+          colHead.style.transition = "";
+          colHead.style.height = "";
+        }
+        if (collapseBtn) {
+          collapseBtn.style.transition = "";
+          collapseBtn.style.position = "";
+          collapseBtn.style.left = "";
+          collapseBtn.style.top = "";
+          collapseBtn.style.margin = "";
+          collapseBtn.style.opacity = "";
+        }
+        if (cardsEl) {
+          cardsEl.style.transition = "";
+          cardsEl.style.opacity = "";
+        }
+        parts.forEach((el) => {
+          el.style.transition = "";
+          el.style.position = "";
+          el.style.left = "";
+          el.style.top = "";
+          el.style.margin = "";
+          el.style.transform = "";
+        });
+      };
+      const onEnd = (ev: TransitionEvent) => {
+        if (ev.target === colEl && ev.propertyName === "width") cleanup();
+      };
+      colEl.addEventListener("transitionend", onEnd);
+
+      // Start column & parts morph on the exact same animation frame
+      requestAnimationFrame(() => {
+        const ease = "300ms cubic-bezier(0.22, 1, 0.36, 1)";
+        colEl.style.transition = `width ${ease}, min-width ${ease}, min-height ${ease}, height ${ease}, padding ${ease}, background 0.18s ease, border-color 0.18s ease`;
+        colEl.style.width = `${lastColRect.width}px`;
+        colEl.style.minWidth = `${lastColRect.width}px`;
+        colEl.style.minHeight = `${lastColRect.height}px`;
+        colEl.style.height = `${lastColRect.height}px`;
+
+        if (collapseBtn && !nextCollapsed) {
+          collapseBtn.style.transition = "opacity 160ms ease 140ms";
+          collapseBtn.style.opacity = "1";
+        }
+        if (cardsEl && !nextCollapsed && !isEmpty) {
+          cardsEl.style.transition = "opacity 180ms ease 110ms";
+          cardsEl.style.opacity = "1";
+        }
+
+        parts.forEach((el) => {
+          el.style.transition = `transform ${ease}`;
+          el.style.transform = "translate3d(0, 0, 0) rotate(0deg)";
+        });
+
+        window.setTimeout(cleanup, 380);
+      });
+    };
+
+    kanbanBoard.querySelectorAll<HTMLElement>(".k-col").forEach((colEl) => {
       colEl.addEventListener("click", (e) => {
+        if (!colEl.classList.contains("is-collapsed")) return;
         if ((e.target as Element | null)?.closest(".k-col-dot.is-editable")) return;
-        const key = colEl.dataset.colKey;
-        if (!key) return;
-        expandedEmptyCols.add(key);
-        renderKanban();
+        morphKanbanCol(colEl, false);
       });
       colEl.addEventListener("dragover", (e) => {
+        if (!colEl.classList.contains("is-collapsed")) return;
         e.preventDefault();
         colEl.classList.add("is-drag-over");
       });
@@ -469,10 +736,14 @@ function mount(config: BoardWorkspaceConfig) {
         colEl.classList.remove("is-drag-over");
       });
       colEl.addEventListener("drop", (e) => {
+        if (!colEl.classList.contains("is-collapsed")) return;
         e.preventDefault();
         colEl.classList.remove("is-drag-over");
         const key = colEl.dataset.colKey;
-        if (key) expandedEmptyCols.add(key);
+        if (key) {
+          if (colEl.dataset.colEmpty === "1") expandedEmptyCols.add(key);
+          else collapsedNonEmptyCols.delete(key);
+        }
         const cardsDrop = colEl.querySelector<HTMLElement>(".k-col-cards");
         if (cardsDrop) {
           cardsDrop.dispatchEvent(new DragEvent("drop", { bubbles: true, dataTransfer: e.dataTransfer }));
@@ -483,10 +754,9 @@ function mount(config: BoardWorkspaceConfig) {
     kanbanBoard.querySelectorAll<HTMLElement>("[data-col-collapse]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
-        const key = btn.getAttribute("data-col-collapse");
-        if (!key) return;
-        expandedEmptyCols.delete(key);
-        renderKanban();
+        const colEl = btn.closest<HTMLElement>(".k-col");
+        if (!colEl) return;
+        morphKanbanCol(colEl, true);
       });
     });
 

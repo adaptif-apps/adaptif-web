@@ -38,6 +38,9 @@ export interface TicketViewOptions {
   container: HTMLElement;
   detail: any;
   statuses: any[];
+  allStatuses?: any[];
+  brandsList?: any[];
+  isNew?: boolean;
   membersList: any[];
   userRole: string;
   canCreate: boolean;
@@ -48,6 +51,7 @@ export interface TicketViewOptions {
   mode: "panel" | "expanded";
   onClose?: () => void;
   onModeChange?: (nextMode: "panel" | "expanded", ticketId: number) => void;
+  onTicketCreated?: (newTicket: any) => void;
   onTicketUpdated?: (updatedTicket: any) => void;
   onTicketDeleted?: (ticketId: number) => void;
   onOpenSubTicket?: (subId: number) => void;
@@ -60,6 +64,9 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
     container,
     detail,
     statuses,
+    allStatuses,
+    brandsList,
+    isNew,
     membersList,
     userRole,
     canCreate,
@@ -69,6 +76,7 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
     clientName,
     onClose,
     onModeChange,
+    onTicketCreated,
     onTicketUpdated,
     onTicketDeleted,
     onOpenSubTicket,
@@ -77,7 +85,10 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
   } = opts;
 
   const ticket = detail.ticket || {};
-  const ticketId = Number(ticket.id);
+  const ticketId = Number(ticket.id || 0);
+  const isNewDraft = Boolean(isNew) || !ticketId;
+  let liveTicketId = ticketId;
+  const allowEdit = isNewDraft ? canCreate : canEdit;
   const subTickets = Array.isArray(detail.subTickets) ? detail.subTickets : [];
   const comments = Array.isArray(detail.comments) ? detail.comments : [];
   const attachments = Array.isArray(detail.attachments) ? detail.attachments : [];
@@ -241,7 +252,7 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
           </div>
           <div class="tfs-actions">
             ${
-              canDelete
+              canDelete && !isNewDraft
                 ? `<button id="utv-delete-btn" type="button" class="app-btn-ghost" style="color:#fca5a5;border-color:rgba(239,68,68,0.35);">Delete</button>`
                 : ""
             }
@@ -252,20 +263,35 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
           <div class="tfs-client-line">
             ${clientCrumbHtml}
           </div>
-          <input name="title" type="text" class="tfs-title-bare" value="${esc(ticket.title)}" aria-label="Ticket title" ${canEdit ? "" : "disabled"} />
+          <input name="title" type="text" class="tfs-title-bare" value="${esc(ticket.title || "")}" placeholder="New ticket title..." aria-label="Ticket title" ${allowEdit ? "" : "disabled"} />
 
           <div class="tfs-props-strip">
+            ${
+              isNewDraft && Array.isArray(brandsList) && brandsList.length > 0
+                ? `<div class="tfs-prop-item">
+                    <label class="tfs-prop-label">Brand</label>
+                    <select name="clientId" id="utv-brand-select" class="app-select tfs-prop-control">
+                      ${brandsList
+                        .map(
+                          (b: any) =>
+                            `<option value="${b.id}" ${Number(b.id) === Number(ticket.client_id) ? "selected" : ""}>${esc(b.account_name ? `${b.account_name} › ${b.name}` : b.name)}</option>`
+                        )
+                        .join("")}
+                    </select>
+                  </div>`
+                : ""
+            }
             <div class="tfs-prop-item">
               <label class="tfs-prop-label">Status</label>
-              <select name="statusId" class="app-select tfs-prop-control" ${canEdit ? "" : "disabled"}>
+              <select name="statusId" id="utv-status-select" class="app-select tfs-prop-control" ${allowEdit ? "" : "disabled"}>
                 ${statuses.map((s) => `<option value="${s.id}" ${Number(s.id) === Number(ticket.status_id) ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
               </select>
             </div>
             <div class="tfs-prop-item">
               <label class="tfs-prop-label">Priority</label>
-              <select name="priority" class="app-select tfs-prop-control" ${canEdit ? "" : "disabled"}>
+              <select name="priority" class="app-select tfs-prop-control" ${allowEdit ? "" : "disabled"}>
                 <option value="low" ${ticket.priority === "low" ? "selected" : ""}>Low</option>
-                <option value="medium" ${ticket.priority === "medium" ? "selected" : ""}>Medium</option>
+                <option value="medium" ${!ticket.priority || ticket.priority === "medium" ? "selected" : ""}>Medium</option>
                 <option value="high" ${ticket.priority === "high" ? "selected" : ""}>High</option>
                 <option value="urgent" ${ticket.priority === "urgent" ? "selected" : ""}>Urgent</option>
               </select>
@@ -273,7 +299,7 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
             <div class="tfs-prop-item tfs-prop-assignees">
               <label class="tfs-prop-label">Assignees</label>
               <div class="tfs-multi-assignee" id="utv-assignees-wrap">
-                <button type="button" id="utv-assignees-trigger" class="app-input tfs-assignees-trigger" ${canEdit ? "" : "disabled"} aria-expanded="false">
+                <button type="button" id="utv-assignees-trigger" class="app-input tfs-assignees-trigger" ${allowEdit ? "" : "disabled"} aria-expanded="false">
                   <span id="utv-assignees-chips" class="tfs-assignees-chips"></span>
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </button>
@@ -294,15 +320,15 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
             <div class="tfs-prop-item tfs-prop-dt">
               <label class="tfs-prop-label">Start</label>
               <div class="dt-input-pair">
-                <input name="startDate" type="date" class="app-input tfs-prop-control" value="${startVal}" ${canEdit ? "" : "disabled"} />
-                <input name="startTime" type="time" class="app-input tfs-prop-control dt-time-input" value="${esc(startTimeVal)}" aria-label="Start time" ${canEdit ? "" : "disabled"} />
+                <input name="startDate" type="date" class="app-input tfs-prop-control" value="${startVal}" ${allowEdit ? "" : "disabled"} />
+                <input name="startTime" type="time" class="app-input tfs-prop-control dt-time-input" value="${esc(startTimeVal)}" aria-label="Start time" ${allowEdit ? "" : "disabled"} />
               </div>
             </div>
             <div class="tfs-prop-item tfs-prop-dt">
               <label class="tfs-prop-label">Due</label>
               <div class="dt-input-pair">
-                <input name="dueDate" type="date" class="app-input tfs-prop-control" value="${dueVal}" ${canEdit ? "" : "disabled"} />
-                <input name="dueTime" type="time" class="app-input tfs-prop-control dt-time-input" value="${esc(dueTimeVal)}" aria-label="Due time" ${canEdit ? "" : "disabled"} />
+                <input name="dueDate" type="date" class="app-input tfs-prop-control" value="${dueVal}" ${allowEdit ? "" : "disabled"} />
+                <input name="dueTime" type="time" class="app-input tfs-prop-control dt-time-input" value="${esc(dueTimeVal)}" aria-label="Due time" ${allowEdit ? "" : "disabled"} />
               </div>
             </div>
           </div>
@@ -540,14 +566,33 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
     editForm?.dispatchEvent(new Event("utv:flush"));
     onClose?.();
   });
-  if (editForm && canEdit) {
+  if (editForm && allowEdit) {
+    if (isNewDraft) {
+      const titleInput = editForm.querySelector<HTMLInputElement>('input[name="title"]');
+      requestAnimationFrame(() => titleInput?.focus());
+
+      const brandSel = editForm.querySelector<HTMLSelectElement>("#utv-brand-select");
+      const statusSel = editForm.querySelector<HTMLSelectElement>("#utv-status-select");
+      if (brandSel && statusSel && Array.isArray(allStatuses)) {
+        brandSel.addEventListener("change", () => {
+          const cid = Number(brandSel.value);
+          const brandList = allStatuses.filter((s) => Number(s.client_id) === cid);
+          const list = brandList.length ? brandList : allStatuses.filter((s) => s.client_id == null);
+          statusSel.innerHTML = list
+            .map((s, i) => `<option value="${s.id}" ${i === 0 ? "selected" : ""}>${esc(s.name)}</option>`)
+            .join("");
+          statusSel.dispatchEvent(new Event("change"));
+        });
+      }
+    }
+
     let saveTimer: number | null = null;
     let isSaving = false;
     let queuedSave = false;
     let lastSavedJson = JSON.stringify({
       title: ticket.title || "",
       description: ticket.description || "",
-      statusId: Number(ticket.status_id),
+      statusId: Number(ticket.status_id || 0),
       priority: ticket.priority || "medium",
       assigneeIds: selectedAssigneeIds,
       startDate: startVal || null,
@@ -560,8 +605,10 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
       const fd = new FormData(editForm);
       const sDate = fd.get("startDate") ? String(fd.get("startDate")) : null;
       const dDate = fd.get("dueDate") ? String(fd.get("dueDate")) : null;
+      const rawTitle = String(fd.get("title") || "").trim();
       return {
-        title: String(fd.get("title") || "").trim() || ticket.title,
+        clientId: fd.get("clientId") ? Number(fd.get("clientId")) : Number(ticket.client_id || 0),
+        title: isNewDraft && !liveTicketId ? rawTitle : rawTitle || ticket.title,
         description: String(fd.get("description") || ""),
         statusId: Number(fd.get("statusId")),
         priority: String(fd.get("priority") || "medium"),
@@ -582,7 +629,11 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
         queuedSave = true;
         return;
       }
-      const nextJson = JSON.stringify(readPayload());
+      const payload = readPayload();
+      if (!liveTicketId && !payload.title) {
+        return;
+      }
+      const nextJson = JSON.stringify(payload);
       if (nextJson === lastSavedJson) return;
 
       isSaving = true;
@@ -590,21 +641,43 @@ export function renderUnifiedTicketView(opts: TicketViewOptions) {
       if (saveStatus && saveStatus.textContent) saveStatus.textContent = "";
 
       try {
-        const r = await fetch(`/api/app/tickets/${ticketId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: nextJson,
-          keepalive,
-        });
-        const d = await r.json().catch(() => ({}));
-        if (r.ok && d.ticket) {
-          onInvalidateCache?.(ticketId);
-          onTicketUpdated?.(d.ticket);
+        if (!liveTicketId) {
+          const r = await fetch("/api/app/tickets", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: nextJson,
+            keepalive,
+          });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d.ticket) {
+            liveTicketId = Number(d.ticket.id);
+            ticket.id = liveTicketId;
+            ticket.title = d.ticket.title;
+            onTicketCreated?.(d.ticket);
+          } else {
+            lastSavedJson = "";
+            if (saveStatus) {
+              saveStatus.textContent = "Could not create";
+              saveStatus.style.color = "#fca5a5";
+            }
+          }
         } else {
-          lastSavedJson = "";
-          if (saveStatus) {
-            saveStatus.textContent = "Sync failed";
-            saveStatus.style.color = "#fca5a5";
+          const r = await fetch(`/api/app/tickets/${liveTicketId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: nextJson,
+            keepalive,
+          });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d.ticket) {
+            onInvalidateCache?.(liveTicketId);
+            onTicketUpdated?.(d.ticket);
+          } else {
+            lastSavedJson = "";
+            if (saveStatus) {
+              saveStatus.textContent = "Sync failed";
+              saveStatus.style.color = "#fca5a5";
+            }
           }
         }
       } catch {

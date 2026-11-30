@@ -1,0 +1,126 @@
+---
+interface Props {
+  isGlobal?: boolean;
+  canCreate?: boolean;
+}
+const { isGlobal = false, canCreate = false } = Astro.props;
+---
+
+<section id="view-calendar" class="view-panel" hidden>
+  <div class="cal-toolbar">
+    <div class="cal-toolbar-left">
+      <button id="cal-today" type="button" class="app-btn-ghost cal-btn-compact">Today</button>
+      <div class="cal-period-group" role="group" aria-label="Calendar period">
+        <span class="cal-period-indicator" aria-hidden="true"></span>
+        <button type="button" class="cal-period-btn" data-cal-period="day">Day</button>
+        <button type="button" class="cal-period-btn" data-cal-period="4days">4 Days</button>
+        <button type="button" class="cal-period-btn" data-cal-period="week">Week</button>
+        <button type="button" class="cal-period-btn is-active" data-cal-period="month">Month</button>
+      </div>
+      <div class="cal-nav-group">
+        <button id="cal-prev" type="button" class="app-btn-ghost cal-icon-btn" aria-label="Previous period" title="Previous">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <h2 id="cal-month-label" class="cal-month-label"></h2>
+        <button id="cal-next" type="button" class="app-btn-ghost cal-icon-btn" aria-label="Next period" title="Next">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="cal-toolbar-right">
+      <div class="cal-search-wrap">
+        <svg class="cal-search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="cal-search" type="search" class="cal-search-input" placeholder="Search tasks..." aria-label="Search calendar tasks" />
+      </div>
+
+      <div class="cal-customize-wrap">
+        <button id="cal-customize-btn" type="button" class="app-btn-ghost cal-btn-compact" aria-expanded="false" aria-controls="cal-customize-popover">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Customize</span>
+        </button>
+
+        <div id="cal-customize-popover" class="cal-customize-popover" hidden>
+          <div class="cal-pop-title">Calendar settings</div>
+
+          <div class="cal-pop-row">
+            <span class="cal-pop-label">Color tasks by</span>
+            <div class="cal-seg-mini" role="group" aria-label="Color tasks by">
+              <button type="button" class="cal-seg-btn is-active" data-cal-color="status">Status</button>
+              <button type="button" class="cal-seg-btn" data-cal-color={isGlobal ? "brand" : "priority"}>{isGlobal ? "Brand" : "Priority"}</button>
+            </div>
+          </div>
+
+          <div class="cal-pop-row">
+            <span class="cal-pop-label">Time format</span>
+            <div class="cal-seg-mini" role="group" aria-label="Time format">
+              <button type="button" class="cal-seg-btn is-active" data-cal-timefmt="12h">12h</button>
+              <button type="button" class="cal-seg-btn" data-cal-timefmt="24h">24h</button>
+            </div>
+          </div>
+
+          <label class="cal-switch-row">
+            <span>Show weekends</span>
+            <input id="cal-opt-weekends" type="checkbox" class="cal-switch-input" checked />
+            <span class="cal-switch-track" aria-hidden="true"></span>
+          </label>
+
+          <label class="cal-switch-row">
+            <span>Show week numbers</span>
+            <input id="cal-opt-weeknums" type="checkbox" class="cal-switch-input" />
+            <span class="cal-switch-track" aria-hidden="true"></span>
+          </label>
+
+          <label class="cal-switch-row">
+            <span>Show subtasks</span>
+            <input id="cal-opt-subtasks" type="checkbox" class="cal-switch-input" checked />
+            <span class="cal-switch-track" aria-hidden="true"></span>
+          </label>
+
+          <div class="cal-pop-divider"></div>
+          <div class="cal-pop-subtitle">Card fields</div>
+
+          <label class="cal-switch-row">
+            <span>Time</span>
+            <input id="cal-opt-show-time" type="checkbox" class="cal-switch-input" checked />
+            <span class="cal-switch-track" aria-hidden="true"></span>
+          </label>
+
+          <label class="cal-switch-row">
+            <span>Assignees</span>
+            <input id="cal-opt-show-assignees" type="checkbox" class="cal-switch-input" checked />
+            <span class="cal-switch-track" aria-hidden="true"></span>
+          </label>
+        </div>
+      </div>
+
+      <button id="cal-drawer-toggle" type="button" class="app-btn-ghost cal-btn-compact" aria-expanded="false" aria-controls="cal-side-drawer">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+        <span id="cal-drawer-counts">0 Overdue · 0 Unscheduled</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="cal-workspace">
+    <div id="calendar-grid" class="calendar-grid" data-can-create={canCreate ? "1" : "0"}></div>
+
+    <aside id="cal-side-drawer" class="cal-side-drawer" aria-hidden="true">
+      <div class="cal-sd-head">
+        <div class="cal-sd-tabs" role="tablist">
+          <span class="cal-sd-indicator" aria-hidden="true"></span>
+          <button type="button" class="cal-sd-tab is-active" data-cal-drawer-tab="unscheduled" role="tab" aria-selected="true">
+            Unscheduled <span id="cal-sd-unscheduled-badge" class="cal-sd-badge">0</span>
+          </button>
+          <button type="button" class="cal-sd-tab" data-cal-drawer-tab="overdue" role="tab" aria-selected="false">
+            Overdue <span id="cal-sd-overdue-badge" class="cal-sd-badge is-overdue">0</span>
+          </button>
+        </div>
+        <button id="cal-sd-close" type="button" class="app-btn-ghost cal-icon-btn" aria-label="Close sidebar">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="cal-sd-sub">Drag tasks onto any day to schedule them.</div>
+      <div id="cal-sd-list" class="cal-sd-list"></div>
+    </aside>
+  </div>
+</section>

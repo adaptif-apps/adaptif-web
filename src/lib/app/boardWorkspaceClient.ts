@@ -141,12 +141,19 @@ function mount(config: BoardWorkspaceConfig) {
     return canonicalCols[0]?.slug || "backlog";
   };
 
-  const getParentTickets = () =>
-    allTickets.filter((t) => {
+  const isTicketMine = (t: any) =>
+    Number(t?.assignee_id) === Number(uid) ||
+    getAssigneesList(t).some((a) => Number(a.id) === Number(uid));
+
+  const getParentTickets = () => {
+    const meOnly = Boolean(readUi()[isGlobal ? "cal_prefs_global" : `cal_prefs_${clientId}`]?.meMode);
+    return allTickets.filter((t) => {
       if (t.parent_ticket_id) return false;
       if (isGlobal && brandFilterId && Number(t.client_id) !== Number(brandFilterId)) return false;
+      if (meOnly && !isTicketMine(t)) return false;
       return true;
     });
+  };
 
   const getSubTickets = (parentId: any) =>
     allTickets.filter((t) => Number(t.parent_ticket_id) === Number(parentId));
@@ -170,6 +177,7 @@ function mount(config: BoardWorkspaceConfig) {
   };
 
   function setView(view: string) {
+    kanbanBoard?.classList.remove("is-no-stagger");
     const normalized = view === "board" ? "kanban" : view;
     currentView = ["kanban", "list", "calendar"].includes(normalized) ? normalized : "kanban";
     writeUi({ [viewKey]: currentView });
@@ -180,6 +188,9 @@ function mount(config: BoardWorkspaceConfig) {
       if (el) el.hidden = k !== currentView;
     });
     renderActiveView();
+    if (currentView === "calendar") {
+      requestAnimationFrame(() => syncCalControlsUi());
+    }
   }
 
   function renderActiveView() {
@@ -241,7 +252,7 @@ function mount(config: BoardWorkspaceConfig) {
           ${topLeft}
           <div class="k-card-top-right">${topRight}</div>
         </div>
-        <div class="k-card-title">${escapeHtml(t.title)}</div>
+        <div class="k-card-title" data-truncate-tip="${escapeHtml(t.title)}">${escapeHtml(t.title)}</div>
         ${
           progressTotal > 0
             ? `<div class="k-card-subbar"><div class="k-card-subtrack"><div class="k-card-subfill" style="width:${pct}%"></div></div><span class="k-card-subcount">${progressDone}/${progressTotal}</span></div>`
@@ -259,6 +270,8 @@ function mount(config: BoardWorkspaceConfig) {
     `;
   }
 
+  const expandedEmptyCols = new Set<string>();
+
   function renderKanban() {
     if (!kanbanBoard) return;
     const parents = getParentTickets();
@@ -267,11 +280,17 @@ function mount(config: BoardWorkspaceConfig) {
       ? canonicalCols
           .map((col) => {
             const colTickets = parents.filter((t) => getTicketSlug(t) === col.slug);
+            const isCollapsed = colTickets.length === 0 && !expandedEmptyCols.has(col.slug);
+            const collapseBtn =
+              colTickets.length === 0 && !isCollapsed
+                ? `<button type="button" class="k-col-collapse-btn" data-col-collapse="${col.slug}" title="Collapse empty column" aria-label="Collapse empty column"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg></button>`
+                : "";
             return `
-              <div class="k-col" data-status-slug="${col.slug}">
+              <div class="k-col ${isCollapsed ? "is-collapsed" : ""}" data-status-slug="${col.slug}" data-col-key="${col.slug}" ${isCollapsed ? 'title="Click to expand"' : ""}>
                 <div class="k-col-head">
                   <span class="k-col-dot ${canEdit ? "is-editable" : ""}" data-status-slug="${col.slug}" style="background:${col.color}" ${canEdit ? 'title="Change status color"' : ""}></span>
                   <span class="k-col-name">${escapeHtml(col.name)}</span>
+                  ${collapseBtn}
                   <span class="k-col-count">${colTickets.length}</span>
                 </div>
                 <div class="k-col-cards" data-status-slug="${col.slug}">
@@ -284,11 +303,18 @@ function mount(config: BoardWorkspaceConfig) {
       : statuses
           .map((st) => {
             const colTickets = parents.filter((t) => Number(t.status_id) === Number(st.id));
+            const colKey = String(st.id);
+            const isCollapsed = colTickets.length === 0 && !expandedEmptyCols.has(colKey);
+            const collapseBtn =
+              colTickets.length === 0 && !isCollapsed
+                ? `<button type="button" class="k-col-collapse-btn" data-col-collapse="${colKey}" title="Collapse empty column" aria-label="Collapse empty column"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg></button>`
+                : "";
             return `
-              <div class="k-col" data-status-id="${st.id}">
+              <div class="k-col ${isCollapsed ? "is-collapsed" : ""}" data-status-id="${st.id}" data-col-key="${colKey}" ${isCollapsed ? 'title="Click to expand"' : ""}>
                 <div class="k-col-head">
                   <span class="k-col-dot ${canEdit ? "is-editable" : ""}" data-status-id="${st.id}" style="background:${st.color}" ${canEdit ? 'title="Change status color"' : ""}></span>
                   <span class="k-col-name">${escapeHtml(st.name)}</span>
+                  ${collapseBtn}
                   <span class="k-col-count">${colTickets.length}</span>
                 </div>
                 <div class="k-col-cards" data-status-id="${st.id}">
@@ -422,6 +448,44 @@ function mount(config: BoardWorkspaceConfig) {
         e.preventDefault();
         void submitNewStatus();
       }
+    });
+
+    // Collapse / Expand empty columns
+    kanbanBoard.querySelectorAll<HTMLElement>(".k-col.is-collapsed").forEach((colEl) => {
+      colEl.addEventListener("click", (e) => {
+        if ((e.target as Element | null)?.closest(".k-col-dot.is-editable")) return;
+        const key = colEl.dataset.colKey;
+        if (!key) return;
+        expandedEmptyCols.add(key);
+        renderKanban();
+      });
+      colEl.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        colEl.classList.add("is-drag-over");
+      });
+      colEl.addEventListener("dragleave", () => {
+        colEl.classList.remove("is-drag-over");
+      });
+      colEl.addEventListener("drop", (e) => {
+        e.preventDefault();
+        colEl.classList.remove("is-drag-over");
+        const key = colEl.dataset.colKey;
+        if (key) expandedEmptyCols.add(key);
+        const cardsDrop = colEl.querySelector<HTMLElement>(".k-col-cards");
+        if (cardsDrop) {
+          cardsDrop.dispatchEvent(new DragEvent("drop", { bubbles: true, dataTransfer: e.dataTransfer }));
+        }
+      });
+    });
+
+    kanbanBoard.querySelectorAll<HTMLElement>("[data-col-collapse]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const key = btn.getAttribute("data-col-collapse");
+        if (!key) return;
+        expandedEmptyCols.delete(key);
+        renderKanban();
+      });
     });
 
     // Drag & Drop
@@ -653,45 +717,360 @@ function mount(config: BoardWorkspaceConfig) {
     }
   }
 
+  function toIsoDate(d: Date): string {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function parseIsoDate(iso: string): Date {
+    const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+    return new Date(y, (m || 1) - 1, d || 1);
+  }
+
+  function addDays(d: Date, delta: number): Date {
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + delta);
+  }
+
+  function getIsoWeekNumber(d: Date): number {
+    const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const dayNum = tmp.getUTCDay() || 7;
+    tmp.setUTCDate(tmp.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+    return Math.ceil(((tmp.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  }
+
+  function formatCalTime(timeRaw: unknown, fmt: "12h" | "24h"): string {
+    const tStr = String(timeRaw || "").trim();
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(tStr)) return "";
+    if (fmt === "24h") return tStr;
+    const [hh, mm] = tStr.split(":").map(Number);
+    const ampm = hh >= 12 ? "pm" : "am";
+    const h12 = hh % 12 || 12;
+    return `${h12}:${String(mm).padStart(2, "0")}${ampm}`;
+  }
+
+  const calPrefsKey = isGlobal ? "cal_prefs_global" : `cal_prefs_${clientId}`;
+  const defaultCalPrefs = {
+    period: "month" as "day" | "4days" | "week" | "month",
+    colorBy: "status" as "status" | "brand" | "priority",
+    timeFmt: "12h" as "12h" | "24h",
+    showWeekends: true,
+    showWeekNums: false,
+    showSubtasks: true,
+    showTime: true,
+    showAssignees: true,
+    meMode: false,
+    drawerOpen: false,
+    drawerTab: "unscheduled" as "unscheduled" | "overdue",
+  };
+  let calPrefs = { ...defaultCalPrefs, ...(readUi()[calPrefsKey] || {}) };
+  let calSearchQuery = "";
+
+  const saveCalPrefs = (patch: Partial<typeof defaultCalPrefs>) => {
+    calPrefs = { ...calPrefs, ...patch };
+    writeUi({ [calPrefsKey]: calPrefs });
+  };
+
+  function getCalTicketColor(t: any): string {
+    if (calPrefs.colorBy === "brand" && isGlobal) {
+      return t.client_color || "#48C8FF";
+    }
+    if (calPrefs.colorBy === "priority") {
+      const p = String(t.priority || "medium").toLowerCase();
+      if (p === "urgent") return "#ff5c7c";
+      if (p === "high") return "#f5a623";
+      if (p === "low") return "#7c8db5";
+      return "#48c8ff";
+    }
+    return getStatusById(t.status_id)?.color || t.status_color || "#48C8FF";
+  }
+
+  function renderCalPillHtml(t: any, extraClass = ""): string {
+    const color = getCalTicketColor(t);
+    const statusColor = getStatusById(t.status_id)?.color || t.status_color || "#48C8FF";
+    const statusName = getStatusById(t.status_id)?.name || t.status_name || "Status";
+    const prefix = t.parent_ticket_id ? "↳ " : "";
+    const timeStr = calPrefs.showTime
+      ? formatCalTime(t.due_time || t.start_time, calPrefs.timeFmt)
+      : "";
+    const assignees = calPrefs.showAssignees ? getAssigneesList(t).slice(0, 2) : [];
+    const avatarsHtml = assignees.length
+      ? `<span class="cal-pill-avatars">${assignees
+          .map((a) => `<span class="cal-pill-avatar" title="${escapeHtml(a.name)}">${escapeHtml(getInitials(a.name))}</span>`)
+          .join("")}</span>`
+      : "";
+    const dragAttr = canEdit ? `draggable="true"` : "";
+    return `
+      <div class="cal-ticket-pill ${extraClass}" data-ticket-id="${t.id}" ${dragAttr} style="border-left-color:${color};background:${color}18">
+        <span class="cal-status-dot" data-cal-status-ticket="${t.id}" style="background:${statusColor}" title="${escapeHtml(statusName)} — Click to change status" role="button" tabindex="0"></span>
+        <span class="cal-pill-title">${prefix}${escapeHtml(t.title)}</span>
+        ${timeStr ? `<span class="cal-pill-time">${escapeHtml(timeStr)}</span>` : ""}
+        ${avatarsHtml}
+      </div>
+    `;
+  }
+
   function renderCalendar() {
     if (!calGrid || !calLabel) return;
-    const year = calDate.getFullYear();
-    const month = calDate.getMonth();
-    calLabel.textContent = calDate.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    const todayIso = toIsoDate(new Date());
+    const q = calSearchQuery.trim().toLowerCase();
 
-    const firstDay = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const sourceTickets = isGlobal ? getParentTickets() : allTickets;
+    // Base filtered tickets for Calendar
+    const baseTickets = allTickets.filter((t) => {
+      if (!calPrefs.showSubtasks && t.parent_ticket_id) return false;
+      if (isGlobal && brandFilterId && Number(t.client_id) !== Number(brandFilterId)) return false;
+      if (calPrefs.meMode) {
+        const isMine =
+          Number(t.assignee_id) === Number(uid) ||
+          getAssigneesList(t).some((a) => Number(a.id) === Number(uid));
+        if (!isMine) return false;
+      }
+      if (q) {
+        const hay = `${t.title || ""} ${t.client_name || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
 
-    const dayHeaders = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-      .map((d) => `<div class="${isGlobal ? "cal-dow" : "cal-head"}">${d}</div>`)
+    // Separate scheduled vs unscheduled & overdue
+    const scheduled: Array<{ ticket: any; startIso: string; endIso: string }> = [];
+    const unscheduled: any[] = [];
+    const overdue: any[] = [];
+
+    for (const t of baseTickets) {
+      const sIso = t.start_date ? String(t.start_date).slice(0, 10) : "";
+      const dIso = t.due_date ? String(t.due_date).slice(0, 10) : "";
+      if (!sIso && !dIso) {
+        unscheduled.push(t);
+        continue;
+      }
+      const startIso = sIso && dIso ? (sIso <= dIso ? sIso : dIso) : dIso || sIso;
+      const endIso = sIso && dIso ? (sIso <= dIso ? dIso : sIso) : dIso || sIso;
+      scheduled.push({ ticket: t, startIso, endIso });
+
+      const slug = getTicketSlug(t);
+      if (dIso && dIso < todayIso && !TERMINAL_SLUGS.has(slug)) {
+        overdue.push(t);
+      }
+    }
+
+    // Update sidebar counts & drawer list
+    const countsEl = document.getElementById("cal-drawer-counts");
+    if (countsEl) {
+      countsEl.textContent = `${overdue.length} Overdue · ${unscheduled.length} Unscheduled`;
+    }
+    const unsBadge = document.getElementById("cal-sd-unscheduled-badge");
+    const ovdBadge = document.getElementById("cal-sd-overdue-badge");
+    if (unsBadge) unsBadge.textContent = String(unscheduled.length);
+    if (ovdBadge) ovdBadge.textContent = String(overdue.length);
+
+    const sdList = document.getElementById("cal-sd-list");
+    if (sdList) {
+      const drawerItems = calPrefs.drawerTab === "overdue" ? overdue : unscheduled;
+      if (!drawerItems.length) {
+        sdList.innerHTML = `<div class="cal-sd-sub" style="padding:12px 4px;">No ${calPrefs.drawerTab} tasks.</div>`;
+      } else {
+        sdList.innerHTML = drawerItems
+          .map((t) => {
+            const color = getCalTicketColor(t);
+            const stName = getStatusById(t.status_id)?.name || t.status_name || "";
+            const dueLabel = t.due_date ? formatDateWithTime(t.due_date, t.due_time) : "No date";
+            return `
+              <div class="cal-sd-card" data-ticket-id="${t.id}" ${canEdit ? 'draggable="true"' : ""} style="border-left-color:${color}">
+                <div class="cal-sd-card-title">${t.parent_ticket_id ? "↳ " : ""}${escapeHtml(t.title)}</div>
+                <div class="cal-sd-card-meta">
+                  <span>${escapeHtml(stName)}</span>
+                  <span>${escapeHtml(dueLabel)}</span>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+    }
+
+    // Build visible weeks
+    const period = calPrefs.period;
+    const weeks: Date[][] = [];
+    const curYear = calDate.getFullYear();
+    const curMonth = calDate.getMonth();
+
+    if (period === "day") {
+      calLabel.textContent = calDate.toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+      weeks.push([new Date(curYear, curMonth, calDate.getDate())]);
+    } else if (period === "4days") {
+      const start = new Date(curYear, curMonth, calDate.getDate());
+      const end = addDays(start, 3);
+      calLabel.textContent = `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+      weeks.push([start, addDays(start, 1), addDays(start, 2), end]);
+    } else if (period === "week") {
+      const sun = addDays(calDate, -calDate.getDay());
+      const cols: Date[] = [];
+      for (let i = 0; i < 7; i++) {
+        const d = addDays(sun, i);
+        if (!calPrefs.showWeekends && (d.getDay() === 0 || d.getDay() === 6)) continue;
+        cols.push(d);
+      }
+      const first = cols[0];
+      const last = cols[cols.length - 1];
+      calLabel.textContent = `${first.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${last.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+      weeks.push(cols);
+    } else {
+      calLabel.textContent = calDate.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+      const firstOfMonth = new Date(curYear, curMonth, 1);
+      const lastOfMonth = new Date(curYear, curMonth + 1, 0);
+      let cursor = addDays(firstOfMonth, -firstOfMonth.getDay());
+      while (cursor <= lastOfMonth || weeks.length < 5) {
+        const row: Date[] = [];
+        for (let i = 0; i < 7; i++) {
+          const d = addDays(cursor, i);
+          if (calPrefs.showWeekends || (d.getDay() !== 0 && d.getDay() !== 6)) {
+            row.push(d);
+          }
+        }
+        weeks.push(row);
+        cursor = addDays(cursor, 7);
+        if (cursor > lastOfMonth && weeks.length >= 5) break;
+      }
+    }
+
+    const colCount = weeks[0]?.length || 7;
+    calGrid.style.setProperty("--cal-cols", String(colCount));
+    const showWkNum = calPrefs.showWeekNums && (period === "month" || period === "week");
+
+    const headersHtml =
+      period === "day" || period === "4days"
+        ? weeks[0]
+            .map((d) => `<div class="cal-head">${d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</div>`)
+            .join("")
+        : weeks[0]
+            .map((d) => `<div class="cal-head">${d.toLocaleDateString("en-US", { weekday: "short" })}</div>`)
+            .join("");
+
+    const headerRow = `
+      <div class="cal-header-row ${showWkNum ? "has-week-nums" : ""}">
+        ${showWkNum ? `<div class="cal-head">W</div>` : ""}
+        ${headersHtml}
+      </div>
+    `;
+
+    const canQuickCreate = calGrid.dataset.canCreate === "1";
+
+    const weekRowsHtml = weeks
+      .map((weekCols) => {
+        const colIsos = weekCols.map(toIsoDate);
+        const rowStartIso = colIsos[0];
+        const rowEndIso = colIsos[colIsos.length - 1];
+
+        // Multi-day spans vs single-day pills
+        const spanItems: Array<{ ticket: any; startCol: number; endCol: number; contLeft: boolean; contRight: boolean }> = [];
+        const singleByIso = new Map<string, any[]>();
+        colIsos.forEach((iso) => singleByIso.set(iso, []));
+
+        for (const item of scheduled) {
+          if (item.endIso < rowStartIso || item.startIso > rowEndIso) continue;
+          const isSingleDay = item.startIso === item.endIso;
+          if (isSingleDay && singleByIso.has(item.startIso)) {
+            singleByIso.get(item.startIso)!.push(item.ticket);
+            continue;
+          }
+          const startCol = colIsos.findIndex((iso) => iso >= item.startIso);
+          let endCol = -1;
+          for (let i = colIsos.length - 1; i >= 0; i--) {
+            if (colIsos[i] <= item.endIso) {
+              endCol = i;
+              break;
+            }
+          }
+          if (startCol !== -1 && endCol !== -1 && startCol <= endCol) {
+            spanItems.push({
+              ticket: item.ticket,
+              startCol,
+              endCol,
+              contLeft: item.startIso < rowStartIso,
+              contRight: item.endIso > rowEndIso,
+            });
+          }
+        }
+
+        // Pack spans into non-overlapping lanes
+        const lanes: Array<Array<{ ticket: any; startCol: number; endCol: number; contLeft: boolean; contRight: boolean }>> = [];
+        for (const sp of spanItems) {
+          let placed = false;
+          for (const lane of lanes) {
+            if (lane.every((other) => sp.endCol < other.startCol || sp.startCol > other.endCol)) {
+              lane.push(sp);
+              placed = true;
+              break;
+            }
+          }
+          if (!placed) lanes.push([sp]);
+        }
+
+        const spanLayerHtml = lanes.length
+          ? `<div class="cal-span-wrap">
+              ${lanes
+                .map(
+                  (lane) => `
+                  <div class="cal-span-row">
+                    ${lane
+                      .map((sp) => {
+                        const cls = `${sp.contLeft ? "is-span-cont-left" : ""} ${sp.contRight ? "is-span-cont-right" : ""}`.trim();
+                        return `<div style="grid-column:${sp.startCol + 1} / ${sp.endCol + 2};min-width:0;">${renderCalPillHtml(sp.ticket, cls)}</div>`;
+                      })
+                      .join("")}
+                  </div>`
+                )
+                .join("")}
+            </div>`
+          : "";
+
+        const cellsHtml = weekCols
+          .map((d, idx) => {
+            const iso = colIsos[idx];
+            const isOutside = period === "month" && d.getMonth() !== curMonth;
+            const isToday = iso === todayIso;
+            const dayTickets = singleByIso.get(iso) || [];
+            const dayLabel = period === "day" || period === "4days" ? d.getDate() : d.getDate() === 1 && period === "month" && isOutside ? `${d.toLocaleDateString("en-US", { month: "short" })} 1` : String(d.getDate());
+            return `
+              <div class="cal-cell ${isOutside ? "is-outside" : ""} ${isToday ? "is-today" : ""}" data-cal-date="${iso}">
+                <div class="cal-cell-top">
+                  <span class="cal-day-num">${dayLabel}</span>
+                  ${
+                    canQuickCreate
+                      ? `<button type="button" class="cal-quick-add" data-cal-quick-date="${iso}" title="Create ticket on ${iso}" aria-label="Create ticket on ${iso}">
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        </button>`
+                      : ""
+                  }
+                </div>
+                <div class="cal-items">
+                  ${dayTickets.map((t) => renderCalPillHtml(t)).join("")}
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        const wkNum = showWkNum ? `<div class="cal-week-num-cell">W${getIsoWeekNumber(weekCols[0])}</div>` : "";
+        const isTall = period !== "month" ? "is-tall" : "";
+        return `
+          <div class="cal-week-row ${showWkNum ? "has-week-nums" : ""} ${isTall}">
+            ${wkNum}
+            <div style="grid-column:${showWkNum ? "2 / -1" : "1 / -1"};display:flex;flex-direction:column;min-width:0;">
+              <div class="cal-week-body">${cellsHtml}</div>
+              ${spanLayerHtml}
+            </div>
+          </div>
+        `;
+      })
       .join("");
 
-    let cells = "";
-    for (let i = 0; i < firstDay; i++) {
-      cells += `<div class="cal-cell ${isGlobal ? "cal-cell-empty" : "is-empty"}"></div>`;
-    }
-    for (let day = 1; day <= daysInMonth; day++) {
-      const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-      const dayTickets = sourceTickets.filter((t) => String(t.due_date || "").slice(0, 10) === iso);
-      cells += `
-        <div class="cal-cell">
-          <div class="cal-day-num">${day}</div>
-          <div class="cal-items">
-            ${dayTickets
-              .map((t) => {
-                const color = isGlobal
-                  ? t.client_color || "#48C8FF"
-                  : getStatusById(t.status_id)?.color || "#48C8FF";
-                const prefix = !isGlobal && t.parent_ticket_id ? "↳ " : "";
-                return `<button type="button" class="cal-ticket-pill" data-ticket-id="${t.id}" style="border-left:3px solid ${color}">${prefix}${escapeHtml(t.title)}</button>`;
-              })
-              .join("")}
-          </div>
-        </div>
-      `;
-    }
-    calGrid.innerHTML = dayHeaders + cells;
+    calGrid.innerHTML = headerRow + weekRowsHtml;
   }
 
   // Unified Ticket Dock
@@ -712,6 +1091,7 @@ function mount(config: BoardWorkspaceConfig) {
 
   const closeDock = () => {
     if (!ticketDock) return;
+    dockInner?.querySelector<HTMLFormElement>("#utv-edit-form")?.dispatchEvent(new Event("utv:flush"));
     if (dockCloseTimer) {
       window.clearTimeout(dockCloseTimer);
       dockCloseTimer = null;
@@ -877,6 +1257,119 @@ function mount(config: BoardWorkspaceConfig) {
     }
   }
 
+  function openNewTicketDock(prefill?: { startDate?: string; dueDate?: string; statusId?: number }) {
+    if (!canCreate) return;
+    activeTicketId = 0;
+    if (ticketDock) {
+      if (dockCloseTimer) {
+        window.clearTimeout(dockCloseTimer);
+        dockCloseTimer = null;
+      }
+      const wasHidden = ticketDock.hidden;
+      ticketDock.hidden = false;
+      ticketDock.classList.toggle("is-expanded", dockMode === "expanded");
+      if (wasHidden) {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => ticketDock.classList.add("is-open"));
+        });
+      } else {
+        ticketDock.classList.add("is-open");
+      }
+    }
+
+    const tv = (window as any).AdaptifTicketView;
+    if (!dockInner || !tv) return;
+
+    const chosenClientId = isGlobal
+      ? Number(brandFilterId || brands[0]?.id || 0)
+      : clientId;
+    const brandObj = brandById.get(chosenClientId);
+    const brandStatuses = statuses.filter((s) => Number(s.client_id) === chosenClientId);
+    const defaultStatuses = brandStatuses.length
+      ? brandStatuses
+      : statuses.filter((s) => s.client_id == null);
+    const defaultStatusId = prefill?.statusId || Number(defaultStatuses[0]?.id || 0);
+
+    const draftTicket = {
+      id: 0,
+      client_id: chosenClientId,
+      client_name: isGlobal ? brandObj?.name || "" : clientName,
+      client_slug: isGlobal ? brandObj?.slug || "" : clientSlug,
+      account_name: isGlobal ? brandObj?.account_name || "" : "",
+      title: "",
+      description: "",
+      status_id: defaultStatusId,
+      priority: "medium",
+      assignees: [],
+      start_date: prefill?.startDate || null,
+      start_time: "",
+      due_date: prefill?.dueDate || null,
+      due_time: "",
+      links: [],
+    };
+
+    tv.render({
+      container: dockInner,
+      detail: {
+        ticket: draftTicket,
+        subTickets: [],
+        comments: [],
+        attachments: [],
+        activity: [],
+        checklistItems: [],
+      },
+      statuses: defaultStatuses.length ? defaultStatuses : statuses,
+      allStatuses: statuses,
+      brandsList: isGlobal ? brands : undefined,
+      isNew: true,
+      membersList,
+      userRole,
+      canCreate,
+      canEdit,
+      canDelete: false,
+      clientSlug: draftTicket.client_slug,
+      clientName: draftTicket.client_name,
+      mode: dockMode,
+      onClose: closeDock,
+      onModeChange: (nextMode: string) => {
+        dockMode = nextMode;
+        writeUi({ ticketDockMode: nextMode });
+        ticketDock?.classList.toggle("is-expanded", nextMode === "expanded");
+      },
+      onTicketCreated: (created: any) => {
+        const cid = Number(created.client_id || chosenClientId);
+        const b = brandById.get(cid);
+        const assignee = membersList.find((m) => Number(m.id) === Number(created.assignee_id));
+        const st = statusById.get(Number(created.status_id));
+        const enriched = {
+          ...created,
+          assignee_name: assignee?.name || null,
+          ...(isGlobal
+            ? {
+                client_name: b?.name || "",
+                client_slug: b?.slug || "",
+                client_color: b?.brand_color || "#48C8FF",
+                account_name: b?.account_name || "",
+                status_slug: st?.slug || "backlog",
+                status_name: st?.name || "",
+                status_color: st?.color || "#48C8FF",
+              }
+            : {}),
+        };
+        allTickets.unshift(enriched);
+        activeTicketId = Number(created.id);
+        renderActiveView();
+      },
+      onTicketUpdated: (updated: any) => {
+        const idx = allTickets.findIndex((t) => Number(t.id) === Number(updated.id));
+        if (idx === -1) return;
+        allTickets[idx] = { ...allTickets[idx], ...updated };
+        renderActiveView();
+      },
+      onInvalidateCache: (tid: number) => ticketDetailCache.delete(Number(tid)),
+    });
+  }
+
   // Global view & ticket hooks
   (window as any).__adaptifBoardPath = boardPath;
   (window as any).__adaptifOpenTicketDrawer = openDrawer;
@@ -903,23 +1396,493 @@ function mount(config: BoardWorkspaceConfig) {
     renderActiveView();
   });
 
-  document.getElementById("cal-prev")?.addEventListener("click", () => {
-    calDate = new Date(calDate.getFullYear(), calDate.getMonth() - 1, 1);
+  // Calendar controls sync & listeners
+  const syncCalControlsUi = () => {
+    const periodBtns = Array.from(document.querySelectorAll<HTMLButtonElement>(".cal-period-btn"));
+    let activeBtn: HTMLButtonElement | null = null;
+    periodBtns.forEach((b) => {
+      const act = b.dataset.calPeriod === calPrefs.period;
+      b.classList.toggle("is-active", act);
+      if (act) activeBtn = b;
+    });
+    const indicator = document.querySelector<HTMLElement>(".cal-period-indicator");
+    if (indicator && activeBtn && (activeBtn as HTMLButtonElement).offsetWidth > 0) {
+      const btn = activeBtn as HTMLButtonElement;
+      indicator.style.width = `${btn.offsetWidth}px`;
+      indicator.style.transform = `translateX(${btn.offsetLeft}px)`;
+      indicator.classList.add("is-ready");
+    }
+    const meBtn = document.getElementById("global-me-mode");
+    if (meBtn) {
+      meBtn.classList.toggle("is-active", Boolean(calPrefs.meMode));
+      meBtn.setAttribute("aria-pressed", calPrefs.meMode ? "true" : "false");
+    }
+    document.querySelectorAll<HTMLButtonElement>("[data-cal-color]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.calColor === calPrefs.colorBy);
+    });
+    document.querySelectorAll<HTMLButtonElement>("[data-cal-timefmt]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.calTimefmt === calPrefs.timeFmt);
+    });
+    const wknds = document.getElementById("cal-opt-weekends") as HTMLInputElement | null;
+    if (wknds) wknds.checked = Boolean(calPrefs.showWeekends);
+    const wknums = document.getElementById("cal-opt-weeknums") as HTMLInputElement | null;
+    if (wknums) wknums.checked = Boolean(calPrefs.showWeekNums);
+    const subs = document.getElementById("cal-opt-subtasks") as HTMLInputElement | null;
+    if (subs) subs.checked = Boolean(calPrefs.showSubtasks);
+    const stime = document.getElementById("cal-opt-show-time") as HTMLInputElement | null;
+    if (stime) stime.checked = Boolean(calPrefs.showTime);
+    const sassign = document.getElementById("cal-opt-show-assignees") as HTMLInputElement | null;
+    if (sassign) sassign.checked = Boolean(calPrefs.showAssignees);
+
+    const sd = document.getElementById("cal-side-drawer");
+    const sdBtn = document.getElementById("cal-drawer-toggle");
+    if (sd) {
+      sd.classList.toggle("is-open", Boolean(calPrefs.drawerOpen));
+      sd.setAttribute("aria-hidden", calPrefs.drawerOpen ? "false" : "true");
+    }
+    if (sdBtn) {
+      sdBtn.classList.toggle("is-active", Boolean(calPrefs.drawerOpen));
+      sdBtn.setAttribute("aria-expanded", calPrefs.drawerOpen ? "true" : "false");
+    }
+    let activeSdTab: HTMLButtonElement | null = null;
+    document.querySelectorAll<HTMLButtonElement>("[data-cal-drawer-tab]").forEach((b) => {
+      const act = b.dataset.calDrawerTab === calPrefs.drawerTab;
+      b.classList.toggle("is-active", act);
+      b.setAttribute("aria-selected", act ? "true" : "false");
+      if (act) activeSdTab = b;
+    });
+    const sdIndicator = document.querySelector<HTMLElement>(".cal-sd-indicator");
+    if (sdIndicator && activeSdTab && (activeSdTab as HTMLButtonElement).offsetWidth > 0) {
+      const tabBtn = activeSdTab as HTMLButtonElement;
+      sdIndicator.style.width = `${tabBtn.offsetWidth}px`;
+      sdIndicator.style.transform = `translateX(${tabBtn.offsetLeft}px)`;
+      sdIndicator.classList.add("is-ready");
+    }
+  };
+  syncCalControlsUi();
+
+  const animateCalTransition = (dir: "next" | "prev" | "fade") => {
+    const cls = dir === "next" ? "cal-anim-next" : dir === "prev" ? "cal-anim-prev" : "cal-anim-fade";
+    [calLabel, calGrid].forEach((el) => {
+      if (!el) return;
+      el.classList.remove("cal-anim-next", "cal-anim-prev", "cal-anim-fade");
+      void el.offsetWidth;
+      el.classList.add(cls);
+    });
+  };
+
+  const shiftCalPeriod = (dir: -1 | 1) => {
+    if (calPrefs.period === "day") calDate = addDays(calDate, dir);
+    else if (calPrefs.period === "4days") calDate = addDays(calDate, dir * 4);
+    else if (calPrefs.period === "week") calDate = addDays(calDate, dir * 7);
+    else calDate = new Date(calDate.getFullYear(), calDate.getMonth() + dir, 1);
     writeUi({ [calKey]: calDate.toISOString() });
     renderCalendar();
-  });
-  document.getElementById("cal-next")?.addEventListener("click", () => {
-    calDate = new Date(calDate.getFullYear(), calDate.getMonth() + 1, 1);
+    animateCalTransition(dir > 0 ? "next" : "prev");
+  };
+
+  document.getElementById("cal-today")?.addEventListener("click", () => {
+    calDate = new Date();
     writeUi({ [calKey]: calDate.toISOString() });
+    renderCalendar();
+    animateCalTransition("fade");
+  });
+  document.getElementById("cal-prev")?.addEventListener("click", () => shiftCalPeriod(-1));
+  document.getElementById("cal-next")?.addEventListener("click", () => shiftCalPeriod(1));
+
+  document.querySelectorAll<HTMLButtonElement>(".cal-period-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = btn.dataset.calPeriod as "day" | "4days" | "week" | "month" | undefined;
+      if (!p || p === calPrefs.period) return;
+      saveCalPrefs({ period: p });
+      syncCalControlsUi();
+      renderCalendar();
+      animateCalTransition("fade");
+    });
+  });
+
+  document.getElementById("cal-search")?.addEventListener("input", (e) => {
+    calSearchQuery = (e.target as HTMLInputElement).value || "";
     renderCalendar();
   });
 
-  // Delegated click for cards, list rows, and calendar pills (cleaned up via AbortSignal on navigation)
+  let meModeTimer: number | null = null;
+  document.getElementById("global-me-mode")?.addEventListener("click", () => {
+    if (meModeTimer) {
+      window.clearTimeout(meModeTimer);
+      meModeTimer = null;
+    }
+    const nextMeMode = !calPrefs.meMode;
+    saveCalPrefs({ meMode: nextMeMode });
+    syncCalControlsUi();
+
+    if (currentView !== "calendar" && currentView !== "list" && currentView !== "kanban") {
+      renderActiveView();
+      return;
+    }
+
+    const isMineById = (tid: number) => {
+      const t = allTickets.find((x) => Number(x.id) === tid);
+      return t ? isTicketMine(t) : false;
+    };
+
+    const isCal = currentView === "calendar";
+    const isList = currentView === "list";
+    const itemSelector = isCal
+      ? "#view-calendar .cal-ticket-pill[data-ticket-id], #view-calendar .cal-sd-card[data-ticket-id]"
+      : isList
+        ? "#view-list .l-row[data-ticket-id]"
+        : "#view-kanban .k-card[data-ticket-id]";
+    const getItemKey = (el: HTMLElement) =>
+      isCal
+        ? `${el.classList.contains("cal-sd-card") ? "sd" : "cal"}:${el.getAttribute("data-ticket-id")}`
+        : `${currentView}:${el.getAttribute("data-ticket-id")}`;
+    const renderCurrent = () => {
+      if (isCal) renderCalendar();
+      else if (isList) renderList();
+      else {
+        kanbanBoard?.classList.add("is-no-stagger");
+        renderKanban();
+      }
+    };
+
+    const captureRects = () => {
+      const map = new Map<string, DOMRect>();
+      document.querySelectorAll<HTMLElement>(itemSelector).forEach((el) => {
+        map.set(getItemKey(el), el.getBoundingClientRect());
+      });
+      return map;
+    };
+
+    const playFlip = (oldRects: Map<string, DOMRect>) => {
+      const moved: Array<{ el: HTMLElement; targetWidth: string }> = [];
+      document.querySelectorAll<HTMLElement>(itemSelector).forEach((el) => {
+        const prev = oldRects.get(getItemKey(el));
+        if (!prev) return;
+        const cur = el.getBoundingClientRect();
+        const dx = prev.left - cur.left;
+        const dy = prev.top - cur.top;
+        const dw = Math.abs(prev.width - cur.width);
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5 || dw > 0.5) {
+          el.style.transition = "none";
+          el.style.transform = `translate(${dx}px, ${dy}px)`;
+          if (dw > 0.5) {
+            el.style.width = `${prev.width}px`;
+          }
+          moved.push({ el, targetWidth: dw > 0.5 ? `${cur.width}px` : "" });
+        }
+      });
+      if (moved.length > 0) {
+        const flipCols =
+          currentView === "kanban"
+            ? Array.from(kanbanBoard?.querySelectorAll<HTMLElement>(".k-col-cards") || [])
+            : [];
+        flipCols.forEach((c) => c.classList.add("is-flipping"));
+        requestAnimationFrame(() => {
+          moved.forEach(({ el, targetWidth }) => {
+            void el.offsetHeight;
+            el.style.transition =
+              "transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1)";
+            el.style.transform = "translate(0, 0)";
+            if (targetWidth) {
+              el.style.width = targetWidth;
+            }
+          });
+          window.setTimeout(() => {
+            flipCols.forEach((c) => c.classList.remove("is-flipping"));
+            moved.forEach(({ el, targetWidth }) => {
+              if (targetWidth) el.style.width = "";
+            });
+          }, 220);
+        });
+      }
+    };
+
+    if (nextMeMode) {
+      // Phase 1: Fade out non-user tasks and column scrollbars in place (no layout shift yet)
+      let hasExiting = false;
+      document.querySelectorAll<HTMLElement>(itemSelector).forEach((el) => {
+        const tid = Number(el.getAttribute("data-ticket-id"));
+        if (!isMineById(tid)) {
+          el.classList.add("is-cal-exiting");
+          hasExiting = true;
+        }
+      });
+      if (currentView === "kanban") {
+        kanbanBoard?.querySelectorAll<HTMLElement>(".k-col-cards").forEach((col) => {
+          if (col.scrollHeight > col.clientHeight + 2) {
+            col.classList.add("is-sb-fading");
+          }
+        });
+      }
+      if (hasExiting) {
+        // Phase 2: After cards & scrollbar fade completely to 0, re-render and FLIP-rearrange
+        meModeTimer = window.setTimeout(() => {
+          meModeTimer = null;
+          const oldRects = captureRects();
+          renderCurrent();
+          playFlip(oldRects);
+        }, 180);
+        return;
+      }
+      renderCurrent();
+    } else {
+      // Phase 1: Re-render with new tasks hidden, FLIP existing tasks into new positions first
+      const oldRects = captureRects();
+      renderCurrent();
+      if (currentView === "kanban") {
+        const sbCols = Array.from(kanbanBoard?.querySelectorAll<HTMLElement>(".k-col-cards") || []);
+        sbCols.forEach((col) => col.classList.add("is-sb-fading"));
+        requestAnimationFrame(() => {
+          sbCols.forEach((col) => {
+            void col.offsetHeight;
+            col.classList.remove("is-sb-fading");
+          });
+        });
+      }
+      const enteringEls: HTMLElement[] = [];
+      document.querySelectorAll<HTMLElement>(itemSelector).forEach((el) => {
+        if (!oldRects.has(getItemKey(el))) {
+          el.classList.add("is-cal-hidden-init");
+          enteringEls.push(el);
+        }
+      });
+      playFlip(oldRects);
+
+      // Phase 2: After existing tasks settle, fade in newly appearing tasks
+      if (enteringEls.length > 0) {
+        meModeTimer = window.setTimeout(() => {
+          meModeTimer = null;
+          enteringEls.forEach((el) => {
+            el.classList.remove("is-cal-hidden-init");
+            el.classList.add("is-cal-entering");
+          });
+        }, 175);
+      }
+    }
+  });
+
+  const calCustBtn = document.getElementById("cal-customize-btn");
+  const calCustPop = document.getElementById("cal-customize-popover");
+  calCustBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!calCustPop) return;
+    const nextHidden = !calCustPop.hidden;
+    calCustPop.hidden = nextHidden;
+    calCustBtn.setAttribute("aria-expanded", nextHidden ? "false" : "true");
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-cal-color]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const c = btn.dataset.calColor as "status" | "brand" | "priority" | undefined;
+      if (!c) return;
+      saveCalPrefs({ colorBy: c });
+      syncCalControlsUi();
+      renderCalendar();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-cal-timefmt]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const fmt = btn.dataset.calTimefmt as "12h" | "24h" | undefined;
+      if (!fmt) return;
+      saveCalPrefs({ timeFmt: fmt });
+      syncCalControlsUi();
+      renderCalendar();
+    });
+  });
+
+  const bindCalSwitch = (id: string, key: keyof typeof defaultCalPrefs) => {
+    document.getElementById(id)?.addEventListener("change", (e) => {
+      saveCalPrefs({ [key]: (e.target as HTMLInputElement).checked } as any);
+      renderCalendar();
+    });
+  };
+  bindCalSwitch("cal-opt-weekends", "showWeekends");
+  bindCalSwitch("cal-opt-weeknums", "showWeekNums");
+  bindCalSwitch("cal-opt-subtasks", "showSubtasks");
+  bindCalSwitch("cal-opt-show-time", "showTime");
+  bindCalSwitch("cal-opt-show-assignees", "showAssignees");
+
+  document.getElementById("cal-drawer-toggle")?.addEventListener("click", () => {
+    saveCalPrefs({ drawerOpen: !calPrefs.drawerOpen });
+    syncCalControlsUi();
+  });
+  document.getElementById("cal-sd-close")?.addEventListener("click", () => {
+    saveCalPrefs({ drawerOpen: false });
+    syncCalControlsUi();
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-cal-drawer-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.calDrawerTab as "unscheduled" | "overdue" | undefined;
+      if (!tab || tab === calPrefs.drawerTab) return;
+      saveCalPrefs({ drawerTab: tab });
+      syncCalControlsUi();
+      renderCalendar();
+      const sdList = document.getElementById("cal-sd-list");
+      if (sdList) {
+        sdList.classList.remove("cal-anim-fade");
+        void sdList.offsetWidth;
+        sdList.classList.add("cal-anim-fade");
+      }
+    });
+  });
+
+  // Calendar Drag-and-Drop rescheduling
+  let calDraggedTicketId: number | null = null;
+  const viewCalPanel = document.getElementById("view-calendar");
+  viewCalPanel?.addEventListener("dragstart", (e) => {
+    if (!canEdit) return;
+    const item = (e.target as Element | null)?.closest?.("[data-ticket-id]");
+    if (!item) return;
+    const tid = Number(item.getAttribute("data-ticket-id"));
+    if (!tid) return;
+    calDraggedTicketId = tid;
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", String(tid));
+    }
+  });
+  viewCalPanel?.addEventListener("dragend", () => {
+    calDraggedTicketId = null;
+    calGrid?.querySelectorAll(".cal-cell.is-drag-over").forEach((c) => c.classList.remove("is-drag-over"));
+  });
+  calGrid?.addEventListener("dragover", (e) => {
+    if (!canEdit || !calDraggedTicketId) return;
+    const cell = (e.target as Element | null)?.closest?.(".cal-cell[data-cal-date]");
+    if (!cell) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    calGrid.querySelectorAll(".cal-cell.is-drag-over").forEach((c) => {
+      if (c !== cell) c.classList.remove("is-drag-over");
+    });
+    cell.classList.add("is-drag-over");
+  });
+  calGrid?.addEventListener("dragleave", (e) => {
+    const cell = (e.target as Element | null)?.closest?.(".cal-cell[data-cal-date]");
+    if (cell && !cell.contains(e.relatedTarget as Node)) {
+      cell.classList.remove("is-drag-over");
+    }
+  });
+  calGrid?.addEventListener("drop", async (e) => {
+    if (!canEdit) return;
+    const cell = (e.target as Element | null)?.closest?.(".cal-cell[data-cal-date]");
+    if (!cell) return;
+    e.preventDefault();
+    cell.classList.remove("is-drag-over");
+    const targetIso = cell.getAttribute("data-cal-date");
+    const tid = calDraggedTicketId || Number(e.dataTransfer?.getData("text/plain") || 0);
+    calDraggedTicketId = null;
+    if (!targetIso || !tid) return;
+
+    const ticket = allTickets.find((t) => Number(t.id) === tid);
+    if (!ticket) return;
+
+    const oldStart = ticket.start_date ? String(ticket.start_date).slice(0, 10) : "";
+    const oldDue = ticket.due_date ? String(ticket.due_date).slice(0, 10) : "";
+    let newStart: string | null = oldStart ? targetIso : null;
+    let newDue: string | null = targetIso;
+    if (oldStart && oldDue) {
+      const spanDays = Math.max(
+        0,
+        Math.round((parseIsoDate(oldDue).getTime() - parseIsoDate(oldStart).getTime()) / 86400000)
+      );
+      newStart = targetIso;
+      newDue = toIsoDate(addDays(parseIsoDate(targetIso), spanDays));
+    }
+
+    ticket.start_date = newStart;
+    ticket.due_date = newDue;
+    renderCalendar();
+
+    await fetch(`/api/app/tickets/${tid}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ startDate: newStart, dueDate: newDue }),
+    });
+  });
+
+  // Inline status picker for Calendar pills
+  let activeCalStatusMenu: HTMLElement | null = null;
+  const closeCalStatusMenu = () => {
+    activeCalStatusMenu?.remove();
+    activeCalStatusMenu = null;
+  };
+
+  // Delegated click for cards, list rows, calendar pills, quick-create, and inline status dot
   document.addEventListener(
     "click",
     (e) => {
       const target = e.target as Element | null;
-      const trigger = target?.closest?.("[data-ticket-id]");
+      if (!target) return;
+
+      if (calCustPop && !calCustPop.hidden && !target.closest(".cal-customize-wrap")) {
+        calCustPop.hidden = true;
+        calCustBtn?.setAttribute("aria-expanded", "false");
+      }
+      if (activeCalStatusMenu && !target.closest(".cal-status-menu") && !target.closest("[data-cal-status-ticket]")) {
+        closeCalStatusMenu();
+      }
+
+      const quickBtn = target.closest?.("[data-cal-quick-date]");
+      if (quickBtn) {
+        e.stopPropagation();
+        const iso = quickBtn.getAttribute("data-cal-quick-date") || "";
+        openNewTicketDock({ startDate: iso, dueDate: iso });
+        return;
+      }
+
+      const dotBtn = target.closest?.("[data-cal-status-ticket]");
+      if (dotBtn && canEdit) {
+        e.stopPropagation();
+        const tid = Number(dotBtn.getAttribute("data-cal-status-ticket"));
+        const ticket = allTickets.find((t) => Number(t.id) === tid);
+        if (!ticket) return;
+        closeCalStatusMenu();
+
+        const brandStatuses = statuses.filter((s) => Number(s.client_id) === Number(ticket.client_id));
+        const opts = brandStatuses.length ? brandStatuses : statuses.filter((s) => s.client_id == null);
+        if (!opts.length) return;
+
+        const rect = dotBtn.getBoundingClientRect();
+        const menu = document.createElement("div");
+        menu.className = "cal-status-menu";
+        menu.style.top = `${Math.min(window.innerHeight - 240, rect.bottom + 6)}px`;
+        menu.style.left = `${Math.min(window.innerWidth - 190, rect.left)}px`;
+        menu.innerHTML = opts
+          .map(
+            (s) => `
+            <button type="button" class="cal-status-opt ${Number(s.id) === Number(ticket.status_id) ? "is-current" : ""}" data-status-pick="${s.id}">
+              <span class="cal-status-dot" style="background:${s.color || "#48C8FF"}"></span>
+              <span>${escapeHtml(s.name)}</span>
+            </button>
+          `
+          )
+          .join("");
+        menu.addEventListener("click", async (ev) => {
+          const optBtn = (ev.target as Element | null)?.closest?.("[data-status-pick]");
+          if (!optBtn) return;
+          const nextStatusId = Number(optBtn.getAttribute("data-status-pick"));
+          const nextSt = statusById.get(nextStatusId);
+          closeCalStatusMenu();
+          if (!nextSt) return;
+          ticket.status_id = nextStatusId;
+          ticket.status_name = nextSt.name;
+          ticket.status_color = nextSt.color;
+          ticket.status_slug = nextSt.slug;
+          renderCalendar();
+          await fetch(`/api/app/tickets/${tid}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ statusId: nextStatusId }),
+          });
+        });
+        document.body.appendChild(menu);
+        activeCalStatusMenu = menu;
+        return;
+      }
+
+      const trigger = target.closest?.("[data-ticket-id]");
       if (!trigger) return;
       if (!trigger.closest("#view-kanban, #view-list, #view-calendar")) return;
       const tid = Number(trigger.getAttribute("data-ticket-id"));
@@ -944,6 +1907,10 @@ function mount(config: BoardWorkspaceConfig) {
         target.closest(".k-card") ||
         target.closest(".l-row") ||
         target.closest(".cal-ticket-pill") ||
+        target.closest(".cal-sd-card") ||
+        target.closest(".cal-status-menu") ||
+        target.closest(".cal-quick-add") ||
+        target.closest("#btn-new-ticket") ||
         target.closest(".sb-ticket-link") ||
         target.closest(".app-cselect-menu")
       ) {
@@ -976,11 +1943,7 @@ function mount(config: BoardWorkspaceConfig) {
   }
 
   document.getElementById("btn-new-ticket")?.addEventListener("click", () => {
-    if (isGlobal && brandFilterId && ntBrandSel) {
-      ntBrandSel.value = brandFilterId;
-      ntBrandSel.dispatchEvent(new Event("change"));
-    }
-    ntDialog?.showModal();
+    openNewTicketDock();
   });
   document.getElementById("close-new-ticket")?.addEventListener("click", () => ntDialog?.close());
 

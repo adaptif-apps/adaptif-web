@@ -26,7 +26,14 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
     const name = String(body?.name || "").trim();
     const description = String(body?.description || "").trim();
     const websiteUrl = String(body?.websiteUrl || "").trim();
-    const brandColor = String(body?.brandColor || "#48C8FF").trim() || "#48C8FF";
+    const rawColors = Array.isArray(body?.brandColors)
+      ? body.brandColors
+          .map((c: unknown) => String(c || "").trim())
+          .filter((c: string) => /^#[0-9a-fA-F]{3,8}$/.test(c))
+      : [];
+    const fallbackColor = String(body?.brandColor || "#48C8FF").trim() || "#48C8FF";
+    const brandColors = rawColors.length > 0 ? rawColors : [fallbackColor];
+    const brandColor = brandColors[0];
     const status = String(body?.status || "active").trim() || "active";
 
     if (!name) {
@@ -44,6 +51,7 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
           description = ${description},
           website_url = ${websiteUrl},
           brand_color = ${brandColor},
+          brand_colors = ${JSON.stringify(brandColors)}::jsonb,
           status = ${status},
           updated_at = NOW()
       WHERE id = ${brandId}

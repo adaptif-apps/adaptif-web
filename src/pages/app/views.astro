@@ -1,5 +1,6 @@
 ---
 import AppLayout from "../../layouts/AppLayout.astro";
+import CalendarPanel from "../../components/app/CalendarPanel.astro";
 import { getAppSessionUser } from "../../lib/app/auth";
 import { canAccessClient } from "../../lib/app/access";
 import { ensureAppSchema, getAppSql } from "../../lib/app/db";
@@ -100,6 +101,11 @@ const canDelete = hasPermission(user, "delete_tickets");
     </div>
 
     <div class="c-actions">
+      <button id="global-me-mode" type="button" class="app-btn-ghost cal-btn-compact" aria-pressed="false" title="Show only tasks assigned to me">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>Me mode</span>
+      </button>
+
       <div class="view-tabs" role="tablist" aria-label="Views">
         <button type="button" class="view-tab is-active" data-view="kanban">Board</button>
         <button type="button" class="view-tab" data-view="list">List</button>
@@ -125,14 +131,7 @@ const canDelete = hasPermission(user, "delete_tickets");
   </section>
 
   <!-- VIEW: CALENDAR -->
-  <section id="view-calendar" class="view-panel" hidden>
-    <div class="cal-toolbar">
-      <button id="cal-prev" type="button" class="app-btn-ghost">← Previous</button>
-      <h2 id="cal-month-label" class="cal-month-label"></h2>
-      <button id="cal-next" type="button" class="app-btn-ghost">Next →</button>
-    </div>
-    <div id="calendar-grid" class="calendar-grid"></div>
-  </section>
+  <CalendarPanel isGlobal={true} canCreate={canCreate} />
 
   <!-- NEW TICKET MODAL -->
   {canCreate && (

@@ -73,6 +73,11 @@ export async function ensureAppSchema(): Promise<void> {
     `;
 
     await sql`
+      ALTER TABLE app_clients
+      ADD COLUMN IF NOT EXISTS brand_colors JSONB NOT NULL DEFAULT '[]'::jsonb
+    `;
+
+    await sql`
       CREATE TABLE IF NOT EXISTS app_account_members (
         account_id INTEGER NOT NULL REFERENCES app_client_accounts(id) ON DELETE CASCADE,
         user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,

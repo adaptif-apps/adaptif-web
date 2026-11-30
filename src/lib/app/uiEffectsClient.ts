@@ -1,7 +1,7 @@
 /**
  * Native CSS + TypeScript ports of React Bits UI effects for Adaptif App:
  *  - Spotlight Card: cursor-tracking radial cyan glow via CSS vars (--spot-x, --spot-y)
- *  - Click Spark: subtle 8-ray cyan spark burst on primary CTA clicks (Web Animations API)
+ *  - Truncated-Text Hover Tooltip
  */
 
 const SPOTLIGHT_SELECTOR = ".client-card, .k-card, .l-row";
@@ -67,43 +67,6 @@ function showTruncateTooltip(target: HTMLElement) {
   });
 }
 
-function spawnClickSpark(x: number, y: number) {
-  const container = document.createElement("div");
-  container.className = "rt-click-spark";
-  container.style.left = `${x}px`;
-  container.style.top = `${y}px`;
-  document.body.appendChild(container);
-
-  const rays = 8;
-  const radius = 22;
-  const anims: Animation[] = [];
-
-  for (let i = 0; i < rays; i++) {
-    const angle = (i * 360) / rays;
-    const ray = document.createElement("span");
-    ray.className = "rt-spark-ray";
-    ray.style.transform = `rotate(${angle}deg)`;
-    container.appendChild(ray);
-
-    const anim = ray.animate(
-      [
-        { opacity: 0.95, transform: `rotate(${angle}deg) translateX(3px) scaleX(0.5)` },
-        { opacity: 0, transform: `rotate(${angle}deg) translateX(${radius}px) scaleX(1.15)` },
-      ],
-      {
-        duration: 320,
-        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-        fill: "forwards",
-      }
-    );
-    anims.push(anim);
-  }
-
-  Promise.all(anims.map((a) => a.finished)).finally(() => {
-    container.remove();
-  });
-}
-
 export function installUiEffects() {
   if (installed) return;
   installed = true;
@@ -121,19 +84,6 @@ export function installUiEffects() {
     },
     { passive: true }
   );
-
-  // Delegated Click Spark on primary action buttons
-  document.addEventListener("click", (e) => {
-    const target = e.target as HTMLElement | null;
-    const btn = target?.closest<HTMLElement>(".app-btn-primary");
-    if (!btn) return;
-    if (e.clientX === 0 && e.clientY === 0) {
-      const r = btn.getBoundingClientRect();
-      spawnClickSpark(r.left + r.width / 2, r.top + r.height / 2);
-    } else {
-      spawnClickSpark(e.clientX, e.clientY);
-    }
-  });
 
   // Delegated Truncated-Text Hover Tooltip (reveals full text only when truncated)
   document.addEventListener("pointerover", (e) => {

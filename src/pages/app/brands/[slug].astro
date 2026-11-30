@@ -99,6 +99,10 @@ const websiteDisplay = brand.website_url
   ? String(brand.website_url).replace(/^https?:\/\//i, "")
   : "";
 const brandColor = String(brand.brand_color || "#48C8FF");
+const rawBrandColors = Array.isArray(brand.brand_colors)
+  ? brand.brand_colors.map((c: unknown) => String(c || "").trim()).filter(Boolean)
+  : [];
+const brandColors = rawBrandColors.length > 0 ? rawBrandColors : [brandColor];
 ---
 
 <AppLayout title={`${brand.name} — Brand Profile`} user={user} activeSection="workspace">
@@ -115,35 +119,40 @@ const brandColor = String(brand.brand_color || "#48C8FF");
   </div>
 
   <!-- BRAND PROFILE CARD -->
-  <section class="cp-profile-card">
+  <section id="bp-profile-card" class="cp-profile-card" data-brand-id={String(brand.id)}>
     <div class="cp-profile-top">
       <div class="cp-profile-identity">
         <div
+          id="bp-avatar"
           class="cp-avatar"
           style={`background:${brandColor}22;border-color:${brandColor}66;color:${brandColor}`}
         >
           {String(brand.name || "BR").slice(0, 2).toUpperCase()}
         </div>
-        <div>
+        <div style="min-width:0;flex:1;">
           <div class="cp-title-row">
-            <h1 class="cp-title">{brand.name}</h1>
-            <span class={`cp-status-pill ${brand.status === "active" ? "is-active" : ""}`}>
+            <h1 id="bp-title-display" class="cp-title bp-view-only">{brand.name}</h1>
+            <input id="bp-inline-name" type="text" class="app-input bp-inline-name bp-edit-only" value={brand.name} aria-label="Brand name" hidden />
+            <span id="bp-status-display" class={`cp-status-pill bp-view-only ${brand.status === "active" ? "is-active" : ""}`}>
               {brand.status || "active"}
             </span>
+            <div class="bp-inline-status-wrap bp-edit-only" hidden>
+              <select id="bp-inline-status" class="app-select bp-inline-status" aria-label="Brand status">
+                <option value="active" selected={brand.status === "active"}>Active</option>
+                <option value="paused" selected={brand.status === "paused"}>Paused</option>
+                <option value="archived" selected={brand.status === "archived"}>Archived</option>
+              </select>
+            </div>
           </div>
           <div class="cp-meta-line">
-            <span>/{brand.slug}</span>
             {account && (
-              <>
-                <span class="cp-sep">·</span>
-                <a href={`/app/clients/${account.slug}`} data-astro-prefetch="hover" class="cp-email-link">
-                  {account.name}
-                </a>
-              </>
+              <a href={`/app/clients/${account.slug}`} data-astro-prefetch="hover" class="cp-email-link">
+                {account.name}
+              </a>
             )}
             {websiteDisplay && (
               <>
-                <span class="cp-sep">·</span>
+                {account && <span class="cp-sep">·</span>}
                 <a href={websiteHref} target="_blank" rel="noopener noreferrer" class="cp-email-link">
                   {websiteDisplay}
                 </a>
@@ -151,7 +160,7 @@ const brandColor = String(brand.brand_color || "#48C8FF");
             )}
             {createdDateLabel && (
               <>
-                <span class="cp-sep">·</span>
+                {(account || websiteDisplay) && <span class="cp-sep">·</span>}
                 <span>Created {createdDateLabel}</span>
               </>
             )}
@@ -171,16 +180,24 @@ const brandColor = String(brand.brand_color || "#48C8FF");
           </a>
         )}
         {canManageClients && (
-          <button id="bp-edit-btn" type="button" class="app-btn-primary bp-action-btn">
-            Edit Brand
-          </button>
+          <div class="bp-edit-actions">
+            <button id="bp-edit-btn" type="button" class="app-btn-primary bp-action-btn bp-view-only">
+              Edit Brand
+            </button>
+            <button id="bp-cancel-btn" type="button" class="app-btn-ghost bp-action-btn bp-edit-only" hidden>
+              Cancel
+            </button>
+            <button id="bp-save-btn" type="button" class="app-btn-primary bp-action-btn bp-edit-only" hidden>
+              Save Changes
+            </button>
+          </div>
         )}
       </div>
     </div>
 
-    {brand.description && (
-      <p class="bp-description">{brand.description}</p>
-    )}
+    <p id="bp-desc-display" class="bp-description bp-view-only" hidden={!brand.description}>{brand.description || ""}</p>
+    <textarea id="bp-inline-desc" class="app-textarea bp-inline-desc bp-edit-only" rows="2" placeholder="Add brand description..." aria-label="Brand description" hidden>{brand.description || ""}</textarea>
+    <p id="bp-edit-err" class="bp-form-err" hidden></p>
 
     <div class="cp-kpi-grid">
       <div class="cp-kpi">
@@ -204,15 +221,33 @@ const brandColor = String(brand.brand_color || "#48C8FF");
     <!-- TECHNICAL SHEET DETAILS -->
     <div class="bp-specs-grid">
       <div class="bp-spec-item">
-        <span class="bp-spec-label">Brand Color</span>
-        <span class="bp-spec-val bp-color-val">
-          <span class="bp-color-swatch" style={`background:${brandColor}`}></span>
-          <code>{brandColor}</code>
+        <span class="bp-spec-label">Brand Colors</span>
+        <span id="bp-color-display" class="bp-spec-val bp-color-val bp-view-only">
+          {brandColors.map((c: string) => (
+            <span class="bp-color-pill">
+              <span class="bp-color-swatch" style={`background:${c}`}></span>
+              <code>{c}</code>
+            </span>
+          ))}
         </span>
+        <div class="bp-inline-colors-wrap bp-edit-only" hidden>
+          <div id="bp-inline-colors-list" class="bp-inline-colors-list">
+            {brandColors.map((c: string, idx: number) => (
+              <div class="bp-color-chip-edit" data-color-row>
+                <input type="color" class="app-input bp-color-input" value={c} aria-label={`Brand color ${idx + 1}`} />
+                <code class="bp-color-hex">{c}</code>
+                <button type="button" class="bp-color-remove" title="Remove color" aria-label="Remove color" hidden={brandColors.length <= 1}>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+            ))}
+          </div>
+          <button type="button" id="bp-add-color-btn" class="app-btn-ghost bp-add-color-btn">+ Add color</button>
+        </div>
       </div>
       <div class="bp-spec-item">
         <span class="bp-spec-label">Website</span>
-        <span class="bp-spec-val">
+        <span id="bp-web-display" class="bp-spec-val bp-view-only">
           {websiteDisplay ? (
             <a href={websiteHref} target="_blank" rel="noopener noreferrer" class="cp-email-link">
               {websiteDisplay}
@@ -221,6 +256,7 @@ const brandColor = String(brand.brand_color || "#48C8FF");
             <span class="bp-muted">Not set</span>
           )}
         </span>
+        <input id="bp-inline-web" type="text" class="app-input bp-inline-input bp-edit-only" value={brand.website_url || ""} placeholder="https://example.com" aria-label="Website URL" hidden />
       </div>
       <div class="bp-spec-item">
         <span class="bp-spec-label">Client Account</span>
@@ -345,51 +381,6 @@ const brandColor = String(brand.brand_color || "#48C8FF");
     </div>
   </section>
 
-  {canManageClients && (
-    <dialog id="bp-edit-dialog" class="app-dialog">
-      <form id="bp-edit-form" class="app-card dialog-card" data-brand-id={String(brand.id)}>
-        <div class="dialog-head">
-          <h2>Edit Brand Profile</h2>
-          <button type="button" id="bp-edit-close" class="app-btn-ghost">Close</button>
-        </div>
-
-        <div class="field">
-          <label for="bp-name">Brand name</label>
-          <input id="bp-name" name="name" type="text" class="app-input" value={brand.name} required />
-        </div>
-
-        <div class="field">
-          <label for="bp-desc">Description</label>
-          <textarea id="bp-desc" name="description" class="app-textarea" rows="3">{brand.description || ""}</textarea>
-        </div>
-
-        <div class="field-row">
-          <div class="field" style="flex:1;">
-            <label for="bp-web">Website URL</label>
-            <input id="bp-web" name="websiteUrl" type="text" class="app-input" value={brand.website_url || ""} placeholder="https://example.com" />
-          </div>
-          <div class="field" style="width:120px;">
-            <label for="bp-color">Color</label>
-            <input id="bp-color" name="brandColor" type="color" class="app-input bp-color-input" value={brandColor} />
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="bp-status">Status</label>
-          <select id="bp-status" name="status" class="app-select">
-            <option value="active" selected={brand.status === "active"}>Active</option>
-            <option value="paused" selected={brand.status === "paused"}>Paused</option>
-            <option value="archived" selected={brand.status === "archived"}>Archived</option>
-          </select>
-        </div>
-
-        <p id="bp-edit-err" class="bp-form-err" hidden></p>
-
-        <button type="submit" class="app-btn-primary" style="width:100%;">Save Changes</button>
-      </form>
-    </dialog>
-  )}
-
 <script is:inline>
   (function () {
     const searchEl = document.getElementById("bt-search");
@@ -421,53 +412,151 @@ const brandColor = String(brand.brand_color || "#48C8FF");
       statusEl?.addEventListener("change", apply);
     }
 
+    const card = document.getElementById("bp-profile-card");
     const editBtn = document.getElementById("bp-edit-btn");
-    const dialog = document.getElementById("bp-edit-dialog");
-    const closeBtn = document.getElementById("bp-edit-close");
-    const form = document.getElementById("bp-edit-form");
+    const cancelBtn = document.getElementById("bp-cancel-btn");
+    const saveBtn = document.getElementById("bp-save-btn");
     const errEl = document.getElementById("bp-edit-err");
+    const nameIn = document.getElementById("bp-inline-name");
+    const statusIn = document.getElementById("bp-inline-status");
+    const descIn = document.getElementById("bp-inline-desc");
+    const colorListEl = document.getElementById("bp-inline-colors-list");
+    const addColorBtn = document.getElementById("bp-add-color-btn");
+    const webIn = document.getElementById("bp-inline-web");
+
+    const syncColorRemoveButtons = () => {
+      if (!colorListEl) return;
+      const rows = colorListEl.querySelectorAll("[data-color-row]");
+      rows.forEach((row) => {
+        const rm = row.querySelector(".bp-color-remove");
+        if (rm) rm.hidden = rows.length <= 1;
+      });
+    };
+
+    const bindColorRow = (row) => {
+      const input = row.querySelector('input[type="color"]');
+      const hex = row.querySelector(".bp-color-hex");
+      const rm = row.querySelector(".bp-color-remove");
+      input?.addEventListener("input", () => {
+        if (hex) hex.textContent = input.value;
+      });
+      rm?.addEventListener("click", () => {
+        if (!colorListEl || colorListEl.querySelectorAll("[data-color-row]").length <= 1) return;
+        row.remove();
+        syncColorRemoveButtons();
+      });
+    };
+
+    colorListEl?.querySelectorAll("[data-color-row]").forEach(bindColorRow);
+    syncColorRemoveButtons();
+
+    if (addColorBtn && !addColorBtn.dataset.bound) {
+      addColorBtn.dataset.bound = "1";
+      addColorBtn.addEventListener("click", () => {
+        if (!colorListEl) return;
+        const row = document.createElement("div");
+        row.className = "bp-color-chip-edit";
+        row.setAttribute("data-color-row", "");
+        row.innerHTML = `
+          <input type="color" class="app-input bp-color-input" value="#48c8ff" aria-label="Brand color" />
+          <code class="bp-color-hex">#48c8ff</code>
+          <button type="button" class="bp-color-remove" title="Remove color" aria-label="Remove color">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        `;
+        colorListEl.appendChild(row);
+        bindColorRow(row);
+        syncColorRemoveButtons();
+        row.querySelector('input[type="color"]')?.click();
+      });
+    }
+
+    const setEditMode = (editing) => {
+      if (!card) return;
+      card.classList.toggle("is-editing", editing);
+      card.querySelectorAll(".bp-view-only").forEach((el) => {
+        if (el.id === "bp-desc-display") {
+          el.hidden = editing || !String(el.textContent || "").trim();
+        } else {
+          el.hidden = editing;
+        }
+      });
+      card.querySelectorAll(".bp-edit-only").forEach((el) => {
+        el.hidden = !editing;
+      });
+      if (errEl) errEl.hidden = true;
+      if (editing) {
+        nameIn?.focus();
+      }
+    };
 
     if (editBtn && !editBtn.dataset.bound) {
       editBtn.dataset.bound = "1";
-      editBtn.addEventListener("click", () => dialog?.showModal());
+      editBtn.addEventListener("click", () => setEditMode(true));
     }
-    if (closeBtn && !closeBtn.dataset.bound) {
-      closeBtn.dataset.bound = "1";
-      closeBtn.addEventListener("click", () => dialog?.close());
+    if (cancelBtn && !cancelBtn.dataset.bound) {
+      cancelBtn.dataset.bound = "1";
+      cancelBtn.addEventListener("click", () => setEditMode(false));
+    }
+    if (card && !card.dataset.escBound) {
+      card.dataset.escBound = "1";
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && card.classList.contains("is-editing")) {
+          setEditMode(false);
+        }
+      });
     }
 
-    if (form && !form.dataset.bound) {
-      form.dataset.bound = "1";
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
+    if (saveBtn && !saveBtn.dataset.bound) {
+      saveBtn.dataset.bound = "1";
+      saveBtn.addEventListener("click", async () => {
         if (errEl) errEl.hidden = true;
-
-        const brandId = form.getAttribute("data-brand-id");
-        const fd = new FormData(form);
+        const brandId = card?.getAttribute("data-brand-id");
+        const brandColors = Array.from(colorListEl?.querySelectorAll('input[type="color"]') || [])
+          .map((el) => String(el.value || "").trim())
+          .filter(Boolean);
         const payload = {
-          name: String(fd.get("name") || "").trim(),
-          description: String(fd.get("description") || "").trim(),
-          websiteUrl: String(fd.get("websiteUrl") || "").trim(),
-          brandColor: String(fd.get("brandColor") || "#48C8FF").trim(),
-          status: String(fd.get("status") || "active").trim(),
+          name: String(nameIn?.value || "").trim(),
+          description: String(descIn?.value || "").trim(),
+          websiteUrl: String(webIn?.value || "").trim(),
+          brandColor: brandColors[0] || "#48C8FF",
+          brandColors: brandColors.length ? brandColors : ["#48C8FF"],
+          status: String(statusIn?.value || "active").trim(),
         };
-
-        const res = await fetch(`/api/app/clients/${brandId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
+        if (!payload.name) {
           if (errEl) {
-            errEl.textContent = data?.error || "Error saving changes.";
+            errEl.textContent = "Brand name is required.";
             errEl.hidden = false;
           }
+          nameIn?.focus();
           return;
         }
 
-        window.location.reload();
+        saveBtn.disabled = true;
+        const origLabel = saveBtn.textContent;
+        saveBtn.textContent = "Saving...";
+
+        try {
+          const res = await fetch(`/api/app/clients/${brandId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            if (errEl) {
+              errEl.textContent = data?.error || "Error saving changes.";
+              errEl.hidden = false;
+            }
+            return;
+          }
+
+          window.location.reload();
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.textContent = origLabel;
+        }
       });
     }
   })();

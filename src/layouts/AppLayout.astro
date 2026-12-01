@@ -1005,12 +1005,42 @@ const roleLabel =
               const popover = form.querySelector(".chat-picker-popover");
               const bodyField = form.querySelector("[name='body']");
               let openMode = null;
+              let popoverCloseTimer = null;
+
+              const syncToolActive = () => {
+                form.querySelectorAll("[data-chat-action='emoji'], [data-chat-action='gif']").forEach((btn) => {
+                  btn.classList.toggle("is-active", btn.getAttribute("data-chat-action") === openMode);
+                });
+              };
 
               const closePopover = () => {
                 openMode = null;
-                if (popover) {
-                  popover.hidden = true;
-                  popover.innerHTML = "";
+                syncToolActive();
+                if (!popover || popover.hidden) return;
+                popover.classList.remove("is-open");
+                clearTimeout(popoverCloseTimer);
+                popoverCloseTimer = setTimeout(() => {
+                  if (openMode === null) {
+                    popover.hidden = true;
+                    popover.innerHTML = "";
+                  }
+                }, 200);
+              };
+
+              const showPopover = (mode, html) => {
+                if (!popover) return;
+                clearTimeout(popoverCloseTimer);
+                const wasOpen = !popover.hidden && popover.classList.contains("is-open");
+                openMode = mode;
+                popover.innerHTML = html;
+                popover.hidden = false;
+                syncToolActive();
+                if (!wasOpen) {
+                  popover.classList.remove("is-open");
+                  void popover.offsetWidth;
+                  requestAnimationFrame(() => popover.classList.add("is-open"));
+                } else {
+                  popover.classList.add("is-open");
                 }
               };
 
@@ -1083,15 +1113,13 @@ const roleLabel =
                 }
                 if (act === "emoji") {
                   if (openMode === "emoji") { closePopover(); return; }
-                  openMode = "emoji";
                   if (popover) {
-                    popover.innerHTML = `
+                    showPopover("emoji", `
                       <div class="chat-gif-head">
                         <input type="search" class="app-input chat-gif-search chat-emoji-search" placeholder="Filter category (Work, Hearts, Food...)" />
                       </div>
                       <div class="chat-emoji-scroll"></div>
-                    `;
-                    popover.hidden = false;
+                    `);
                     renderEmojiSections("");
                     const eInp = popover.querySelector(".chat-emoji-search");
                     eInp?.addEventListener("input", () => renderEmojiSections(eInp.value));
@@ -1100,16 +1128,14 @@ const roleLabel =
                 }
                 if (act === "gif") {
                   if (openMode === "gif") { closePopover(); return; }
-                  openMode = "gif";
                   if (popover) {
-                    popover.innerHTML = `
+                    showPopover("gif", `
                       <div class="chat-gif-head">
                         <input type="search" class="app-input chat-gif-search" placeholder="Search GIPHY or paste URL..." />
                       </div>
                       <div class="chat-gif-grid"></div>
                       <div class="chat-gif-attr">Powered by GIPHY</div>
-                    `;
-                    popover.hidden = false;
+                    `);
                     void renderGifResults("");
                     const gInp = popover.querySelector(".chat-gif-search");
                     gInp?.focus();

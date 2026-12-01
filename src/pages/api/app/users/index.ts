@@ -23,11 +23,16 @@ export const GET: APIRoute = async ({ cookies }) => {
   const users = await sql`
     SELECT u.id, u.email, u.name, u.role, u.permissions, u.is_active, u.created_at,
            COALESCE(
-             json_agg(cm.client_id) FILTER (WHERE cm.client_id IS NOT NULL),
+             json_agg(DISTINCT cm.client_id) FILTER (WHERE cm.client_id IS NOT NULL),
              '[]'::json
-           ) AS client_ids
+           ) AS client_ids,
+           COALESCE(
+             json_agg(DISTINCT am.account_id) FILTER (WHERE am.account_id IS NOT NULL),
+             '[]'::json
+           ) AS account_ids
     FROM app_users u
     LEFT JOIN app_client_members cm ON cm.user_id = u.id
+    LEFT JOIN app_account_members am ON am.user_id = u.id
     GROUP BY u.id
     ORDER BY u.created_at ASC
   `;
@@ -97,9 +102,13 @@ export const PATCH: APIRoute = async ({ request, cookies }) => {
     invalidateAppUserCache(targetId);
 
     if (Array.isArray(body?.clientIds)) {
-      const clientIds = body.clientIds
-        .map((id: unknown) => Number(id))
-        .filter((n: number) => Number.isFinite(n) && n > 0);
+      const clientIds: number[] = Array.from(
+        new Set(
+          body.clientIds
+            .map((id: unknown) => Number(id))
+            .filter((n: number) => Number.isFinite(n) && n > 0)
+        )
+      );
       await sql`DELETE FROM app_client_members WHERE user_id = ${targetId}`;
       for (const cid of clientIds) {
         await sql`
@@ -107,6 +116,48 @@ export const PATCH: APIRoute = async ({ request, cookies }) => {
           VALUES (${cid}, ${targetId})
           ON CONFLICT (client_id, user_id) DO NOTHING
         `;
+        const chatRooms = await sql`
+          SELECT id FROM app_chat_rooms
+          WHERE type = 'client' AND client_id = ${cid}
+          LIMIT 1
+        `;
+        if (chatRooms.length > 0) {
+          await sql`
+            INSERT INTO app_chat_members (room_id, user_id)
+            VALUES (${Number(chatRooms[0].id)}, ${targetId})
+            ON CONFLICT (room_id, user_id) DO NOTHING
+          `;
+        }
+      }
+    }
+
+    if (Array.isArray(body?.accountIds)) {
+      const accountIds: number[] = Array.from(
+        new Set(
+          body.accountIds
+            .map((id: unknown) => Number(id))
+            .filter((n: number) => Number.isFinite(n) && n > 0)
+        )
+      );
+      await sql`DELETE FROM app_account_members WHERE user_id = ${targetId}`;
+      for (const aid of accountIds) {
+        await sql`
+          INSERT INTO app_account_members (account_id, user_id)
+          VALUES (${aid}, ${targetId})
+          ON CONFLICT (account_id, user_id) DO NOTHING
+        `;
+        const accRooms = await sql`
+          SELECT id FROM app_chat_rooms
+          WHERE type = 'account' AND account_id = ${aid}
+          LIMIT 1
+        `;
+        if (accRooms.length > 0) {
+          await sql`
+            INSERT INTO app_chat_members (room_id, user_id)
+            VALUES (${Number(accRooms[0].id)}, ${targetId})
+            ON CONFLICT (room_id, user_id) DO NOTHING
+          `;
+        }
       }
     }
 

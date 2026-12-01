@@ -79,9 +79,56 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       userId = Number(inserted[0].id);
     }
 
-    // Link user to client & client's chat room if client_id is present
+    // Link user to assigned client accounts, brands, and their chat rooms
+    const accountIds: number[] = Array.isArray(inv.account_ids)
+      ? Array.from(
+          new Set(
+            inv.account_ids
+              .map((v: unknown) => Number(v))
+              .filter((n: number) => Number.isFinite(n) && n > 0)
+          )
+        )
+      : [];
+
+    const brandIds: number[] = Array.isArray(inv.brand_ids)
+      ? Array.from(
+          new Set(
+            inv.brand_ids
+              .map((v: unknown) => Number(v))
+              .filter((n: number) => Number.isFinite(n) && n > 0)
+          )
+        )
+      : [];
+
     if (inv.client_id) {
-      const clientId = Number(inv.client_id);
+      const cid = Number(inv.client_id);
+      if (cid > 0 && !brandIds.includes(cid)) {
+        brandIds.push(cid);
+      }
+    }
+
+    for (const accountId of accountIds) {
+      await sql`
+        INSERT INTO app_account_members (account_id, user_id)
+        VALUES (${accountId}, ${userId})
+        ON CONFLICT (account_id, user_id) DO NOTHING
+      `;
+
+      const accRooms = await sql`
+        SELECT id FROM app_chat_rooms
+        WHERE type = 'account' AND account_id = ${accountId}
+        LIMIT 1
+      `;
+      if (accRooms.length > 0) {
+        await sql`
+          INSERT INTO app_chat_members (room_id, user_id)
+          VALUES (${Number(accRooms[0].id)}, ${userId})
+          ON CONFLICT (room_id, user_id) DO NOTHING
+        `;
+      }
+    }
+
+    for (const clientId of brandIds) {
       await sql`
         INSERT INTO app_client_members (client_id, user_id)
         VALUES (${clientId}, ${userId})

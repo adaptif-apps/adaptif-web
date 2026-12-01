@@ -14,6 +14,7 @@ import {
   normalizePermissions,
   type AppRole,
 } from "../../lib/app/permissions";
+import { getAppConnectionsStatus } from "../api/app/connections";
 
 export const prerender = false;
 
@@ -28,33 +29,44 @@ const sql = getAppSql();
 const canManagePermissions = hasPermission(user, "manage_permissions");
 const canSendInvitations = hasPermission(user, "send_invitations");
 
-const [prefs, clients, users, invitations] = await Promise.all([
+const [prefs, clientAccounts, clients, users, invitations, connectionsStatus] = await Promise.all([
   getUserNotificationPreferences(sql, user.id),
-  canSendInvitations
-    ? sql`SELECT id, name, slug FROM app_clients ORDER BY name ASC`
+  canSendInvitations || canManagePermissions
+    ? sql`SELECT id, name, slug FROM app_client_accounts ORDER BY name ASC`
+    : Promise.resolve([]),
+  canSendInvitations || canManagePermissions
+    ? sql`SELECT id, name, slug, account_id FROM app_clients ORDER BY name ASC`
     : Promise.resolve([]),
   canManagePermissions
     ? sql`
         SELECT u.id, u.email, u.name, u.role, u.permissions, u.is_active,
                COALESCE(
-                 json_agg(cm.client_id) FILTER (WHERE cm.client_id IS NOT NULL),
+                 json_agg(DISTINCT cm.client_id) FILTER (WHERE cm.client_id IS NOT NULL),
                  '[]'::json
-               ) AS client_ids
+               ) AS client_ids,
+               COALESCE(
+                 json_agg(DISTINCT am.account_id) FILTER (WHERE am.account_id IS NOT NULL),
+                 '[]'::json
+               ) AS account_ids
         FROM app_users u
         LEFT JOIN app_client_members cm ON cm.user_id = u.id
+        LEFT JOIN app_account_members am ON am.user_id = u.id
         GROUP BY u.id
         ORDER BY u.created_at ASC
       `
     : Promise.resolve([]),
   canSendInvitations
     ? sql`
-        SELECT i.id, i.email, i.name, i.role, i.status, i.token, i.created_at, c.name AS client_name
+        SELECT i.id, i.email, i.name, i.role, i.status, i.token, i.account_ids, i.brand_ids, i.created_at, c.name AS client_name
         FROM app_invitations i
         LEFT JOIN app_clients c ON c.id = i.client_id
         ORDER BY i.created_at DESC
         LIMIT 25
       `
     : Promise.resolve([]),
+  canManagePermissions
+    ? getAppConnectionsStatus(Astro.url.origin)
+    : Promise.resolve(null),
 ]);
 
 const emailConfigured = isNotificationEmailConfigured();
@@ -104,9 +116,13 @@ const reqSection = Astro.url.searchParams.get("section") || "";
 const initialSection =
   reqSection === "team" && canManagePermissions
     ? "team"
-    : reqSection === "invitations" && canSendInvitations
-      ? "invitations"
-      : "notifications";
+    : reqSection === "connections" && canManagePermissions
+      ? "connections"
+      : reqSection === "invitations" && canSendInvitations
+        ? "invitations"
+        : reqSection === "security"
+          ? "security"
+          : "notifications";
 ---
 
 <AppLayout title="Preferences & Settings — Adaptif App" user={user} activeSection="admin">
@@ -137,6 +153,14 @@ const initialSection =
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
             <span>Notifications</span>
           </button>
+          <button
+            type="button"
+            class={`np-nav-item ${initialSection === "security" ? "is-active" : ""}`}
+            data-settings-tab="security"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>Password &amp; Security</span>
+          </button>
         </div>
 
         {(canSendInvitations || canManagePermissions) && (
@@ -153,14 +177,24 @@ const initialSection =
               </button>
             )}
             {canManagePermissions && (
-              <button
-                type="button"
-                class={`np-nav-item ${initialSection === "team" ? "is-active" : ""}`}
-                data-settings-tab="team"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                <span>Team &amp; Permissions</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  class={`np-nav-item ${initialSection === "team" ? "is-active" : ""}`}
+                  data-settings-tab="team"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                  <span>Team &amp; Permissions</span>
+                </button>
+                <button
+                  type="button"
+                  class={`np-nav-item ${initialSection === "connections" ? "is-active" : ""}`}
+                  data-settings-tab="connections"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+                  <span>Connections</span>
+                </button>
+              </>
             )}
           </div>
         )}
@@ -185,16 +219,24 @@ const initialSection =
             <h1 id="settings-page-title" class="cl-title">
               {initialSection === "team"
                 ? "Team & Permissions"
-                : initialSection === "invitations"
-                  ? "Send Email Invitation"
-                  : "Notification Preferences"}
+                : initialSection === "connections"
+                  ? "App Connections"
+                  : initialSection === "invitations"
+                    ? "Send Email Invitation"
+                    : initialSection === "security"
+                      ? "Password & Security"
+                      : "Notification Preferences"}
             </h1>
             <p id="settings-page-sub" class="cl-sub">
               {initialSection === "team"
                 ? "Manage roles, account status, and granular access per user."
-                : initialSection === "invitations"
-                  ? "Invite a client right after payment or add Adaptif team members."
-                  : "Control where and when Adaptif notifies you about tickets, mentions, and chats."}
+                : initialSection === "connections"
+                  ? "Live status of database, email, storage, and workspace integrations."
+                  : initialSection === "invitations"
+                    ? "Invite a client right after payment or add Adaptif team members."
+                    : initialSection === "security"
+                      ? "Update your password to keep your Adaptif workspace account secure."
+                      : "Control where and when Adaptif notifies you about tickets, mentions, and chats."}
             </p>
           </div>
           <div class="np-fs-topbar-actions">
@@ -442,6 +484,84 @@ const initialSection =
           </div>
         </div>
 
+        <!-- PANEL 1B: PASSWORD & SECURITY -->
+        <div id="settings-panel-security" class="settings-panel" hidden={initialSection !== "security"}>
+          <section class="np-section">
+            <div class="np-section-head">
+              <h2 class="np-section-title">Change Password</h2>
+              <p class="np-section-desc">
+                Signed in as <strong>{user.email}</strong>. Choose a strong password of at least 8 characters.
+              </p>
+            </div>
+
+            <form id="change-pwd-form" class="sec-pwd-form">
+              <div class="field">
+                <label for="sec-current-pwd">Current password</label>
+                <div class="sec-pwd-wrap">
+                  <input
+                    id="sec-current-pwd"
+                    name="currentPassword"
+                    type="password"
+                    class="app-input sec-pwd-input"
+                    placeholder="Enter your current password"
+                    autocomplete="current-password"
+                    required
+                  />
+                  <button type="button" class="sec-pwd-toggle" data-toggle-for="sec-current-pwd" aria-label="Show current password">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="sec-new-pwd">New password</label>
+                  <div class="sec-pwd-wrap">
+                    <input
+                      id="sec-new-pwd"
+                      name="newPassword"
+                      type="password"
+                      class="app-input sec-pwd-input"
+                      placeholder="At least 8 characters"
+                      minlength="8"
+                      autocomplete="new-password"
+                      required
+                    />
+                    <button type="button" class="sec-pwd-toggle" data-toggle-for="sec-new-pwd" aria-label="Show new password">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="sec-confirm-pwd">Confirm new password</label>
+                  <div class="sec-pwd-wrap">
+                    <input
+                      id="sec-confirm-pwd"
+                      name="confirmPassword"
+                      type="password"
+                      class="app-input sec-pwd-input"
+                      placeholder="Repeat new password"
+                      minlength="8"
+                      autocomplete="new-password"
+                      required
+                    />
+                    <button type="button" class="sec-pwd-toggle" data-toggle-for="sec-confirm-pwd" aria-label="Show confirm password">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="sec-pwd-feedback" class="inv-feedback" hidden></div>
+
+              <button id="sec-pwd-submit" type="submit" class="app-btn-primary" style="align-self: flex-start;">
+                Update password
+              </button>
+            </form>
+          </section>
+        </div>
+
         <!-- PANEL 2: INVITATIONS -->
         {canSendInvitations && (
           <div id="settings-panel-invitations" class="settings-panel" hidden={initialSection !== "invitations"}>
@@ -467,13 +587,38 @@ const initialSection =
                   </select>
                 </div>
                 <div class="field">
-                  <label for="inv-client">Assigned Brand</label>
-                  <select id="inv-client" name="clientId" class="app-select">
-                    <option value="">— Select brand —</option>
-                    {clients.map((c: any) => (
-                      <option value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
+                  <label>Scope summary</label>
+                  <div id="inv-scope-hint" class="inv-scope-hint">
+                    Select which clients and/or brands this person can access.
+                  </div>
+                </div>
+              </div>
+
+              <div id="inv-scope-box" class="perm-box">
+                <div class="perm-box-title">Assigned Clients &amp; Brands</div>
+                <div class="scope-grid-2">
+                  <div class="scope-col">
+                    <span class="scope-col-label">Clients (Accounts)</span>
+                    <div class="scope-pill-list" id="inv-accounts-list">
+                      {clientAccounts.map((acc: any) => (
+                        <label class="scope-pill-check">
+                          <input type="checkbox" data-inv-account-id={acc.id} />
+                          <span>{acc.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div class="scope-col">
+                    <span class="scope-col-label">Brands</span>
+                    <div class="scope-pill-list" id="inv-brands-list">
+                      {clients.map((c: any) => (
+                        <label class="scope-pill-check">
+                          <input type="checkbox" data-inv-brand-id={c.id} />
+                          <span>{c.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -519,13 +664,22 @@ const initialSection =
                       <div class="invite-actions">
                         <span class={`status-pill status-${inv.status}`}>{inv.status}</span>
                         {inv.status === "pending" && (
-                          <button
-                            type="button"
-                            class="app-btn-ghost copy-invite-btn"
-                            data-invite-path={`/app/invite/${inv.token}`}
-                          >
-                            Copy link
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              class="app-btn-ghost copy-invite-btn"
+                              data-invite-path={`/app/invite/${inv.token}`}
+                            >
+                              Copy link
+                            </button>
+                            <button
+                              type="button"
+                              class="app-btn-ghost revoke-invite-btn"
+                              data-revoke-invite-id={inv.id}
+                            >
+                              Revoke
+                            </button>
+                          </>
                         )}
                       </div>
                     </div>
@@ -576,6 +730,12 @@ const initialSection =
                   const isCustom = role !== "admin" && APP_PERMISSION_DEFINITIONS.some((p) => Boolean(perms[p.key]) !== Boolean(roleDefaults[p.key]));
                   const isSelf = Number(u.id) === user.id;
                   const isActive = Boolean(u.is_active);
+                  const userAccountIds = new Set(
+                    Array.isArray(u.account_ids) ? u.account_ids.map(Number) : []
+                  );
+                  const userClientIds = new Set(
+                    Array.isArray(u.client_ids) ? u.client_ids.map(Number) : []
+                  );
                   const initials = String(u.name || "").split(/\s+/).slice(0, 2).map((w: string) => w[0]?.toUpperCase() || "").join("") || "U";
                   const searchStr = `${u.name || ""} ${u.email || ""} ${role}`.toLowerCase();
 
@@ -706,6 +866,49 @@ const initialSection =
                                 );
                               })}
                             </div>
+
+                            <div class="adm-scope-section">
+                              <div class="adm-perm-group-head">
+                                <span class="adm-perm-group-title">Assigned Clients &amp; Brands</span>
+                                <span class="adm-scope-note" data-scope-note hidden={role !== "employee" || !perms.view_all_clients}>
+                                  View all clients is enabled — specific assignments apply when turned off
+                                </span>
+                              </div>
+                              <div class="scope-grid-2">
+                                <div class="scope-col">
+                                  <span class="scope-col-label">Clients (Accounts)</span>
+                                  <div class="scope-pill-list">
+                                    {clientAccounts.map((acc: any) => (
+                                      <label class="scope-pill-check">
+                                        <input
+                                          type="checkbox"
+                                          class="user-scope-account"
+                                          data-scope-account-id={acc.id}
+                                          checked={userAccountIds.has(Number(acc.id))}
+                                        />
+                                        <span>{acc.name}</span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                </div>
+                                <div class="scope-col">
+                                  <span class="scope-col-label">Brands</span>
+                                  <div class="scope-pill-list">
+                                    {clients.map((c: any) => (
+                                      <label class="scope-pill-check">
+                                        <input
+                                          type="checkbox"
+                                          class="user-scope-brand"
+                                          data-scope-brand-id={c.id}
+                                          checked={userClientIds.has(Number(c.id))}
+                                        />
+                                        <span>{c.name}</span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -717,6 +920,56 @@ const initialSection =
               <div id="adm-no-members" class="adm-empty-filter" hidden>
                 No team members match your filter.
               </div>
+            </div>
+          </div>
+        )}
+
+        <!-- PANEL 4: CONNECTIONS -->
+        {canManagePermissions && connectionsStatus && (
+          <div id="settings-panel-connections" class="settings-panel" hidden={initialSection !== "connections"}>
+            <div class="conn-summary-bar">
+              <div class="conn-summary-stats">
+                <span class="conn-stat-pill">
+                  <strong>{connectionsStatus.items.filter((i) => i.connected).length}/{connectionsStatus.items.length}</strong>
+                  <span>Connected</span>
+                </span>
+                <span class="conn-stat-pill">
+                  <span>Environment:</span>
+                  <strong>{connectionsStatus.environment}</strong>
+                </span>
+                {connectionsStatus.dbLatencyMs !== null && (
+                  <span class="conn-stat-pill">
+                    <span>DB ping:</span>
+                    <strong id="conn-db-latency">{connectionsStatus.dbLatencyMs} ms</strong>
+                  </span>
+                )}
+              </div>
+              <button id="conn-refresh-btn" type="button" class="app-btn-ghost">
+                Re-check connections
+              </button>
+            </div>
+
+            <div id="conn-grid" class="conn-grid">
+              {connectionsStatus.items.map((item) => (
+                <article class="conn-card" data-conn-id={item.id}>
+                  <div class="conn-card-top">
+                    <div>
+                      <span class="conn-category">{item.category}</span>
+                      <h3 class="conn-name">{item.name}</h3>
+                      <span class="conn-provider">{item.provider}</span>
+                    </div>
+                    <span class={`conn-status-pill ${item.connected ? "is-ok" : "is-warn"}`} data-conn-pill>
+                      <span class="conn-status-dot" aria-hidden="true"></span>
+                      <span data-conn-label>{item.statusLabel}</span>
+                    </span>
+                  </div>
+                  <p class="conn-details" data-conn-details>{item.details}</p>
+                  <div class="conn-env-row">
+                    <span class="conn-env-label">Env:</span>
+                    <code class="conn-env-code">{item.envHint}</code>
+                  </div>
+                </article>
+              ))}
             </div>
           </div>
         )}
@@ -743,6 +996,10 @@ const initialSection =
         title: "Notification Preferences",
         sub: "Control where and when Adaptif notifies you about tickets, mentions, and chats.",
       },
+      security: {
+        title: "Password & Security",
+        sub: "Update your password to keep your Adaptif workspace account secure.",
+      },
       invitations: {
         title: "Send Email Invitation",
         sub: "Invite a client right after payment or add Adaptif team members.",
@@ -750,6 +1007,10 @@ const initialSection =
       team: {
         title: "Team & Permissions",
         sub: "Manage roles, account status, and granular access per user.",
+      },
+      connections: {
+        title: "App Connections",
+        sub: "Live status of database, email, storage, and workspace integrations.",
       },
     };
 
@@ -908,11 +1169,90 @@ const initialSection =
       syncChannelDimming();
     }
 
+    // 1b. Change Password logic
+    document.querySelectorAll(".sec-pwd-toggle").forEach((btn) => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", () => {
+        const targetId = btn.dataset.toggleFor;
+        const input = targetId ? document.getElementById(targetId) : null;
+        if (!input) return;
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        btn.classList.toggle("is-visible", show);
+      });
+    });
+
+    const pwdForm = document.getElementById("change-pwd-form");
+    const pwdFeedback = document.getElementById("sec-pwd-feedback");
+    const pwdSubmit = document.getElementById("sec-pwd-submit");
+    if (pwdForm && !pwdForm.dataset.bound) {
+      pwdForm.dataset.bound = "1";
+      pwdForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (pwdFeedback) pwdFeedback.hidden = true;
+        if (pwdSubmit) pwdSubmit.disabled = true;
+
+        const fd = new FormData(pwdForm);
+        const payload = {
+          currentPassword: String(fd.get("currentPassword") || ""),
+          newPassword: String(fd.get("newPassword") || ""),
+          confirmPassword: String(fd.get("confirmPassword") || ""),
+        };
+
+        try {
+          const res = await fetch("/api/app/auth/change-password", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (pwdFeedback) {
+            pwdFeedback.hidden = false;
+            if (!res.ok) {
+              pwdFeedback.className = "inv-feedback is-error";
+              pwdFeedback.textContent = data.error || "Failed to update password.";
+            } else {
+              pwdFeedback.className = "inv-feedback is-ok";
+              pwdFeedback.textContent = "Password updated successfully.";
+              pwdForm.reset();
+            }
+          }
+        } catch {
+          if (pwdFeedback) {
+            pwdFeedback.hidden = false;
+            pwdFeedback.className = "inv-feedback is-error";
+            pwdFeedback.textContent = "Connection error. Please try again.";
+          }
+        } finally {
+          if (pwdSubmit) pwdSubmit.disabled = false;
+        }
+      });
+    }
+
     // 2. Invitations logic
     const invRoleSelect = document.getElementById("inv-role");
     const invPermsGrid = document.getElementById("inv-perms-grid");
+    const invScopeBox = document.getElementById("inv-scope-box");
+    const invScopeHint = document.getElementById("inv-scope-hint");
+
+    const syncInvScopeVisibility = () => {
+      const role = invRoleSelect?.value || "client";
+      if (invScopeBox) invScopeBox.hidden = role === "admin";
+      if (invScopeHint) {
+        if (role === "admin") {
+          invScopeHint.textContent = "Admins automatically have access to all clients, brands, and spaces.";
+        } else if (role === "employee") {
+          invScopeHint.textContent = "Uncheck 'View all clients' below if you want to restrict this employee to specific clients/brands.";
+        } else {
+          invScopeHint.textContent = "Select which client profile and/or brands this client can access.";
+        }
+      }
+    };
+
     if (invRoleSelect && !invRoleSelect.dataset.bound) {
       invRoleSelect.dataset.bound = "1";
+      syncInvScopeVisibility();
       invRoleSelect.addEventListener("change", () => {
         const role = invRoleSelect.value;
         const checks = invPermsGrid?.querySelectorAll("input[type='checkbox']") || [];
@@ -922,6 +1262,7 @@ const initialSection =
           else if (role === "employee") cb.checked = Boolean(defaultEmployeePerms[key]);
           else cb.checked = Boolean(defaultClientPerms[key]);
         });
+        syncInvScopeVisibility();
       });
     }
 
@@ -937,11 +1278,18 @@ const initialSection =
         invPermsGrid?.querySelectorAll("input[type='checkbox']").forEach((cb) => {
           permissions[cb.dataset.permKey] = cb.checked;
         });
+        const accountIds = Array.from(
+          inviteForm.querySelectorAll("input[data-inv-account-id]:checked")
+        ).map((cb) => Number(cb.dataset.invAccountId));
+        const brandIds = Array.from(
+          inviteForm.querySelectorAll("input[data-inv-brand-id]:checked")
+        ).map((cb) => Number(cb.dataset.invBrandId));
         const payload = {
           email: formData.get("email"),
           name: formData.get("name"),
           role: formData.get("role"),
-          clientId: formData.get("clientId") ? Number(formData.get("clientId")) : null,
+          accountIds,
+          brandIds,
           permissions,
         };
         const res = await fetch("/api/app/invitations", {
@@ -979,6 +1327,32 @@ const initialSection =
           btn.textContent = "Copied ✓";
           setTimeout(() => (btn.textContent = old), 1800);
         } catch {}
+      });
+    });
+
+    document.querySelectorAll(".revoke-invite-btn").forEach((btn) => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = "1";
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.revokeInviteId;
+        if (!id) return;
+        btn.disabled = true;
+        try {
+          const res = await fetch(`/api/app/invitations/${id}`, { method: "DELETE" });
+          if (res.ok) {
+            const item = btn.closest(".invite-item");
+            const pill = item?.querySelector(".status-pill");
+            if (pill) {
+              pill.textContent = "revoked";
+              pill.className = "status-pill status-revoked";
+            }
+            item?.querySelectorAll(".copy-invite-btn, .revoke-invite-btn").forEach((b) => b.remove());
+          } else {
+            btn.disabled = false;
+          }
+        } catch {
+          btn.disabled = false;
+        }
       });
     });
 
@@ -1043,6 +1417,9 @@ const initialSection =
       const statusEl = row.querySelector(".user-save-status");
       const permSwitches = Array.from(row.querySelectorAll(".user-perm-switch"));
       const permGroups = Array.from(row.querySelectorAll(".adm-perm-group"));
+      const accountChecks = Array.from(row.querySelectorAll(".user-scope-account"));
+      const brandChecks = Array.from(row.querySelectorAll(".user-scope-brand"));
+      const scopeNoteEl = row.querySelector("[data-scope-note]");
       let saveSeq = 0;
       let statusTimer = null;
 
@@ -1060,6 +1437,18 @@ const initialSection =
         });
         return out;
       };
+
+      const readAccountIds = () =>
+        accountChecks
+          .filter((cb) => cb.checked)
+          .map((cb) => Number(cb.dataset.scopeAccountId))
+          .filter((n) => Number.isFinite(n) && n > 0);
+
+      const readClientIds = () =>
+        brandChecks
+          .filter((cb) => cb.checked)
+          .map((cb) => Number(cb.dataset.scopeBrandId))
+          .filter((n) => Number.isFinite(n) && n > 0);
 
       const applyPermsToSwitches = (role, permsMap) => {
         permSwitches.forEach((sw) => {
@@ -1102,6 +1491,11 @@ const initialSection =
           if (cntEl) cntEl.textContent = `${gOn}/${gSwitches.length}`;
         });
 
+        if (scopeNoteEl) {
+          const viewAllSw = permSwitches.find((sw) => sw.dataset.permKey === "view_all_clients");
+          const viewAllOn = viewAllSw?.getAttribute("aria-checked") === "true";
+          scopeNoteEl.hidden = role !== "employee" || !viewAllOn;
+        }
         if (resetBtn) resetBtn.hidden = isAdmin || !isCustom;
         if (accessPill) {
           accessPill.classList.toggle("is-accent", isAdmin || isCustom);
@@ -1124,6 +1518,8 @@ const initialSection =
             role: roleSelect?.value || "client",
             isActive: activeSwitch?.getAttribute("aria-checked") === "true",
             permissions: readPerms(),
+            accountIds: readAccountIds(),
+            clientIds: readClientIds(),
           }),
         });
         if (seq !== saveSeq) return;
@@ -1187,7 +1583,50 @@ const initialSection =
         syncSummary();
         void persistUser();
       });
+
+      [...accountChecks, ...brandChecks].forEach((cb) => {
+        cb.addEventListener("change", () => {
+          void persistUser();
+        });
+      });
     });
+
+    // 4. Connections live re-check
+    const connRefreshBtn = document.getElementById("conn-refresh-btn");
+    if (connRefreshBtn && !connRefreshBtn.dataset.bound) {
+      connRefreshBtn.dataset.bound = "1";
+      connRefreshBtn.addEventListener("click", async () => {
+        const old = connRefreshBtn.textContent;
+        connRefreshBtn.disabled = true;
+        connRefreshBtn.textContent = "Checking…";
+        try {
+          const res = await fetch("/api/app/connections");
+          const data = await res.json().catch(() => null);
+          if (res.ok && data?.items) {
+            if (typeof data.dbLatencyMs === "number") {
+              const latEl = document.getElementById("conn-db-latency");
+              if (latEl) latEl.textContent = `${data.dbLatencyMs} ms`;
+            }
+            data.items.forEach((item) => {
+              const card = document.querySelector(`[data-conn-id="${item.id}"]`);
+              if (!card) return;
+              const pill = card.querySelector("[data-conn-pill]");
+              const label = card.querySelector("[data-conn-label]");
+              const details = card.querySelector("[data-conn-details]");
+              if (pill) {
+                pill.classList.toggle("is-ok", Boolean(item.connected));
+                pill.classList.toggle("is-warn", !item.connected);
+              }
+              if (label) label.textContent = item.statusLabel || "";
+              if (details) details.textContent = item.details || "";
+            });
+          }
+        } finally {
+          connRefreshBtn.disabled = false;
+          connRefreshBtn.textContent = old;
+        }
+      });
+    }
   })();
 </script>
 </AppLayout>
@@ -1734,5 +2173,307 @@ const initialSection =
     text-align: center;
     font-size: 0.86rem;
     color: var(--color-text-muted);
+  }
+
+  .inv-scope-hint {
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .scope-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  @media (max-width: 720px) {
+    .scope-grid-2 {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .scope-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .scope-col-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-text-muted);
+  }
+
+  .scope-pill-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .scope-pill-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .scope-pill-check:hover {
+    border-color: rgba(72, 200, 255, 0.35);
+    color: var(--color-text-white);
+  }
+
+  .scope-pill-check:has(input:checked) {
+    border-color: rgba(72, 200, 255, 0.55);
+    background: rgba(72, 200, 255, 0.12);
+    color: var(--color-text-white);
+  }
+
+  .scope-pill-check input[type="checkbox"] {
+    accent-color: #48c8ff;
+    margin: 0;
+    cursor: pointer;
+  }
+
+  .adm-scope-section {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .adm-scope-note {
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+  }
+
+  .status-revoked {
+    background: rgba(239, 68, 68, 0.14);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+  }
+
+  .revoke-invite-btn {
+    color: #fca5a5;
+  }
+
+  .revoke-invite-btn:hover {
+    background: rgba(239, 68, 68, 0.12);
+  }
+
+  .sec-pwd-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 640px;
+    margin-top: 14px;
+  }
+
+  .sec-pwd-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .sec-pwd-input {
+    padding-right: 40px;
+  }
+
+  .sec-pwd-toggle {
+    position: absolute;
+    right: 8px;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--color-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition:
+      color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sec-pwd-toggle:hover,
+  .sec-pwd-toggle.is-visible {
+    color: var(--color-text-white);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .conn-summary-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .conn-summary-stats {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .conn-stat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .conn-stat-pill strong {
+    color: var(--color-text-white);
+    font-weight: 600;
+  }
+
+  .conn-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  @media (max-width: 820px) {
+    .conn-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .conn-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.025);
+    transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .conn-card:hover {
+    border-color: rgba(72, 200, 255, 0.25);
+  }
+
+  .conn-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .conn-category {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--color-text-muted);
+    margin-bottom: 4px;
+  }
+
+  .conn-name {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 600;
+    color: var(--color-text-white);
+  }
+
+  .conn-provider {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+    margin-top: 2px;
+  }
+
+  .conn-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .conn-status-pill.is-ok {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    color: #6ee7b7;
+  }
+
+  .conn-status-pill.is-warn {
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: #fcd34d;
+  }
+
+  .conn-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .conn-details {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+  }
+
+  .conn-env-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 0.74rem;
+  }
+
+  .conn-env-label {
+    color: var(--color-text-muted);
+  }
+
+  .conn-env-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.72rem;
+    color: #93deff;
+    background: rgba(72, 200, 255, 0.08);
+    padding: 2px 7px;
+    border-radius: 6px;
   }
 </style>

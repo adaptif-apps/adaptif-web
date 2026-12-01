@@ -1,5 +1,8 @@
 ---
+import "@fontsource/instrument-serif/400.css";
+import "@fontsource/instrument-serif/400-italic.css";
 import AppLayout from "../../../layouts/AppLayout.astro";
+import InviteUnderwaterSpaceCanvas from "../../../components/app/InviteUnderwaterSpaceCanvas.astro";
 import { ensureAppSchema, getAppSql } from "../../../lib/app/db";
 
 export const prerender = false;
@@ -19,70 +22,173 @@ const rows = await sql`
 const inv = rows[0] || null;
 const isExpired = inv ? new Date(inv.expires_at).getTime() < Date.now() : false;
 const isValid = Boolean(inv && inv.status === "pending" && !isExpired);
+
+let assignedScopeLabels: string[] = [];
+if (inv) {
+  const accountIds: number[] = Array.isArray(inv.account_ids)
+    ? inv.account_ids.map(Number).filter((n: number) => n > 0)
+    : [];
+  const brandIds: number[] = Array.isArray(inv.brand_ids)
+    ? inv.brand_ids.map(Number).filter((n: number) => n > 0)
+    : [];
+  if (inv.client_id && !brandIds.includes(Number(inv.client_id))) {
+    brandIds.push(Number(inv.client_id));
+  }
+
+  const [accNames, brandNames] = await Promise.all([
+    accountIds.length > 0
+      ? sql`SELECT name FROM app_client_accounts WHERE id = ANY(${accountIds}) ORDER BY name ASC`
+      : Promise.resolve([]),
+    brandIds.length > 0
+      ? sql`SELECT name FROM app_clients WHERE id = ANY(${brandIds}) ORDER BY name ASC`
+      : Promise.resolve([]),
+  ]);
+
+  assignedScopeLabels = [
+    ...accNames.map((a: any) => String(a.name)),
+    ...brandNames.map((b: any) => String(b.name)),
+  ];
+}
 ---
 
 <AppLayout title="Accept Invitation — Adaptif App">
-  <section class="invite-shell">
-    <div class="app-card invite-card">
+  <section class="invite-fullscreen">
+    <InviteUnderwaterSpaceCanvas />
+
+    <div class="invite-inner">
+      <header class="invite-brand-top">
+        <a href="/" class="invite-brand-link" aria-label="Adaptif Home">
+          <img
+            src="/logo.svg"
+            alt="Adaptif"
+            width="63"
+            height="30"
+            style="width: auto; height: 30px; display: block;"
+            loading="eager"
+            decoding="async"
+          />
+        </a>
+      </header>
+
       {!inv ? (
-        <div>
-          <span class="app-brand-tag">INVITATION</span>
+        <div class="invite-content">
+          <span class="adaptif-eyebrow">INVITATION</span>
           <h1 class="invite-title">Invalid link</h1>
           <p class="invite-sub">We couldn't find this invitation. Ask your Adaptif administrator for a new link.</p>
+          <a href="/app/login" class="app-btn-primary invite-cta-link">
+            Go to Sign In
+          </a>
         </div>
       ) : !isValid ? (
-        <div>
-          <span class="app-brand-tag">INVITATION</span>
+        <div class="invite-content">
+          <span class="adaptif-eyebrow">INVITATION</span>
           <h1 class="invite-title">Invitation expired or used</h1>
           <p class="invite-sub">This invitation has already been used or expired. If you already created your account, sign in below.</p>
-          <a href="/app/login" class="app-btn-primary" style="margin-top: 16px; text-decoration: none;">
+          <a href="/app/login" class="app-btn-primary invite-cta-link">
             Go to Sign In
           </a>
         </div>
       ) : (
-        <div>
-          <span class="app-brand-tag">WELCOME TO ADAPTIF</span>
+        <div class="invite-content">
+          <span class="adaptif-eyebrow">WELCOME TO ADAPTIF</span>
           <h1 class="invite-title">
-            {inv.client_name ? `${inv.client_name} Portal` : "Join Adaptif App"}
+            {inv.client_name ? `${inv.client_name} Portal` : "Join Adaptif"}
           </h1>
           <p class="invite-sub">
-            Invitation for <strong>{inv.email}</strong> · Role:{" "}
+            Role:{" "}
             <strong>{inv.role === "admin" ? "Admin" : inv.role === "employee" ? "Adaptif Team" : "Client"}</strong>
+            {assignedScopeLabels.length > 0 && (
+              <> · Access: <strong>{assignedScopeLabels.join(", ")}</strong></>
+            )}
           </p>
 
           <form id="accept-form" class="invite-form">
             <input type="hidden" name="token" value={token} />
 
             <div class="field">
+              <label for="invite-email-locked">Invited email (locked)</label>
+              <div class="invite-email-wrap">
+                <svg class="input-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="20" height="16" x="2" y="4" rx="2" />
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                </svg>
+                <input
+                  id="invite-email-locked"
+                  type="email"
+                  class="app-input invite-email-locked"
+                  value={inv.email}
+                  readonly
+                  aria-readonly="true"
+                  tabindex="-1"
+                />
+              </div>
+            </div>
+
+            <div class="field">
               <label for="name">Your name</label>
-              <input
-                id="name"
-                name="name"
-                type="text"
-                class="app-input"
-                value={inv.name || ""}
-                placeholder="e.g. Sarah Johnson"
-                required
-              />
+              <div class="input-icon-wrap">
+                <svg class="input-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                <input
+                  id="name"
+                  name="name"
+                  type="text"
+                  class="app-input with-ico"
+                  value={inv.name || ""}
+                  placeholder="e.g. Sarah Johnson"
+                  required
+                />
+              </div>
             </div>
 
             <div class="field">
               <label for="password">Create your password</label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                class="app-input"
-                placeholder="At least 8 characters"
-                minlength="8"
-                required
-              />
+              <div class="input-icon-wrap">
+                <svg class="input-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  class="app-input with-ico with-toggle"
+                  placeholder="At least 8 characters"
+                  minlength="8"
+                  autocomplete="new-password"
+                  required
+                />
+                <button
+                  type="button"
+                  id="invite-toggle-pwd"
+                  class="pwd-toggle-btn"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                >
+                  <svg id="inv-eye-open" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                  <svg id="inv-eye-closed" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                    <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                    <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                    <line x1="2" x2="22" y1="2" y2="22" />
+                  </svg>
+                </button>
+              </div>
             </div>
 
             <div id="invite-error" class="invite-error" hidden></div>
 
-            <button id="invite-submit" type="submit" class="app-btn-primary" style="width: 100%; padding: 12px 20px;">
-              Activate my access →
+            <button id="invite-submit" type="submit" class="app-btn-primary invite-submit">
+              <span id="invite-submit-label">Activate my access</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
             </button>
           </form>
         </div>
@@ -95,11 +201,28 @@ const isValid = Boolean(inv && inv.status === "pending" && !isExpired);
   const form = document.getElementById("accept-form");
   const errorBox = document.getElementById("invite-error");
   const submitBtn = document.getElementById("invite-submit");
+  const submitLabel = document.getElementById("invite-submit-label");
+  const pwdInput = document.getElementById("password");
+  const toggleBtn = document.getElementById("invite-toggle-pwd");
+  const eyeOpen = document.getElementById("inv-eye-open");
+  const eyeClosed = document.getElementById("inv-eye-closed");
+
+  toggleBtn?.addEventListener("click", () => {
+    if (!pwdInput) return;
+    const isHidden = pwdInput.type === "password";
+    pwdInput.type = isHidden ? "text" : "password";
+    toggleBtn.setAttribute("aria-pressed", String(isHidden));
+    toggleBtn.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+    if (eyeOpen) eyeOpen.hidden = isHidden;
+    if (eyeClosed) eyeClosed.hidden = !isHidden;
+  });
 
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
     errorBox.hidden = true;
     submitBtn.disabled = true;
+    const prev = submitLabel?.textContent || "";
+    if (submitLabel) submitLabel.textContent = "Activating…";
 
     const payload = Object.fromEntries(new FormData(form).entries());
     try {
@@ -113,68 +236,211 @@ const isValid = Boolean(inv && inv.status === "pending" && !isExpired);
         errorBox.textContent = data.error || "No se pudo activar tu cuenta.";
         errorBox.hidden = false;
         submitBtn.disabled = false;
+        if (submitLabel) submitLabel.textContent = prev;
         return;
       }
-      window.location.href = "/app";
+      window.location.href = "/app/notifications";
     } catch {
       errorBox.textContent = "Error de conexión.";
       errorBox.hidden = false;
       submitBtn.disabled = false;
+      if (submitLabel) submitLabel.textContent = prev;
     }
   });
 </script>
 
-<style>
-  .invite-shell {
-    min-height: calc(100vh - 100px);
+<style is:inline>
+  body.app-body:has(.invite-fullscreen) .app-shell {
+    min-height: 100vh;
+  }
+
+  body.app-body:has(.invite-fullscreen) .app-shell .app-main {
+    padding: 0;
+    margin: 0;
+    max-width: none;
+    width: 100%;
+    min-height: 100vh;
+  }
+
+  .invite-fullscreen {
+    position: fixed;
+    inset: 0;
+    overflow-y: auto;
+    min-height: 100vh;
+    width: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: 40px 24px;
+    background: #020713;
   }
 
-  .invite-card {
+  .invite-inner {
+    position: relative;
+    z-index: 1;
     width: 100%;
-    max-width: 460px;
-    padding: 34px;
+    max-width: 420px;
+    text-shadow: 0 2px 18px rgba(2, 7, 19, 0.78);
+  }
+
+  .invite-brand-top {
+    margin-bottom: 14px;
+  }
+
+  .invite-brand-link {
+    display: inline-flex;
+    opacity: 0.95;
+    transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .invite-brand-link:hover {
+    opacity: 1;
   }
 
   .invite-title {
-    font-family: var(--font-family-display);
-    font-size: 2.2rem;
+    font-family: "Instrument Serif", Georgia, serif;
+    font-size: 3rem;
     font-weight: 400;
-    margin: 12px 0 8px;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    margin: 6px 0 8px;
+    color: var(--color-text-white);
   }
 
   .invite-sub {
     color: var(--color-text-secondary);
-    font-size: 0.92rem;
-    line-height: 1.5;
-    margin: 0 0 22px;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    margin: 0 0 26px;
   }
 
   .invite-form {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 18px;
   }
 
   .field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 7px;
   }
 
   .field label {
-    font-size: 0.82rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
     color: var(--color-text-secondary);
   }
 
+  .input-icon-wrap,
+  .invite-email-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .input-ico {
+    position: absolute;
+    left: 13px;
+    z-index: 2;
+    color: var(--color-text-muted);
+    pointer-events: none;
+  }
+
+  .app-input.with-ico {
+    padding-left: 38px;
+    height: 44px;
+    background: rgba(6, 14, 30, 0.56);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-color: rgba(255, 255, 255, 0.12);
+    transition:
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .app-input.with-ico:focus {
+    background: rgba(6, 14, 30, 0.78);
+    border-color: rgba(72, 200, 255, 0.65);
+    box-shadow: 0 0 0 3px rgba(72, 200, 255, 0.16);
+  }
+
+  .app-input.with-toggle {
+    padding-right: 40px;
+  }
+
+  .invite-email-locked {
+    padding-left: 38px;
+    padding-right: 16px;
+    height: 44px;
+    color: var(--color-text-secondary);
+    background: rgba(6, 14, 30, 0.42);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-style: dashed;
+    border-color: rgba(255, 255, 255, 0.14);
+    cursor: not-allowed;
+    user-select: all;
+  }
+
+  .pwd-toggle-btn {
+    position: absolute;
+    right: 8px;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--color-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition:
+      color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .pwd-toggle-btn:hover {
+    color: var(--color-text-white);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
   .invite-error {
-    padding: 10px 12px;
+    padding: 10px 13px;
     border-radius: 10px;
     background: rgba(239, 68, 68, 0.14);
     border: 1px solid rgba(239, 68, 68, 0.35);
     color: #fca5a5;
     font-size: 0.85rem;
+  }
+
+  .invite-submit {
+    width: 100%;
+    height: 44px;
+    margin-top: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+    transition:
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .invite-submit:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+
+  .invite-cta-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 8px;
+    text-decoration: none;
+    white-space: nowrap;
   }
 </style>

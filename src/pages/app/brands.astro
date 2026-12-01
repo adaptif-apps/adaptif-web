@@ -57,6 +57,25 @@ const brands = canSeeAllClients
       GROUP BY c.id, a.name, a.slug
       ORDER BY c.name ASC
     `;
+
+const clientGroupMap = new Map<
+  string,
+  { key: string; accountName: string; accountSlug: string | null; brands: any[] }
+>();
+for (const b of brands as any[]) {
+  const key = b.account_id ? String(b.account_id) : "unassigned";
+  const accountName = b.account_name || "Independent Brands";
+  const accountSlug = b.account_slug || null;
+  if (!clientGroupMap.has(key)) {
+    clientGroupMap.set(key, { key, accountName, accountSlug, brands: [] });
+  }
+  clientGroupMap.get(key)!.brands.push(b);
+}
+const clientGroups = Array.from(clientGroupMap.values()).sort((a, b) => {
+  if (a.key === "unassigned") return 1;
+  if (b.key === "unassigned") return -1;
+  return a.accountName.localeCompare(b.accountName);
+});
 ---
 
 <AppLayout title="Brands — Adaptif App" user={user} activeSection="workspace">
@@ -105,54 +124,71 @@ const brands = canSeeAllClients
   ) : (
     <>
       <div id="brands-list" class="cp-brands-list">
-        {brands.map((b: any) => {
-          const websiteDisplay = b.website_url ? String(b.website_url).replace(/^https?:\/\//i, "") : "";
-          const searchHaystack = `${b.name} ${b.slug} ${b.account_name || ""} ${websiteDisplay} ${b.description || ""}`.toLowerCase();
-          return (
-            <div class="cp-brand-card" data-search={searchHaystack}>
-              <a
-                href={`/app/brands/${b.slug}`}
-                data-astro-prefetch="hover"
-                data-optimistic-kind="brand"
-                data-optimistic-title={b.name}
-                data-optimistic-sub={`/${b.slug}${b.account_name ? ` · ${b.account_name}` : ""}`}
-                data-optimistic-color={b.brand_color || "#48C8FF"}
-                class="cp-brand-main"
-              >
-                <div class="cp-brand-top">
-                  <div
-                    class="cp-brand-avatar"
-                    style={`background:${b.brand_color || "#48C8FF"}22;border-color:${b.brand_color || "#48C8FF"}66;color:${b.brand_color || "#48C8FF"}`}
-                  >
-                    {String(b.name || "B").slice(0, 2).toUpperCase()}
-                  </div>
-                  <div class="cp-brand-meta">
-                    <div class="cp-brand-title-line">
-                      <h2 class="cp-brand-name">{b.name}</h2>
-                      <span class="cp-brand-slug">/{b.slug}</span>
-                      {b.account_name && (
-                        <span class="cp-brand-web">· {b.account_name}</span>
-                      )}
-                      {websiteDisplay && (
-                        <span class="cp-brand-web cp-brand-domain">{websiteDisplay}</span>
-                      )}
-                    </div>
-                    {b.description && <p class="cp-brand-desc">{b.description}</p>}
-                  </div>
-                </div>
-              </a>
-
-              <div class="cp-brand-right">
-                <span class="cp-brand-ticket-pill">{b.ticket_count} tickets</span>
-                <div class="cp-view-pills">
-                  <a href={`/app/c/${b.slug}?view=kanban`} data-astro-prefetch="hover" class="cp-view-pill">Board</a>
-                  <a href={`/app/c/${b.slug}?view=list`} data-astro-prefetch="hover" class="cp-view-pill">List</a>
-                  <a href={`/app/c/${b.slug}?view=calendar`} data-astro-prefetch="hover" class="cp-view-pill">Calendar</a>
-                </div>
-              </div>
+        {clientGroups.map((grp) => (
+          <section class="cp-client-group" data-client-group={grp.key}>
+            <div class="cp-client-group-head">
+              {grp.accountSlug ? (
+                <a href={`/app/clients/${grp.accountSlug}`} data-astro-prefetch="hover" class="cp-client-group-link">
+                  <span class="cp-client-group-dot" aria-hidden="true"></span>
+                  <span>{grp.accountName}</span>
+                </a>
+              ) : (
+                <span class="cp-client-group-title">
+                  <span class="cp-client-group-dot" aria-hidden="true"></span>
+                  <span>{grp.accountName}</span>
+                </span>
+              )}
+              <span class="cp-client-group-count">{grp.brands.length}</span>
             </div>
-          );
-        })}
+
+            <div class="cp-client-group-items">
+              {grp.brands.map((b: any) => {
+                const websiteDisplay = b.website_url ? String(b.website_url).replace(/^https?:\/\//i, "") : "";
+                const searchHaystack = `${b.name} ${b.slug} ${b.account_name || ""} ${websiteDisplay} ${b.description || ""}`.toLowerCase();
+                return (
+                  <div class="cp-brand-card" data-search={searchHaystack}>
+                    <a
+                      href={`/app/brands/${b.slug}`}
+                      data-astro-prefetch="hover"
+                      data-optimistic-kind="brand"
+                      data-optimistic-title={b.name}
+                      data-optimistic-sub={b.account_name || ""}
+                      data-optimistic-color={b.brand_color || "#48C8FF"}
+                      class="cp-brand-main"
+                    >
+                      <div class="cp-brand-top">
+                        <div
+                          class="cp-brand-avatar"
+                          style={`background:${b.brand_color || "#48C8FF"}22;border-color:${b.brand_color || "#48C8FF"}66;color:${b.brand_color || "#48C8FF"}`}
+                        >
+                          {String(b.name || "B").slice(0, 2).toUpperCase()}
+                        </div>
+                        <div class="cp-brand-meta">
+                          <div class="cp-brand-title-line">
+                            <h2 class="cp-brand-name">{b.name}</h2>
+                            {websiteDisplay && (
+                              <span class="cp-brand-web cp-brand-domain">{websiteDisplay}</span>
+                            )}
+                          </div>
+                          {b.description && <p class="cp-brand-desc">{b.description}</p>}
+                        </div>
+                      </div>
+                    </a>
+
+                    <div class="cp-brand-right">
+                      <span class="cp-brand-ticket-pill">{b.ticket_count} tickets</span>
+                      <div class="cp-view-pills">
+                        <a href={`/app/c/${b.slug}?view=kanban`} data-astro-prefetch="hover" class="cp-view-pill">Board</a>
+                        <a href={`/app/c/${b.slug}?view=list`} data-astro-prefetch="hover" class="cp-view-pill">List</a>
+                        <a href={`/app/c/${b.slug}?view=calendar`} data-astro-prefetch="hover" class="cp-view-pill">Calendar</a>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ))}
       </div>
 
       <div id="brands-no-results" class="cp-empty" hidden>
@@ -194,12 +230,20 @@ const brands = canSeeAllClients
         input.dataset.bound = "1";
         input.addEventListener("input", () => {
           const q = input.value.trim().toLowerCase();
-          const rows = Array.from(list.querySelectorAll(".cp-brand-card"));
+          const groups = Array.from(list.querySelectorAll(".cp-client-group"));
           let visible = 0;
-          for (const row of rows) {
-            const match = !q || (row.getAttribute("data-search") || "").includes(q);
-            row.style.display = match ? "" : "none";
-            if (match) visible++;
+          for (const grp of groups) {
+            const rows = Array.from(grp.querySelectorAll(".cp-brand-card"));
+            let grpVisible = 0;
+            for (const row of rows) {
+              const match = !q || (row.getAttribute("data-search") || "").includes(q);
+              row.style.display = match ? "" : "none";
+              if (match) {
+                grpVisible++;
+                visible++;
+              }
+            }
+            grp.style.display = grpVisible > 0 ? "" : "none";
           }
           list.style.display = visible > 0 ? "" : "none";
           if (empty) empty.hidden = visible > 0;

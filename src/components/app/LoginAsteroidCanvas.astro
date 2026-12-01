@@ -1,0 +1,728 @@
+---
+---
+
+<div class="login-space-layer" aria-hidden="true">
+  <canvas id="login-asteroid-canvas" class="login-asteroid-canvas"></canvas>
+  <div class="login-space-scrim"></div>
+</div>
+
+<script>
+  import * as THREE from "three";
+
+  const initLoginAsteroids = () => {
+    const canvas = document.getElementById(
+      "login-asteroid-canvas"
+    ) as HTMLCanvasElement | null;
+    if (!canvas || canvas.dataset.initialized === "true") return;
+    canvas.dataset.initialized = "true";
+
+    const container = canvas.closest(".login-fullscreen") as HTMLElement | null;
+    if (!container) return;
+
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        powerPreference: "high-performance",
+      });
+    } catch {
+      return;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x040710, 1);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x040710);
+    scene.fog = new THREE.FogExp2(0x040710, 0.016);
+
+    const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 180);
+    camera.position.set(0.3, 1.9, 10.6);
+    camera.lookAt(0.2, -0.15, 0);
+
+    // -----------------------------------------------------------------------
+    // Helper: Procedural Crater & Mineral Bump/Roughness Texture
+    // -----------------------------------------------------------------------
+    const createRockTexture = () => {
+      const size = 256;
+      const texCanvas = document.createElement("canvas");
+      texCanvas.width = size;
+      texCanvas.height = size;
+      const ctx = texCanvas.getContext("2d");
+      if (!ctx) return null;
+
+      const img = ctx.createImageData(size, size);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const px = (i / 4) % size;
+        const py = Math.floor(i / 4 / size);
+        const grain =
+          Math.sin(px * 0.25) * Math.cos(py * 0.25) * 24 +
+          Math.sin((px + py) * 0.6) * 14 +
+          (Math.random() - 0.5) * 42;
+        const val = Math.max(0, Math.min(255, 128 + grain));
+        d[i] = val;
+        d[i + 1] = val;
+        d[i + 2] = val;
+        d[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+
+      // Add procedural craters
+      for (let c = 0; c < 36; c++) {
+        const cx = Math.random() * size;
+        const cy = Math.random() * size;
+        const cr = 4 + Math.random() * 18;
+        const grad = ctx.createRadialGradient(cx, cy, cr * 0.15, cx, cy, cr);
+        grad.addColorStop(0, "rgba(25, 25, 25, 0.7)");
+        grad.addColorStop(0.75, "rgba(50, 50, 50, 0.35)");
+        grad.addColorStop(0.92, "rgba(225, 225, 225, 0.45)");
+        grad.addColorStop(1, "rgba(128, 128, 128, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const texture = new THREE.CanvasTexture(texCanvas);
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      return texture;
+    };
+
+    const createGlowSprite = () => {
+      const size = 64;
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext("2d");
+      if (!ctx) return null;
+      const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      g.addColorStop(0, "rgba(255, 255, 255, 1)");
+      g.addColorStop(0.3, "rgba(170, 232, 255, 0.55)");
+      g.addColorStop(0.7, "rgba(72, 200, 255, 0.12)");
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+      return new THREE.CanvasTexture(c);
+    };
+
+    const rockBumpTex = createRockTexture();
+    const dustSpriteTex = createGlowSprite();
+
+    // -----------------------------------------------------------------------
+    // 0. Carina-Inspired Cosmic Cliffs Nebula Backdrop (GLSL FBM Shader)
+    // -----------------------------------------------------------------------
+    const nebulaUniforms = {
+      uTime: { value: 0 },
+    };
+
+    const nebulaGeo = new THREE.PlaneGeometry(86, 62, 1, 1);
+    const nebulaMat = new THREE.ShaderMaterial({
+      uniforms: nebulaUniforms,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec2 vUv;
+        uniform float uTime;
+
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 rot = mat2(0.8, -0.6, 0.6, 0.8);
+          for (int i = 0; i < 5; i++) {
+            v += a * noise(p);
+            p = rot * p * 2.03 + vec2(1.7, 9.2);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        vec3 ecwPalette(float x) {
+          float t = clamp(x, 0.0, 1.0);
+          vec3 c0 = vec3(0.020, 0.012, 0.280); // deep saturated indigo
+          vec3 c1 = vec3(0.020, 0.145, 0.720); // vivid cobalt blue
+          vec3 c2 = vec3(0.000, 0.780, 1.000); // saturated electric cyan
+          vec3 c3 = vec3(0.720, 0.950, 0.960); // crisp luminous aqua-white
+          vec3 c4 = vec3(1.000, 0.710, 0.050); // rich saturated gold-amber
+          vec3 c5 = vec3(0.940, 0.235, 0.030); // vivid thermal orange-red
+          vec3 c6 = vec3(0.620, 0.020, 0.045); // deep crimson
+          vec3 c7 = vec3(0.120, 0.006, 0.030); // dark maroon
+
+          if (t < 0.18) return mix(c0, c1, t / 0.18);
+          if (t < 0.38) return mix(c1, c2, (t - 0.18) / 0.20);
+          if (t < 0.48) return mix(c2, c3, (t - 0.38) / 0.10);
+          if (t < 0.60) return mix(c3, c4, (t - 0.48) / 0.12);
+          if (t < 0.78) return mix(c4, c5, (t - 0.60) / 0.18);
+          if (t < 0.93) return mix(c5, c6, (t - 0.78) / 0.15);
+          return mix(c6, c7, (t - 0.93) / 0.07);
+        }
+
+        void main() {
+          vec2 uv = vUv;
+          float t = uTime * 0.026;
+
+          // Tilt coordinate space diagonally (~-28 deg)
+          vec2 centered = uv - vec2(0.5, 0.46);
+          float cs = 0.88;
+          float sn = 0.47;
+          vec2 tilted = vec2(centered.x * cs - centered.y * sn, centered.x * sn + centered.y * cs) + vec2(0.5);
+
+          // Domain-warped FBM for abstract swirling cosmic clouds
+          vec2 p = tilted * vec2(2.6, 3.2) + vec2(t * 0.35, -t * 0.18);
+          vec2 q = vec2(
+            fbm(p + vec2(0.0, 0.0)),
+            fbm(p + vec2(5.2, 1.3) - t * 0.22)
+          );
+          vec2 r = vec2(
+            fbm(p + 2.3 * q + vec2(1.7, 9.2) + t * 0.16),
+            fbm(p + 2.1 * q + vec2(8.3, 2.8) - t * 0.14)
+          );
+          float swirl = fbm(p + 2.6 * r);
+
+          // Map diagonal gradient + warped FBM through the ECW thermal colormap
+          float thermalField = clamp(
+            (1.0 - tilted.y) * 0.58 + (swirl - 0.5) * 0.68 + (r.x - 0.5) * 0.24 + 0.16,
+            0.0,
+            1.0
+          );
+
+          vec3 deepSpace = vec3(0.012, 0.020, 0.055);
+          vec3 nebulaCol = ecwPalette(thermalField);
+
+          // Keep highlights rich & saturated rather than pastel
+          float midHighlight = exp(-pow((thermalField - 0.48) * 9.0, 2.0));
+          nebulaCol = pow(nebulaCol, vec3(1.12)) * mix(0.94, 0.72, midHighlight);
+
+          // Subtle dark cosmic dust pockets
+          float pockets = smoothstep(0.18, 0.64, q.y * 0.7 + r.y * 0.3);
+          vec3 col = mix(deepSpace, nebulaCol, pockets * 0.96);
+
+          // Soft radial vignette so edges melt smoothly into #040710
+          float vig = smoothstep(0.0, 0.18, uv.y) * smoothstep(1.0, 0.78, uv.y) * smoothstep(1.0, 0.84, uv.x);
+          col = mix(deepSpace, col, vig);
+
+          gl_FragColor = vec4(col, 0.94);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+    });
+
+    const nebulaMesh = new THREE.Mesh(nebulaGeo, nebulaMat);
+    nebulaMesh.position.set(0, -1.2, -26);
+    scene.add(nebulaMesh);
+
+    // -----------------------------------------------------------------------
+    // 1. Circular Twinkling Starfield (ShaderMaterial)
+    // -----------------------------------------------------------------------
+    const starCount = 1600;
+    const starPositions = new Float32Array(starCount * 3);
+    const starColors = new Float32Array(starCount * 3);
+    const starSizes = new Float32Array(starCount);
+    const starPhases = new Float32Array(starCount);
+
+    const palette = [
+      new THREE.Color("#ffffff"),
+      new THREE.Color("#d4f2ff"),
+      new THREE.Color("#8fd8ff"),
+      new THREE.Color("#b4c6ff"),
+    ];
+
+    for (let i = 0; i < starCount; i++) {
+      const r = 28 + Math.random() * 68;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      starPositions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      starPositions[i * 3 + 2] = r * Math.cos(phi) - 12;
+
+      const c = palette[Math.floor(Math.random() * palette.length)];
+      const brightness = 0.5 + Math.random() * 0.5;
+      starColors[i * 3] = c.r * brightness;
+      starColors[i * 3 + 1] = c.g * brightness;
+      starColors[i * 3 + 2] = c.b * brightness;
+
+      starSizes[i] = 1.2 + Math.pow(Math.random(), 2.2) * 3.4;
+      starPhases[i] = Math.random() * Math.PI * 2;
+    }
+
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+    starGeo.setAttribute("color", new THREE.BufferAttribute(starColors, 3));
+    starGeo.setAttribute("aSize", new THREE.BufferAttribute(starSizes, 1));
+    starGeo.setAttribute("aPhase", new THREE.BufferAttribute(starPhases, 1));
+
+    const starUniforms = {
+      uTime: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+    };
+
+    const starMat = new THREE.ShaderMaterial({
+      uniforms: starUniforms,
+      vertexShader: `
+        attribute float aSize;
+        attribute float aPhase;
+        varying vec3 vColor;
+        varying float vTwinkle;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        void main() {
+          vColor = color;
+          vTwinkle = 0.62 + 0.38 * sin(uTime * 1.4 + aPhase);
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * uPixelRatio * (48.0 / -mvPosition.z);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vTwinkle;
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          if (d > 0.5) discard;
+          float alpha = smoothstep(0.5, 0.06, d) * vTwinkle;
+          gl_FragColor = vec4(vColor, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      vertexColors: true,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const stars = new THREE.Points(starGeo, starMat);
+    scene.add(stars);
+
+    // -----------------------------------------------------------------------
+    // 1b. JWST Diffraction-Spike Hero Stars
+    // -----------------------------------------------------------------------
+    const spikeCount = 22;
+    const spikePos = new Float32Array(spikeCount * 3);
+    const spikeCol = new Float32Array(spikeCount * 3);
+    const spikeSizes = new Float32Array(spikeCount);
+    const spikePhases = new Float32Array(spikeCount);
+    const spikePalette = [
+      new THREE.Color("#ffffff"),
+      new THREE.Color("#ffe2b0"),
+      new THREE.Color("#a8e2ff"),
+    ];
+
+    for (let i = 0; i < spikeCount; i++) {
+      spikePos[i * 3] = (Math.random() - 0.5) * 26;
+      spikePos[i * 3 + 1] = (Math.random() - 0.42) * 18;
+      spikePos[i * 3 + 2] = -14 - Math.random() * 10;
+      const c = spikePalette[i % spikePalette.length];
+      spikeCol[i * 3] = c.r;
+      spikeCol[i * 3 + 1] = c.g;
+      spikeCol[i * 3 + 2] = c.b;
+      spikeSizes[i] = 16 + Math.random() * 20;
+      spikePhases[i] = Math.random() * Math.PI * 2;
+    }
+
+    const spikeGeo = new THREE.BufferGeometry();
+    spikeGeo.setAttribute("position", new THREE.BufferAttribute(spikePos, 3));
+    spikeGeo.setAttribute("color", new THREE.BufferAttribute(spikeCol, 3));
+    spikeGeo.setAttribute("aSize", new THREE.BufferAttribute(spikeSizes, 1));
+    spikeGeo.setAttribute("aPhase", new THREE.BufferAttribute(spikePhases, 1));
+
+    const spikeMat = new THREE.ShaderMaterial({
+      uniforms: starUniforms,
+      vertexShader: `
+        attribute float aSize;
+        attribute float aPhase;
+        varying vec3 vColor;
+        varying float vPulse;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        void main() {
+          vColor = color;
+          vPulse = 0.78 + 0.22 * sin(uTime * 1.1 + aPhase);
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * uPixelRatio * (22.0 / -mvPosition.z);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vPulse;
+        void main() {
+          vec2 p = gl_PointCoord - vec2(0.5);
+          float d = length(p);
+          if (d > 0.5) discard;
+          float core = exp(-d * 14.0);
+          // 6-point JWST diffraction spikes (vertical + two 60-deg diagonals)
+          float s1 = exp(-abs(p.x) * 42.0) * exp(-abs(p.y) * 5.0);
+          float d1 = abs(p.x * 0.866 + p.y * 0.5);
+          float d2 = abs(p.x * 0.866 - p.y * 0.5);
+          float s2 = exp(-d1 * 42.0) * exp(-d * 5.0);
+          float s3 = exp(-d2 * 42.0) * exp(-d * 5.0);
+          float intensity = clamp(core + (s1 + s2 + s3) * 0.65, 0.0, 1.0) * vPulse;
+          gl_FragColor = vec4(vColor, intensity);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      vertexColors: true,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const heroStars = new THREE.Points(spikeGeo, spikeMat);
+    scene.add(heroStars);
+
+    // -----------------------------------------------------------------------
+    // 2. Organic Multi-Silhouette Rocky Geometries
+    // -----------------------------------------------------------------------
+    const createRockGeometry = (
+      seedOffset: number,
+      detail: number,
+      stretch: [number, number, number]
+    ) => {
+      const geo = new THREE.IcosahedronGeometry(1, detail);
+      const pos = geo.attributes.position;
+      const v = new THREE.Vector3();
+
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        const n1 = Math.sin(v.x * 2.4 + seedOffset) * Math.cos(v.y * 2.9 - seedOffset);
+        const n2 = Math.sin(v.z * 3.9 + v.x * 1.9 + seedOffset * 1.7);
+        const n3 = Math.cos(v.y * 5.6 - v.z * 3.8 + seedOffset * 0.5);
+        const displacement = 1 + n1 * 0.22 + n2 * 0.13 + n3 * 0.06;
+        v.multiplyScalar(displacement);
+        v.x *= stretch[0];
+        v.y *= stretch[1];
+        v.z *= stretch[2];
+        pos.setXYZ(i, v.x, v.y, v.z);
+      }
+
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const rockGeosHero = [
+      createRockGeometry(1.3, 2, [1.15, 0.78, 0.95]),
+      createRockGeometry(3.8, 2, [0.88, 1.08, 0.75]),
+      createRockGeometry(7.1, 2, [1.28, 0.72, 0.85]),
+    ];
+    const rockGeoDebris = createRockGeometry(4.7, 1, [1.1, 0.8, 1.0]);
+
+    // -----------------------------------------------------------------------
+    // 3. Space Lighting (Solar Rim + Cool Fill)
+    // -----------------------------------------------------------------------
+    const ambient = new THREE.AmbientLight(0x1b2e52, 1.35);
+    scene.add(ambient);
+
+    const keyLight = new THREE.DirectionalLight(0xdaf5ff, 3.5);
+    keyLight.position.set(11, 9, 6);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x48c8ff, 2.3);
+    rimLight.position.set(-10, 4, -7);
+    scene.add(rimLight);
+
+    const nebulaBounceLight = new THREE.DirectionalLight(0xe07b39, 1.45);
+    nebulaBounceLight.position.set(-4, -9, 2);
+    scene.add(nebulaBounceLight);
+
+    // -----------------------------------------------------------------------
+    // 4. Close-Up Asteroid Ring (Hero Rocks, Debris, and Cosmic Dust)
+    // -----------------------------------------------------------------------
+    const ringGroup = new THREE.Group();
+    // Frame the top and right edges of the left pane so the text block stays clear
+    ringGroup.rotation.x = 0.34;
+    ringGroup.rotation.z = -0.38;
+    ringGroup.position.set(2.9, 1.35, -1.2);
+    scene.add(ringGroup);
+
+    interface AsteroidItem {
+      angle: number;
+      radius: number;
+      yOffset: number;
+      speed: number;
+      bobAmp: number;
+      bobSpeed: number;
+      phase: number;
+      rotX: number;
+      rotY: number;
+      rotZ: number;
+      spinX: number;
+      spinY: number;
+      scaleX: number;
+      scaleY: number;
+      scaleZ: number;
+    }
+
+    const buildBeltLayer = (
+      count: number,
+      geo: THREE.BufferGeometry,
+      mat: THREE.MeshStandardMaterial,
+      minR: number,
+      maxR: number,
+      minScale: number,
+      maxScale: number,
+      ySpread: number
+    ) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, count);
+      const items: AsteroidItem[] = [];
+      const color = new THREE.Color();
+
+      for (let i = 0; i < count; i++) {
+        const t = Math.random();
+        const radius = minR + t * (maxR - minR);
+        const angle = Math.random() * Math.PI * 2;
+        const yOffset = (Math.random() - 0.5) * ySpread;
+        const baseScale = minScale + Math.pow(Math.random(), 1.9) * (maxScale - minScale);
+
+        items.push({
+          angle,
+          radius,
+          yOffset,
+          speed: (0.014 + Math.random() * 0.014) * (10 / Math.max(radius, 4)),
+          bobAmp: 0.04 + Math.random() * 0.07,
+          bobSpeed: 0.3 + Math.random() * 0.4,
+          phase: Math.random() * Math.PI * 2,
+          rotX: Math.random() * Math.PI * 2,
+          rotY: Math.random() * Math.PI * 2,
+          rotZ: Math.random() * Math.PI * 2,
+          spinX: (Math.random() - 0.5) * 0.22,
+          spinY: (Math.random() - 0.5) * 0.22,
+          scaleX: baseScale * (0.85 + Math.random() * 0.4),
+          scaleY: baseScale * (0.75 + Math.random() * 0.38),
+          scaleZ: baseScale * (0.85 + Math.random() * 0.4),
+        });
+
+        const shade = 0.48 + Math.random() * 0.46;
+        color.setRGB(shade * 0.8, shade * 0.9, shade * 1.0);
+        mesh.setColorAt(i, color);
+      }
+
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      ringGroup.add(mesh);
+      return { mesh, items };
+    };
+
+    const heroMat = new THREE.MeshStandardMaterial({
+      color: 0xb6c8de,
+      emissive: 0x0a172b,
+      emissiveIntensity: 0.32,
+      bumpMap: rockBumpTex,
+      bumpScale: 0.06,
+      roughnessMap: rockBumpTex,
+      roughness: 0.82,
+      metalness: 0.22,
+      flatShading: false,
+    });
+
+    const debrisMat = new THREE.MeshStandardMaterial({
+      color: 0x8da6c7,
+      emissive: 0x081324,
+      emissiveIntensity: 0.28,
+      roughness: 0.88,
+      metalness: 0.16,
+      flatShading: false,
+    });
+
+    const heroLayers = rockGeosHero.map((geo) =>
+      buildBeltLayer(48, geo, heroMat, 6.2, 11.2, 0.14, 0.44, 0.95)
+    );
+    const debrisLayer = buildBeltLayer(420, rockGeoDebris, debrisMat, 5.8, 11.8, 0.04, 0.11, 1.35);
+
+    // Cosmic Dust Band along the ring arc
+    const dustCount = 650;
+    const dustPositions = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      const r = 5.2 + Math.random() * 6.0;
+      const a = Math.random() * Math.PI * 2;
+      dustPositions[i * 3] = Math.cos(a) * r;
+      dustPositions[i * 3 + 1] = (Math.random() - 0.5) * 1.4;
+      dustPositions[i * 3 + 2] = Math.sin(a) * r;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPositions, 3));
+    const dustMat = new THREE.PointsMaterial({
+      size: 0.26,
+      map: dustSpriteTex,
+      color: 0x7fd8ff,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    });
+    const dustPoints = new THREE.Points(dustGeo, dustMat);
+    ringGroup.add(dustPoints);
+
+    const dummy = new THREE.Object3D();
+
+    const updateLayer = (
+      mesh: THREE.InstancedMesh,
+      items: AsteroidItem[],
+      elapsed: number,
+      dt: number
+    ) => {
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        it.angle += it.speed * dt;
+        it.rotX += it.spinX * dt;
+        it.rotY += it.spinY * dt;
+
+        const x = Math.cos(it.angle) * it.radius;
+        const z = Math.sin(it.angle) * it.radius;
+        const y = it.yOffset + Math.sin(elapsed * it.bobSpeed + it.phase) * it.bobAmp;
+
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(it.rotX, it.rotY, it.rotZ);
+        dummy.scale.set(it.scaleX, it.scaleY, it.scaleZ);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+
+    // -----------------------------------------------------------------------
+    // 5. Resize
+    // -----------------------------------------------------------------------
+    const resize = () => {
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(container);
+
+    // -----------------------------------------------------------------------
+    // 6. Animation Loop (with tab visibility pause)
+    // -----------------------------------------------------------------------
+    let rafId = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
+
+    heroLayers.forEach((l) => updateLayer(l.mesh, l.items, 0, 0));
+    updateLayer(debrisLayer.mesh, debrisLayer.items, 0, 0);
+
+    const renderFrame = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
+
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (!prefersReducedMotion) {
+        elapsed += dt;
+        starUniforms.uTime.value = elapsed;
+        nebulaUniforms.uTime.value = elapsed;
+
+        heroLayers.forEach((l) => updateLayer(l.mesh, l.items, elapsed, dt));
+        updateLayer(debrisLayer.mesh, debrisLayer.items, elapsed, dt);
+        dustPoints.rotation.y += dt * 0.012;
+
+        stars.rotation.y += dt * 0.006;
+        stars.rotation.x += dt * 0.002;
+      }
+
+      renderer.render(scene, camera);
+      if (!prefersReducedMotion) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (!document.hidden && !prefersReducedMotion && !rafId) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    if (prefersReducedMotion) {
+      renderer.render(scene, camera);
+    } else {
+      rafId = requestAnimationFrame(renderFrame);
+    }
+
+    const cleanup = () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      rockGeosHero.forEach((g) => g.dispose());
+      rockGeoDebris.dispose();
+      heroMat.dispose();
+      debrisMat.dispose();
+      rockBumpTex?.dispose();
+      dustSpriteTex?.dispose();
+      dustGeo.dispose();
+      dustMat.dispose();
+      starGeo.dispose();
+      starMat.dispose();
+      spikeGeo.dispose();
+      spikeMat.dispose();
+      nebulaGeo.dispose();
+      nebulaMat.dispose();
+      renderer.dispose();
+    };
+
+    document.addEventListener("astro:before-swap", cleanup, { once: true });
+  };
+
+  initLoginAsteroids();
+  document.addEventListener("astro:page-load", initLoginAsteroids);
+</script>
+
+<style>
+  .login-space-layer {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .login-asteroid-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .login-space-scrim {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 56% 52% at 22% 52%, rgba(4, 7, 16, 0.76) 0%, rgba(4, 7, 16, 0.42) 55%, rgba(4, 7, 16, 0.04) 100%),
+      linear-gradient(90deg, rgba(4, 7, 16, 0.42) 0%, rgba(4, 7, 16, 0.05) 55%, rgba(4, 7, 16, 0.16) 100%);
+    pointer-events: none;
+  }
+</style>

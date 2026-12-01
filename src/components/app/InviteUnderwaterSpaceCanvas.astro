@@ -1,0 +1,387 @@
+---
+---
+
+<div class="invite-space-layer" aria-hidden="true">
+  <canvas id="invite-underwater-canvas" class="invite-underwater-canvas"></canvas>
+  <div class="invite-space-scrim"></div>
+</div>
+
+<script>
+  import * as THREE from "three";
+
+  const initInviteUnderwaterSpace = () => {
+    const canvas = document.getElementById(
+      "invite-underwater-canvas"
+    ) as HTMLCanvasElement | null;
+    if (!canvas || canvas.dataset.initialized === "true") return;
+    canvas.dataset.initialized = "true";
+
+    const container = canvas.closest(".invite-fullscreen") as HTMLElement | null;
+    if (!container) return;
+
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        powerPreference: "high-performance",
+      });
+    } catch {
+      return;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x020713, 1);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x020713);
+    scene.fog = new THREE.FogExp2(0x020713, 0.024);
+
+    const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 140);
+    camera.position.set(0, 0, 12);
+
+    // -----------------------------------------------------------------------
+    // 1. Abstract Underwater Starry Space Backdrop (GLSL Caustics + Rays)
+    // -----------------------------------------------------------------------
+    const backdropUniforms = {
+      uTime: { value: 0 },
+    };
+
+    const backdropGeo = new THREE.PlaneGeometry(92, 60, 1, 1);
+    const backdropMat = new THREE.ShaderMaterial({
+      uniforms: backdropUniforms,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying vec2 vUv;
+        uniform float uTime;
+
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 rot = mat2(0.8, -0.6, 0.6, 0.8);
+          for (int i = 0; i < 5; i++) {
+            v += a * noise(p);
+            p = rot * p * 2.02 + vec2(1.9, 7.3);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        void main() {
+          vec2 uv = vUv;
+          float t = uTime * 0.045;
+
+          // Domain-warped abyssal ocean currents
+          vec2 p = uv * vec2(2.8, 2.2) + vec2(t * 0.25, -t * 0.12);
+          vec2 q = vec2(
+            fbm(p),
+            fbm(p + vec2(4.1, 2.3) + t * 0.15)
+          );
+          float flow = fbm(p + 2.2 * q + vec2(-t * 0.18, t * 0.14));
+
+          // Caustic interference ribbons
+          float causticWave = abs(sin((uv.x * 6.5 + flow * 4.5 + t * 0.8)) * cos((uv.y * 5.0 - q.x * 3.8 - t * 0.6)));
+          float caustics = pow(1.0 - clamp(causticWave, 0.0, 1.0), 4.0);
+
+          // Volumetric underwater starlight rays filtering from above
+          float rayCoord = uv.x * 4.8 + (1.0 - uv.y) * 1.4 + flow * 0.65;
+          float rays = pow(0.5 + 0.5 * sin(rayCoord * 3.2 - t * 0.7), 3.0) * smoothstep(0.15, 0.95, uv.y);
+
+          vec3 abyss = vec3(0.008, 0.022, 0.068);
+          vec3 deepTeal = vec3(0.015, 0.115, 0.250);
+          vec3 cosmicBlue = vec3(0.045, 0.220, 0.480);
+          vec3 bioCyan = vec3(0.160, 0.760, 0.960);
+          vec3 starAqua = vec3(0.580, 0.940, 1.000);
+
+          vec3 col = mix(abyss, deepTeal, smoothstep(0.20, 0.80, flow));
+          col = mix(col, cosmicBlue, smoothstep(0.45, 0.92, q.y) * 0.55);
+          col += bioCyan * caustics * 0.28 * smoothstep(0.1, 0.9, uv.y);
+          col += starAqua * rays * 0.14;
+
+          // Deepen bottom & corners
+          float edgeVig = smoothstep(0.0, 0.22, uv.y) * smoothstep(1.0, 0.85, uv.y);
+          col = mix(abyss, col, 0.45 + 0.55 * edgeVig);
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+      depthWrite: false,
+    });
+
+    const backdrop = new THREE.Mesh(backdropGeo, backdropMat);
+    backdrop.position.set(0, 0, -28);
+    scene.add(backdrop);
+
+    // -----------------------------------------------------------------------
+    // 2. Bioluminescent Starlight & Underwater Stardust Particles
+    // -----------------------------------------------------------------------
+    const particleCount = 1500;
+    const positions = new Float32Array(particleCount * 3);
+    const colors = new Float32Array(particleCount * 3);
+    const sizes = new Float32Array(particleCount);
+    const phases = new Float32Array(particleCount);
+    const speeds = new Float32Array(particleCount);
+
+    const palette = [
+      new THREE.Color("#ffffff"),
+      new THREE.Color("#b8f1ff"),
+      new THREE.Color("#48c8ff"),
+      new THREE.Color("#6ee7d8"),
+      new THREE.Color("#93b4ff"),
+    ];
+
+    for (let i = 0; i < particleCount; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 34;
+      positions[i * 3 + 1] = (Math.random() - 0.5) * 22;
+      positions[i * 3 + 2] = -20 + Math.random() * 24;
+
+      const c = palette[Math.floor(Math.random() * palette.length)];
+      const bright = 0.45 + Math.random() * 0.55;
+      colors[i * 3] = c.r * bright;
+      colors[i * 3 + 1] = c.g * bright;
+      colors[i * 3 + 2] = c.b * bright;
+
+      sizes[i] = 1.6 + Math.pow(Math.random(), 2.2) * 5.2;
+      phases[i] = Math.random() * Math.PI * 2;
+      speeds[i] = 0.08 + Math.random() * 0.28;
+    }
+
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    starGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    starGeo.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
+    starGeo.setAttribute("aPhase", new THREE.BufferAttribute(phases, 1));
+    starGeo.setAttribute("aSpeed", new THREE.BufferAttribute(speeds, 1));
+
+    const starUniforms = {
+      uTime: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+    };
+
+    const starMat = new THREE.ShaderMaterial({
+      uniforms: starUniforms,
+      vertexShader: `
+        attribute float aSize;
+        attribute float aPhase;
+        attribute float aSpeed;
+        varying vec3 vColor;
+        varying float vTwinkle;
+        uniform float uTime;
+        uniform float uPixelRatio;
+
+        void main() {
+          vColor = color;
+          vec3 pos = position;
+          // Gentle underwater drift & upward float with seamless wrap
+          pos.y = mod(pos.y + uTime * aSpeed + 11.0, 22.0) - 11.0;
+          pos.x += sin(uTime * 0.45 + aPhase) * 0.35;
+
+          vTwinkle = 0.52 + 0.48 * sin(uTime * 1.35 + aPhase);
+          vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+          gl_PointSize = aSize * uPixelRatio * (34.0 / max(-mvPosition.z, 2.0));
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vTwinkle;
+        void main() {
+          vec2 p = gl_PointCoord - vec2(0.5);
+          float d = length(p);
+          if (d > 0.5) discard;
+          float glow = exp(-d * 6.5);
+          float core = smoothstep(0.18, 0.0, d);
+          float alpha = clamp(glow * 0.75 + core * 0.65, 0.0, 1.0) * vTwinkle;
+          gl_FragColor = vec4(vColor, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      vertexColors: true,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const particles = new THREE.Points(starGeo, starMat);
+    scene.add(particles);
+
+    // -----------------------------------------------------------------------
+    // 3. Soft Volumetric Bioluminescent Glow Clouds (No Hard Sphere Edges)
+    // -----------------------------------------------------------------------
+    const waveGroup = new THREE.Group();
+    scene.add(waveGroup);
+
+    const orbGeo = new THREE.PlaneGeometry(1, 1);
+    const orbConfigs = [
+      { pos: [-7.5, 3.2, -8], scale: 6.5, color: 0x1688c9, opacity: 0.24 },
+      { pos: [8.2, -2.6, -10], scale: 8.2, color: 0x0e7490, opacity: 0.26 },
+      { pos: [-5.8, -4.4, -12], scale: 5.8, color: 0x38bdf8, opacity: 0.18 },
+      { pos: [6.4, 4.1, -13], scale: 7.4, color: 0x1d4ed8, opacity: 0.20 },
+    ];
+
+    const orbMeshes: Array<{ mesh: THREE.Mesh; baseY: number; phase: number; mat: THREE.ShaderMaterial }> = [];
+    orbConfigs.forEach((cfg, idx) => {
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uColor: { value: new THREE.Color(cfg.color) },
+          uOpacity: { value: cfg.opacity },
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec2 vUv;
+          uniform vec3 uColor;
+          uniform float uOpacity;
+          void main() {
+            float d = length(vUv - vec2(0.5)) * 2.0;
+            float falloff = exp(-d * d * 3.4) * smoothstep(1.0, 0.15, d);
+            gl_FragColor = vec4(uColor, falloff * uOpacity);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const mesh = new THREE.Mesh(orbGeo, mat);
+      mesh.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+      mesh.scale.setScalar(cfg.scale);
+      waveGroup.add(mesh);
+      orbMeshes.push({ mesh, baseY: cfg.pos[1], phase: idx * 1.7, mat });
+    });
+
+    // -----------------------------------------------------------------------
+    // 4. Resize & Animation Loop
+    // -----------------------------------------------------------------------
+    const resize = () => {
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(container);
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
+
+    const renderFrame = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
+
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (!prefersReducedMotion) {
+        elapsed += dt;
+        backdropUniforms.uTime.value = elapsed;
+        starUniforms.uTime.value = elapsed;
+
+        orbMeshes.forEach((o, idx) => {
+          o.mesh.position.y = o.baseY + Math.sin(elapsed * 0.35 + o.phase) * 0.55;
+          o.mesh.position.x += Math.cos(elapsed * 0.2 + idx) * 0.002;
+        });
+      }
+
+      renderer.render(scene, camera);
+      if (!prefersReducedMotion) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (!document.hidden && !prefersReducedMotion && !rafId) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    if (prefersReducedMotion) {
+      renderer.render(scene, camera);
+    } else {
+      rafId = requestAnimationFrame(renderFrame);
+    }
+
+    const cleanup = () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      backdropGeo.dispose();
+      backdropMat.dispose();
+      starGeo.dispose();
+      starMat.dispose();
+      orbGeo.dispose();
+      orbMeshes.forEach((o) => o.mat.dispose());
+      renderer.dispose();
+    };
+
+    document.addEventListener("astro:before-swap", cleanup, { once: true });
+  };
+
+  initInviteUnderwaterSpace();
+  document.addEventListener("astro:page-load", initInviteUnderwaterSpace);
+</script>
+
+<style>
+  .invite-space-layer {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .invite-underwater-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .invite-space-scrim {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      ellipse 52% 58% at 50% 50%,
+      rgba(2, 7, 19, 0.72) 0%,
+      rgba(2, 7, 19, 0.36) 55%,
+      rgba(2, 7, 19, 0.14) 100%
+    );
+    pointer-events: none;
+  }
+</style>

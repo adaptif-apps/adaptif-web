@@ -23,8 +23,8 @@ export const GET: APIRoute = async ({ cookies }) => {
   await ensureAppSchema();
   const sql = getAppSql();
   const invitations = await sql`
-    SELECT i.id, i.token, i.email, i.name, i.role, i.client_id, i.permissions,
-           i.status, i.expires_at, i.accepted_at, i.created_at,
+    SELECT i.id, i.token, i.email, i.name, i.role, i.client_id, i.account_ids, i.brand_ids,
+           i.permissions, i.status, i.expires_at, i.accepted_at, i.created_at,
            c.name AS client_name
     FROM app_invitations i
     LEFT JOIN app_clients c ON c.id = i.client_id
@@ -58,7 +58,30 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
       rawRole === "admin" || rawRole === "employee" || rawRole === "client"
         ? rawRole
         : "client";
-    const clientId = body?.clientId ? Number(body.clientId) : null;
+    const rawClientId = body?.clientId ? Number(body.clientId) : null;
+    const accountIds: number[] = Array.isArray(body?.accountIds)
+      ? Array.from(
+          new Set(
+            body.accountIds
+              .map((v: unknown) => Number(v))
+              .filter((n: number) => Number.isFinite(n) && n > 0)
+          )
+        )
+      : [];
+    const brandIds: number[] = Array.isArray(body?.brandIds)
+      ? Array.from(
+          new Set(
+            body.brandIds
+              .map((v: unknown) => Number(v))
+              .filter((n: number) => Number.isFinite(n) && n > 0)
+          )
+        )
+      : [];
+
+    if (rawClientId && !brandIds.includes(rawClientId)) {
+      brandIds.push(rawClientId);
+    }
+    const clientId = brandIds[0] ?? rawClientId ?? null;
 
     if (!email || !email.includes("@")) {
       return new Response(JSON.stringify({ error: "Invalid email." }), {
@@ -66,9 +89,11 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
       });
     }
 
-    if (role === "client" && !clientId) {
+    if (role === "client" && accountIds.length === 0 && brandIds.length === 0) {
       return new Response(
-        JSON.stringify({ error: "Please select a brand for a Client-level invitation." }),
+        JSON.stringify({
+          error: "Please select at least one client or brand for a Client-level invitation.",
+        }),
         { status: 400 }
       );
     }
@@ -77,16 +102,26 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
     const sql = getAppSql();
 
     let clientName: string | null = null;
-    if (clientId) {
+    if (brandIds.length > 0) {
       const clientRows = await sql`
-        SELECT id, name FROM app_clients WHERE id = ${clientId} LIMIT 1
+        SELECT id, name FROM app_clients WHERE id = ANY(${brandIds}) ORDER BY name ASC
       `;
       if (clientRows.length === 0) {
         return new Response(JSON.stringify({ error: "Brand not found." }), {
           status: 404,
         });
       }
-      clientName = String(clientRows[0].name);
+      clientName = clientRows.map((r: any) => String(r.name)).join(", ");
+    } else if (accountIds.length > 0) {
+      const accRows = await sql`
+        SELECT id, name FROM app_client_accounts WHERE id = ANY(${accountIds}) ORDER BY name ASC
+      `;
+      if (accRows.length === 0) {
+        return new Response(JSON.stringify({ error: "Client not found." }), {
+          status: 404,
+        });
+      }
+      clientName = accRows.map((r: any) => String(r.name)).join(", ");
     }
 
     const permissions = normalizePermissions(role, body?.permissions);
@@ -94,18 +129,22 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
     const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 7); // 7 days
 
     const rows = await sql`
-      INSERT INTO app_invitations (token, email, name, role, client_id, permissions, invited_by, expires_at)
+      INSERT INTO app_invitations (
+        token, email, name, role, client_id, account_ids, brand_ids, permissions, invited_by, expires_at
+      )
       VALUES (
         ${token},
         ${email},
         ${name},
         ${role},
         ${clientId},
+        ${JSON.stringify(accountIds)}::jsonb,
+        ${JSON.stringify(brandIds)}::jsonb,
         ${JSON.stringify(permissions)}::jsonb,
         ${user.id},
         ${expiresAt.toISOString()}
       )
-      RETURNING id, token, email, name, role, client_id, permissions, status, expires_at, created_at
+      RETURNING id, token, email, name, role, client_id, account_ids, brand_ids, permissions, status, expires_at, created_at
     `;
 
     const origin = url.origin;

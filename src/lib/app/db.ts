@@ -103,6 +103,8 @@ export async function ensureAppSchema(): Promise<void> {
         name TEXT NOT NULL DEFAULT '',
         role TEXT NOT NULL DEFAULT 'client',
         client_id INTEGER REFERENCES app_clients(id) ON DELETE SET NULL,
+        account_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+        brand_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
         permissions JSONB NOT NULL DEFAULT '{}'::jsonb,
         invited_by INTEGER REFERENCES app_users(id) ON DELETE SET NULL,
         status TEXT NOT NULL DEFAULT 'pending',
@@ -110,6 +112,16 @@ export async function ensureAppSchema(): Promise<void> {
         accepted_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
+    `;
+
+    await sql`
+      ALTER TABLE app_invitations
+      ADD COLUMN IF NOT EXISTS account_ids JSONB NOT NULL DEFAULT '[]'::jsonb
+    `;
+
+    await sql`
+      ALTER TABLE app_invitations
+      ADD COLUMN IF NOT EXISTS brand_ids JSONB NOT NULL DEFAULT '[]'::jsonb
     `;
 
     await sql`

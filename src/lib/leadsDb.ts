@@ -567,7 +567,7 @@ export const DEFAULT_OUTREACH_TEMPLATES: OutreachTemplate[] = [
 
 {{signal_hook}}
 
-At Adaptif, we embed directly with teams like {{company}} as a senior design & conversion partner—shipping high-impact landing pages, product visuals, and brand systems in days without full-time hiring overhead.
+At Adaptif, we embed directly with teams like {{company}} as a senior design & conversion partner, shipping high-impact landing pages, product visuals, and brand systems in days without full-time hiring overhead.
 
 Worth sending over 2 quick visual ideas we spotted on {{domain}}?
 
@@ -579,7 +579,7 @@ Adaptif Studio`,
     id: "tpl-exec-direct",
     name: "Direct Founder / Exec Note",
     channel: "email",
-    subject: "{{company}} — quick question on {{signal}}",
+    subject: "{{company}}: quick question on {{signal}}",
     body: `Hi {{first_name}},
 
 Saw {{company}} is navigating {{signal}} right now. {{signal_hook}}

@@ -120,13 +120,6 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
         <div class="leads-section-head">
           <div class="leads-toolbar">
             <div class="leads-toolbar-left">
-              <button type="button" class="cms-btn leads-filter-toggle" id="toggle-filters-btn" aria-expanded="false">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-                </svg>
-                <span>Show Filters</span>
-              </button>
-
               <div class="leads-search-wrap">
                 <svg class="leads-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="7.5" />
@@ -171,43 +164,6 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
               </div>
             </div>
           </div>
-
-          <!-- Expandable Filter Strip -->
-          <div class="glass-panel leads-filter-panel" id="leads-filter-panel" hidden>
-            <div class="leads-filter-group">
-              <label for="filter-min-fit" class="leads-filter-label">Min Adaptif Fit</label>
-              <select id="filter-min-fit" class="adaptif-input leads-select">
-                <option value="0">All scores</option>
-                <option value="90">90%+ (Hot Fit)</option>
-                <option value="80">80%+ (Strong Fit)</option>
-                <option value="70">70%+ (Good Fit)</option>
-              </select>
-            </div>
-
-            <div class="leads-filter-group">
-              <label for="filter-source" class="leads-filter-label">Source</label>
-              <select id="filter-source" class="adaptif-input leads-select">
-                <option value="all">All sources</option>
-                <option value="Job Board Signal">Job Board Signal</option>
-                <option value="Web Scrape">Web Scrape</option>
-                <option value="CSV Import">CSV Import</option>
-              </select>
-            </div>
-
-            <div class="leads-filter-group">
-              <label for="filter-email-status" class="leads-filter-label">Email Status</label>
-              <select id="filter-email-status" class="adaptif-input leads-select">
-                <option value="all">Any status</option>
-                <option value="verified">Verified</option>
-                <option value="inferred">Inferred</option>
-                <option value="pending">Pending MX</option>
-              </select>
-            </div>
-
-            <div class="leads-filter-actions">
-              <button type="button" class="cms-btn" id="reset-filters-btn">Reset</button>
-            </div>
-          </div>
         </div>
 
         <!-- People Table -->
@@ -220,10 +176,58 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
                     <input type="checkbox" class="leads-checkbox" id="select-all-people" aria-label="Select all leads" />
                   </th>
                   <th>Lead</th>
-                  <th>Adaptif Fit</th>
+                  <th>
+                    <div class="col-filter-dropdown" data-col-filter="fit">
+                      <input type="hidden" id="filter-min-fit" value="0" />
+                      <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="col-filter-label" data-base-label="Adaptif Fit">Adaptif Fit</span>
+                        <svg class="outreach-dropdown-chevron col-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+                      <div class="outreach-dropdown-menu col-filter-menu" role="listbox" hidden>
+                        <button type="button" class="outreach-dropdown-option is-selected" data-filter-val="0" data-filter-short="" role="option">All scores</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="90" data-filter-short="90%+" role="option">90%+ (Hot Fit)</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="80" data-filter-short="80%+" role="option">80%+ (Strong Fit)</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="70" data-filter-short="70%+" role="option">70%+ (Good Fit)</button>
+                      </div>
+                    </div>
+                  </th>
                   <th>Signal / Reason</th>
-                  <th>Source</th>
-                  <th>Email</th>
+                  <th>
+                    <div class="col-filter-dropdown" data-col-filter="source">
+                      <input type="hidden" id="filter-source" value="all" />
+                      <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="col-filter-label" data-base-label="Source">Source</span>
+                        <svg class="outreach-dropdown-chevron col-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+                      <div class="outreach-dropdown-menu col-filter-menu" role="listbox" hidden>
+                        <button type="button" class="outreach-dropdown-option is-selected" data-filter-val="all" data-filter-short="" role="option">All sources</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="Job Board Signal" data-filter-short="Job Board" role="option">Job Board Signal</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="Web Scrape" data-filter-short="Web Scrape" role="option">Web Scrape</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="CSV Import" data-filter-short="CSV" role="option">CSV Import</button>
+                      </div>
+                    </div>
+                  </th>
+                  <th>
+                    <div class="col-filter-dropdown" data-col-filter="email">
+                      <input type="hidden" id="filter-email-status" value="all" />
+                      <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="col-filter-label" data-base-label="Email">Email</span>
+                        <svg class="outreach-dropdown-chevron col-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+                      <div class="outreach-dropdown-menu col-filter-menu" role="listbox" hidden>
+                        <button type="button" class="outreach-dropdown-option is-selected" data-filter-val="all" data-filter-short="" role="option">Any status</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="verified" data-filter-short="Verified" role="option">Verified</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="inferred" data-filter-short="Inferred" role="option">Inferred</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="pending" data-filter-short="Pending" role="option">Pending MX</button>
+                      </div>
+                    </div>
+                  </th>
                   <th>Location</th>
                   <th>Size</th>
                   <th class="col-actions">Actions</th>
@@ -1056,12 +1060,9 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
         const peopleWrap = document.getElementById("people-table-wrap");
         const companiesWrap = document.getElementById("companies-table-wrap");
         const searchInput = document.getElementById("leads-search");
-        const toggleFiltersBtn = document.getElementById("toggle-filters-btn");
-        const filterPanel = document.getElementById("leads-filter-panel");
         const minFitSelect = document.getElementById("filter-min-fit");
         const sourceSelect = document.getElementById("filter-source");
         const emailStatusSelect = document.getElementById("filter-email-status");
-        const resetFiltersBtn = document.getElementById("reset-filters-btn");
         const peopleCountLabel = document.getElementById("people-count-label");
         const companiesCountLabel = document.getElementById("companies-count-label");
 
@@ -1270,25 +1271,73 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
           });
         });
 
-        toggleFiltersBtn?.addEventListener("click", () => {
-          if (!filterPanel) return;
-          const nextHidden = !filterPanel.hidden;
-          filterPanel.hidden = nextHidden;
-          toggleFiltersBtn.setAttribute("aria-expanded", nextHidden ? "false" : "true");
+        const colFilterDropdowns = Array.from(document.querySelectorAll(".col-filter-dropdown"));
+
+        colFilterDropdowns.forEach((dd) => {
+          const input = dd.querySelector('input[type="hidden"]');
+          const trigger = dd.querySelector(".col-filter-trigger");
+          const labelEl = dd.querySelector(".col-filter-label");
+          const menu = dd.querySelector(".col-filter-menu");
+          const options = Array.from(dd.querySelectorAll(".outreach-dropdown-option"));
+
+          if (menu) {
+            document.body.appendChild(menu);
+          }
+
+          trigger?.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const wasOpen = dd.classList.contains("is-open");
+            closeAllColFilters();
+            if (!wasOpen && menu && trigger) {
+              const rect = trigger.getBoundingClientRect();
+              menu.hidden = false;
+              const menuW = menu.offsetWidth || 180;
+              const safeLeft = Math.max(12, Math.min(rect.left, window.innerWidth - menuW - 12));
+              menu.style.top = `${Math.round(rect.bottom + 8)}px`;
+              menu.style.left = `${Math.round(safeLeft)}px`;
+              dd.classList.add("is-open");
+              trigger.setAttribute("aria-expanded", "true");
+            }
+          });
+
+          options.forEach((opt) => {
+            opt.addEventListener("click", (e) => {
+              e.stopPropagation();
+              const val = opt.getAttribute("data-filter-val") || "";
+              const shortLabel = opt.getAttribute("data-filter-short") || "";
+              const baseLabel = labelEl?.getAttribute("data-base-label") || "";
+              if (input) input.value = val;
+              options.forEach((o) => o.classList.toggle("is-selected", o === opt));
+              const isFiltered = val !== "0" && val !== "all" && val !== "";
+              trigger?.classList.toggle("is-filtered", isFiltered);
+              if (labelEl) {
+                labelEl.textContent = isFiltered && shortLabel ? `${baseLabel} · ${shortLabel}` : baseLabel;
+              }
+              closeAllColFilters();
+              applyFilters(true);
+            });
+          });
         });
 
-        [searchInput, minFitSelect, sourceSelect, emailStatusSelect].forEach((el) => {
-          el?.addEventListener("input", applyFilters);
-          el?.addEventListener("change", applyFilters);
+        function closeAllColFilters() {
+          colFilterDropdowns.forEach((dd) => {
+            dd.classList.remove("is-open");
+            const trig = dd.querySelector(".col-filter-trigger");
+            if (trig) trig.setAttribute("aria-expanded", "false");
+          });
+          document.querySelectorAll("body > .col-filter-menu").forEach((m) => {
+            m.hidden = true;
+          });
+        }
+
+        document.addEventListener("click", (e) => {
+          const target = e.target;
+          if (!(target instanceof Element) || !target.closest(".col-filter-dropdown")) {
+            closeAllColFilters();
+          }
         });
 
-        resetFiltersBtn?.addEventListener("click", () => {
-          if (searchInput) searchInput.value = "";
-          if (minFitSelect) minFitSelect.value = "0";
-          if (sourceSelect) sourceSelect.value = "all";
-          if (emailStatusSelect) emailStatusSelect.value = "all";
-          applyFilters();
-        });
+        searchInput?.addEventListener("input", () => applyFilters(true));
 
         document.addEventListener("click", (event) => {
           const target = event.target;
@@ -3350,6 +3399,94 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     gap: 0.45rem;
     width: 100%;
     position: relative;
+  }
+
+  .col-filter-dropdown {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .col-filter-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .col-filter-trigger:hover,
+  .col-filter-trigger.is-filtered,
+  .col-filter-dropdown.is-open .col-filter-trigger {
+    color: var(--color-brand-cyan);
+  }
+
+  .col-filter-chevron {
+    width: 12px;
+    height: 12px;
+    opacity: 0.78;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .col-filter-dropdown.is-open .col-filter-chevron {
+    transform: rotate(180deg);
+    opacity: 1;
+  }
+
+  :global(.col-filter-menu) {
+    position: fixed;
+    min-width: 184px;
+    width: max-content;
+    z-index: 90;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.35rem;
+    border-radius: 12px;
+    border: 1px solid rgba(72, 200, 255, 0.22);
+    background: rgba(6, 12, 28, 0.97);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(16px);
+    text-transform: none;
+    letter-spacing: normal;
+    font-weight: 500;
+  }
+
+  :global(.col-filter-menu[hidden]) {
+    display: none;
+  }
+
+  :global(.col-filter-menu .outreach-dropdown-option) {
+    width: 100%;
+    text-align: left;
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font-size: 0.78rem;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :global(.col-filter-menu .outreach-dropdown-option:hover) {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--color-text-primary);
+  }
+
+  :global(.col-filter-menu .outreach-dropdown-option.is-selected) {
+    background: rgba(72, 200, 255, 0.14);
+    border-color: rgba(72, 200, 255, 0.3);
+    color: var(--color-brand-cyan);
   }
 
   .outreach-dropdown {

@@ -15,6 +15,8 @@ export const GET: APIRoute = async () => {
       "User-agent: *",
       "Allow: /",
       "Disallow: /studio-adaptif-9x4k",
+      "Disallow: /toolbox",
+      "Disallow: /leads",
       "Disallow: /api/"
     );
     if (config.robotsExtra) {

@@ -1,0 +1,664 @@
+---
+import { TOOLBOX_CATEGORIES, TOOLBOX_ITEMS, type ToolboxIcon } from "../data/toolbox";
+import "../styles/global.css";
+
+export const prerender = false;
+
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+
+function getIconSvg(icon: ToolboxIcon): string {
+  switch (icon) {
+    case "globe":
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19Z"/></svg>`;
+    case "sliders":
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="var(--color-obsidian-950)"/><circle cx="15" cy="12" r="2" fill="var(--color-obsidian-950)"/><circle cx="10" cy="18" r="2" fill="var(--color-obsidian-950)"/></svg>`;
+    case "kanban":
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path d="M15 4v16"/><path d="M5.5 8.5h1"/><path d="M11.5 8.5h1"/><path d="M11.5 12.5h1"/><path d="M17.5 8.5h1"/></svg>`;
+    case "sparkles":
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z"/></svg>`;
+    case "layers":
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5-9 4.5-9-4.5L12 3z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5L12 21l9-4.5"/></svg>`;
+    case "terminal":
+    default:
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3.5 3L7 15"/><path d="M13 15h4"/></svg>`;
+  }
+}
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#010307" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Adaptif Toolbox — Tools & Projects Hub</title>
+  </head>
+  <body class="toolbox-body">
+    <div class="toolbox-atmosphere" aria-hidden="true"></div>
+
+    <main class="container toolbox-shell">
+      <header class="toolbox-header">
+        <div class="toolbox-header-brand-row">
+          <a href="/" class="toolbox-brand-link" aria-label="Adaptif">
+            <img src="/logo.svg" alt="Adaptif" class="toolbox-logo" width="96" height="46" loading="eager" />
+          </a>
+          <span class="toolbox-brand-divider" aria-hidden="true"></span>
+          <h1 class="toolbox-title">
+            Adaptif <span class="title-highlight">Toolbox</span>
+          </h1>
+          <span class="adaptif-eyebrow toolbox-eyebrow">Adaptif Ecosystem</span>
+        </div>
+        <p class="toolbox-subtitle">
+          Visual access hub for all websites, studio preferences, and internal tools built for Adaptif.
+        </p>
+      </header>
+
+      <section class="toolbox-controls" aria-label="Filters and search">
+        <div class="cms-tabs-bar toolbox-tabs" role="tablist" aria-label="Tool categories">
+          {TOOLBOX_CATEGORIES.map((cat, idx) => (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={idx === 0 ? "true" : "false"}
+              class={`cms-tab-btn toolbox-tab ${idx === 0 ? "is-active" : ""}`}
+              data-category={cat.id}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+
+        <div class="toolbox-search-wrap">
+          <svg
+            class="toolbox-search-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7.5" />
+            <path d="M20 20l-3.8-3.8" />
+          </svg>
+          <input
+            id="toolbox-search"
+            type="search"
+            class="adaptif-input toolbox-search-input"
+            placeholder="Search tool, route, or tag..."
+            autocomplete="off"
+            aria-label="Search tools"
+          />
+          <kbd class="toolbox-kbd" aria-hidden="true">/</kbd>
+        </div>
+      </section>
+
+      <section class="toolbox-grid" id="toolbox-grid" aria-label="Projects and tools">
+        {TOOLBOX_ITEMS.map((item) => (
+          <a
+            href={item.href}
+            target={item.external ? "_blank" : undefined}
+            rel={item.external ? "noopener noreferrer" : undefined}
+            class="glass-panel toolbox-card"
+            data-category={item.category}
+            data-search={`${item.name} ${item.description} ${item.routeLabel} ${item.categoryLabel} ${item.tags.join(" ")}`.toLowerCase()}
+          >
+            <div class="toolbox-card-top">
+              <div class="toolbox-card-icon" set:html={getIconSvg(item.icon)} />
+            </div>
+
+            <div class="toolbox-card-body">
+              <h2 class="toolbox-card-title">{item.name}</h2>
+              <p class="toolbox-card-desc">{item.description}</p>
+            </div>
+
+            <div class="toolbox-card-tags">
+              {item.tags.map((tag) => (
+                <span class="adaptif-tag adaptif-tag--muted toolbox-tag">{tag}</span>
+              ))}
+            </div>
+
+            <div class="toolbox-card-footer">
+              <span class="toolbox-card-category">{item.categoryLabel}</span>
+              <span class="toolbox-card-cta">
+                <span>Open tool</span>
+                <svg
+                  class="toolbox-arrow"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.9"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M7 17L17 7" />
+                  <path d="M8 7h9v9" />
+                </svg>
+              </span>
+            </div>
+          </a>
+        ))}
+      </section>
+
+      <div class="toolbox-empty glass-panel" id="toolbox-empty" hidden>
+        <p class="toolbox-empty-title">No tools match that filter</p>
+        <p class="toolbox-empty-desc">Try a different keyword or reset the category filter.</p>
+        <button type="button" class="cms-btn cms-btn--save" id="toolbox-reset-btn">
+          Show all
+        </button>
+      </div>
+    </main>
+
+    <script>
+      import { initCmsTabsIndicators } from "../lib/cmsTabs";
+
+      initCmsTabsIndicators();
+      document.addEventListener("astro:page-load", initCmsTabsIndicators);
+    </script>
+
+    <script is:inline>
+      (() => {
+        const tabs = Array.from(document.querySelectorAll(".toolbox-tab"));
+        const cards = Array.from(document.querySelectorAll(".toolbox-card[data-category]"));
+        const searchInput = document.getElementById("toolbox-search");
+        const emptyState = document.getElementById("toolbox-empty");
+        const resetBtn = document.getElementById("toolbox-reset-btn");
+
+        let activeCategory = "all";
+        let searchQuery = "";
+
+        function applyFilters() {
+          let visibleCount = 0;
+          const q = searchQuery.trim().toLowerCase();
+
+          cards.forEach((card) => {
+            const cat = card.getAttribute("data-category") || "";
+            const haystack = card.getAttribute("data-search") || "";
+            const matchesCategory = activeCategory === "all" || cat === activeCategory;
+            const matchesSearch = !q || haystack.includes(q);
+            const show = matchesCategory && matchesSearch;
+            card.hidden = !show;
+            if (show) visibleCount += 1;
+          });
+
+          if (emptyState) {
+            emptyState.hidden = visibleCount > 0;
+          }
+        }
+
+        tabs.forEach((tab) => {
+          tab.addEventListener("click", () => {
+            activeCategory = tab.getAttribute("data-category") || "all";
+            tabs.forEach((t) => {
+              const isSelected = t === tab;
+              t.classList.toggle("is-active", isSelected);
+              t.setAttribute("aria-selected", isSelected ? "true" : "false");
+            });
+            applyFilters();
+          });
+        });
+
+        if (searchInput) {
+          searchInput.addEventListener("input", (event) => {
+            searchQuery = event.target.value || "";
+            applyFilters();
+          });
+        }
+
+        if (resetBtn) {
+          resetBtn.addEventListener("click", () => {
+            activeCategory = "all";
+            searchQuery = "";
+            if (searchInput) searchInput.value = "";
+            tabs.forEach((t, idx) => {
+              const isSelected = idx === 0;
+              t.classList.toggle("is-active", isSelected);
+              t.setAttribute("aria-selected", isSelected ? "true" : "false");
+            });
+            applyFilters();
+          });
+        }
+
+        document.addEventListener("keydown", (event) => {
+          if (!searchInput) return;
+          if (event.key === "/" && document.activeElement !== searchInput) {
+            const tag = (document.activeElement?.tagName || "").toLowerCase();
+            if (tag !== "input" && tag !== "textarea") {
+              event.preventDefault();
+              searchInput.focus();
+            }
+          } else if (event.key === "Escape" && document.activeElement === searchInput) {
+            searchInput.value = "";
+            searchQuery = "";
+            searchInput.blur();
+            applyFilters();
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
+
+<style>
+  .toolbox-body {
+    min-height: 100vh;
+    background-color: var(--color-void);
+    color: var(--color-text-primary);
+    position: relative;
+    overflow-x: clip;
+  }
+
+  .toolbox-atmosphere {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(ellipse 75% 42% at 50% -6%, rgba(72, 200, 255, 0.16), transparent 70%),
+      radial-gradient(ellipse 45% 32% at 85% 12%, rgba(43, 127, 255, 0.12), transparent 65%);
+  }
+
+  .toolbox-shell {
+    position: relative;
+    z-index: 1;
+    padding-top: 1.65rem;
+    padding-bottom: 3.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.35rem;
+  }
+
+  .toolbox-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+    flex-wrap: wrap;
+    padding-bottom: 1.05rem;
+    border-bottom: var(--border-hairline);
+  }
+
+  .toolbox-header-brand-row {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    flex-wrap: wrap;
+  }
+
+  .toolbox-brand-link {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    text-decoration: none;
+    transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .toolbox-brand-link:hover {
+    opacity: 0.85;
+  }
+
+  .toolbox-logo {
+    width: auto;
+    height: 28px;
+    object-fit: contain;
+    display: block;
+  }
+
+  .toolbox-brand-divider {
+    width: 1px;
+    height: 20px;
+    background: rgba(255, 255, 255, 0.14);
+    flex-shrink: 0;
+  }
+
+  .toolbox-title {
+    font-family: var(--font-family-display);
+    font-size: clamp(1.65rem, 2.5vw, 2.15rem);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: var(--font-letter-spacing-display);
+    color: var(--color-text-white);
+  }
+
+  .toolbox-title .title-highlight {
+    font-style: italic;
+  }
+
+  .toolbox-eyebrow {
+    margin-left: 0.15rem;
+  }
+
+  .toolbox-subtitle {
+    font-size: 0.88rem;
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+    max-width: 520px;
+  }
+
+  .toolbox-header-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .toolbox-stat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.9rem;
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg-card);
+    border: var(--border-subtle);
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--color-text-primary);
+    white-space: nowrap;
+  }
+
+  .toolbox-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-brand-cyan);
+    box-shadow: 0 0 10px var(--color-cyan-glow);
+    flex-shrink: 0;
+  }
+
+  .toolbox-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .toolbox-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .toolbox-tab {
+    white-space: nowrap;
+    transition:
+      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .toolbox-search-wrap {
+    position: relative;
+    min-width: min(100%, 310px);
+    flex: 0 1 340px;
+  }
+
+  .toolbox-search-icon {
+    position: absolute;
+    left: 0.9rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 16px;
+    height: 16px;
+    color: var(--color-text-muted);
+    pointer-events: none;
+  }
+
+  .toolbox-search-input {
+    width: 100%;
+    padding: 0.65rem 2.5rem 0.65rem 2.45rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.88rem;
+  }
+
+  .toolbox-search-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .toolbox-kbd {
+    position: absolute;
+    right: 0.75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 0.12rem 0.45rem;
+    border-radius: 6px;
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--color-text-muted);
+    font-family: var(--font-family-mono);
+    font-size: 0.72rem;
+    pointer-events: none;
+  }
+
+  .toolbox-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 1.25rem;
+  }
+
+  .toolbox-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    padding: 1.5rem;
+    border-radius: var(--radius-md);
+    text-decoration: none;
+    color: inherit;
+    position: relative;
+    transition:
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .toolbox-card[hidden] {
+    display: none;
+  }
+
+  a.toolbox-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(72, 200, 255, 0.38);
+    background: var(--glass-bg-elevated);
+    box-shadow:
+      var(--shadow-bevel-card),
+      0 18px 42px -12px rgba(0, 140, 255, 0.28);
+  }
+
+  a.toolbox-card:focus-visible {
+    outline: 2px solid var(--color-brand-cyan);
+    outline-offset: 3px;
+  }
+
+  .toolbox-card--upcoming {
+    background: rgba(255, 255, 255, 0.015);
+    border: 1px dashed rgba(148, 163, 184, 0.24);
+    box-shadow: none;
+  }
+
+  .toolbox-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .toolbox-card-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(72, 200, 255, 0.1);
+    border: 1px solid rgba(72, 200, 255, 0.25);
+    color: var(--color-brand-cyan);
+    flex-shrink: 0;
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .toolbox-card-icon :global(svg) {
+    width: 20px;
+    height: 20px;
+  }
+
+  a.toolbox-card:hover .toolbox-card-icon {
+    transform: scale(1.05);
+  }
+
+  .toolbox-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.28rem 0.68rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.74rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .toolbox-status--live {
+    background: rgba(72, 200, 255, 0.12);
+    border: 1px solid rgba(72, 200, 255, 0.28);
+    color: var(--color-brand-cyan);
+  }
+
+  .toolbox-status--beta {
+    background: rgba(43, 127, 255, 0.14);
+    border: 1px solid rgba(43, 127, 255, 0.3);
+    color: #93c5fd;
+  }
+
+  .toolbox-status--coming_soon {
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    color: var(--color-text-secondary);
+  }
+
+  .toolbox-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    flex: 1;
+  }
+
+  .toolbox-card-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .toolbox-card-title {
+    font-family: var(--font-family-display);
+    font-size: 1.65rem;
+    font-weight: 400;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--color-text-white);
+  }
+
+  .toolbox-route-pill {
+    font-family: var(--font-family-mono);
+    font-size: 0.74rem;
+    color: var(--color-text-secondary);
+    background: rgba(255, 255, 255, 0.04);
+    border: var(--border-hairline);
+    padding: 0.18rem 0.5rem;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+
+  .toolbox-card-desc {
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: var(--color-text-secondary);
+  }
+
+  .toolbox-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .toolbox-tag {
+    white-space: nowrap;
+  }
+
+  .toolbox-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-top: 0.95rem;
+    border-top: var(--border-hairline);
+    font-size: 0.84rem;
+  }
+
+  .toolbox-card-category {
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  .toolbox-card-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--color-brand-cyan);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .toolbox-arrow {
+    width: 15px;
+    height: 15px;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  a.toolbox-card:hover .toolbox-arrow {
+    transform: translate(2px, -2px);
+  }
+
+  .toolbox-empty {
+    padding: 2.5rem 1.5rem;
+    border-radius: var(--radius-md);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .toolbox-empty[hidden] {
+    display: none;
+  }
+
+  .toolbox-empty-title {
+    font-family: var(--font-family-display);
+    font-size: 1.6rem;
+    color: var(--color-text-white);
+  }
+
+  .toolbox-empty-desc {
+    font-size: 0.92rem;
+    color: var(--color-text-secondary);
+  }
+
+  @media (max-width: 640px) {
+    .toolbox-search-wrap {
+      width: 100%;
+      flex: 1 1 100%;
+    }
+
+    .toolbox-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

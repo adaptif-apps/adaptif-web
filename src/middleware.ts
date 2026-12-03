@@ -1,7 +1,7 @@
 import { defineMiddleware } from "astro:middleware";
 import { getSeoConfig, normalizeSeoPath } from "./lib/seoDb";
 
-const SKIP_PREFIXES = ["/api/", "/_astro/", "/studio-adaptif-9x4k", "/app"];
+const SKIP_PREFIXES = ["/api/", "/_astro/", "/studio-adaptif-9x4k", "/app", "/toolbox", "/leads"];
 const STATIC_EXT_RE = /\.(css|js|mjs|svg|png|jpg|jpeg|webp|gif|ico|woff|woff2|ttf|map|xml|txt)$/i;
 
 export const onRequest = defineMiddleware(async (context, next) => {

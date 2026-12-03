@@ -60,7 +60,7 @@ Used for secondary/item header actions and utility controls across both public a
 | `.adaptif-tag--cyan` | Translucent cyan badge |
 | `.adaptif-tag--muted` | Subtle muted badge |
 | `.cms-status-badge` | Pill status badge (`.is-published`, `.is-scheduled`, default draft) |
-| `.cms-tabs-bar` / `.cms-tab-btn` | Segmented pill tab bar (`.is-active` for selected tab) |
+| `.cms-tabs-bar` / `.cms-tab-btn` | Segmented pill tab bar (`.is-active` for selected tab, auto-animated sliding `.cms-tabs-indicator` via `src/lib/cmsTabs.ts`) |
 
 ---
 

@@ -1,0 +1,3718 @@
+---
+import {
+  deriveCompaniesFromLeads,
+  getOutreachStats,
+  getOutreachTemplates,
+  getScrapeSettings,
+  listLeads,
+  listRecentScrapeRuns,
+} from "../lib/leadsDb";
+import "../styles/global.css";
+
+export const prerender = false;
+
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+
+const [leads, scrapeSettings, recentRuns, outreachTemplates, outreachStats] = await Promise.all([
+  listLeads(),
+  getScrapeSettings(),
+  listRecentScrapeRuns(5),
+  getOutreachTemplates(),
+  getOutreachStats(),
+]);
+const companies = deriveCompaniesFromLeads(leads);
+const hasSearchApiKey = Boolean(process.env.SERPER_API_KEY || import.meta.env.SERPER_API_KEY);
+
+function pct(part: number, total: number): string {
+  if (!total) return "0%";
+  return `${Math.round((part / total) * 100)}%`;
+}
+
+const liveEmailStats = [
+  { key: "sent", label: "Emails Sent", value: String(outreachStats.sent), delta: String(outreachStats.sent), note: "This month" },
+  { key: "delivered", label: "Delivered", value: String(outreachStats.delivered), delta: pct(outreachStats.delivered, outreachStats.sent), note: "Delivery rate" },
+  { key: "opened", label: "Opened", value: String(outreachStats.opened), delta: outreachStats.sent ? pct(outreachStats.opened, outreachStats.sent) : "—", note: "Open rate" },
+  { key: "replied", label: "Replied", value: String(outreachStats.replied), delta: pct(outreachStats.replied, outreachStats.sent), note: "Reply rate" },
+  { key: "interested", label: "Interested", value: String(outreachStats.interested), delta: pct(outreachStats.interested, outreachStats.sent), note: "Positive intent" },
+  { key: "bounced", label: "Bounced", value: pct(outreachStats.bounced, outreachStats.sent), delta: pct(outreachStats.bounced, outreachStats.sent), note: "Bounce rate" },
+];
+
+function getScoreTier(score: number): "high" | "mid" | "low" {
+  if (score >= 85) return "high";
+  if (score >= 70) return "mid";
+  return "low";
+}
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#010307" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Adaptif Leads — Prospecting &amp; Fit Hub</title>
+  </head>
+  <body class="leads-body">
+    <div class="leads-atmosphere" aria-hidden="true"></div>
+
+    <main class="leads-shell">
+      <!-- Top Navigation & Header -->
+      <header class="leads-header">
+        <div class="leads-header-left">
+          <div class="leads-top-nav">
+            <a href="/toolbox" class="leads-back-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 12H5" />
+                <path d="M12 19l-7-7 7-7" />
+              </svg>
+              <span>Toolbox</span>
+            </a>
+            <span class="leads-nav-divider" aria-hidden="true"></span>
+            <a href="/" class="leads-brand-link" aria-label="Adaptif">
+              <img src="/logo.svg" alt="Adaptif" class="leads-logo" width="116" height="56" loading="eager" />
+            </a>
+            <span class="leads-nav-divider" aria-hidden="true"></span>
+            <h1 class="leads-title">
+              Adaptif <span class="title-highlight">Leads</span>
+            </h1>
+          </div>
+        </div>
+
+        <div class="leads-header-right">
+          <button type="button" class="leads-countdown-pill" id="open-settings-from-pill" title="Configure auto-scrape schedule">
+            <span class="leads-pulse-dot" aria-hidden="true"></span>
+            <span class="leads-countdown-label">Next auto-scrape in</span>
+            <strong class="leads-countdown-time" id="scrape-countdown">--h --m --s</strong>
+          </button>
+
+          <div class="leads-header-actions">
+            <button type="button" class="adaptif-btn adaptif-btn--dark adaptif-btn--sm" id="open-settings-modal-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+              <span>Scrape Settings</span>
+            </button>
+            <button type="button" class="adaptif-btn adaptif-btn--dark adaptif-btn--sm" id="open-csv-modal-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span>Import CSV</span>
+            </button>
+            <button type="button" class="adaptif-btn adaptif-btn--sm" id="open-scrape-modal-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7.5" />
+                <path d="M20 20l-3.8-3.8" />
+              </svg>
+              <span>New Scrape Run</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Leads Workspace -->
+      <section class="leads-workspace" aria-label="Leads database">
+        <div class="leads-section-head">
+          <div class="leads-toolbar">
+            <div class="leads-toolbar-left">
+              <button type="button" class="cms-btn leads-filter-toggle" id="toggle-filters-btn" aria-expanded="false">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                </svg>
+                <span>Show Filters</span>
+              </button>
+
+              <div class="leads-search-wrap">
+                <svg class="leads-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7.5" />
+                  <path d="M20 20l-3.8-3.8" />
+                </svg>
+                <input
+                  id="leads-search"
+                  type="search"
+                  class="adaptif-input leads-search-input"
+                  placeholder="Search people, companies, domains, or signals..."
+                  autocomplete="off"
+                  aria-label="Search leads"
+                />
+              </div>
+            </div>
+
+            <div class="leads-toolbar-right">
+              <div class="leads-bulk-bar" id="leads-bulk-bar" hidden>
+                <span class="leads-bulk-count" id="leads-bulk-count">0 selected</span>
+                <button type="button" class="cms-btn" id="bulk-export-btn">Export CSV</button>
+              </div>
+
+              <div class="cms-tabs-bar" role="tablist" aria-label="Entity view">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="true"
+                  class="cms-tab-btn leads-view-tab is-active"
+                  data-view="people"
+                >
+                  People
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="false"
+                  class="cms-tab-btn leads-view-tab"
+                  data-view="companies"
+                >
+                  Companies
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Expandable Filter Strip -->
+          <div class="glass-panel leads-filter-panel" id="leads-filter-panel" hidden>
+            <div class="leads-filter-group">
+              <label for="filter-min-fit" class="leads-filter-label">Min Adaptif Fit</label>
+              <select id="filter-min-fit" class="adaptif-input leads-select">
+                <option value="0">All scores</option>
+                <option value="90">90%+ (Hot Fit)</option>
+                <option value="80">80%+ (Strong Fit)</option>
+                <option value="70">70%+ (Good Fit)</option>
+              </select>
+            </div>
+
+            <div class="leads-filter-group">
+              <label for="filter-source" class="leads-filter-label">Source</label>
+              <select id="filter-source" class="adaptif-input leads-select">
+                <option value="all">All sources</option>
+                <option value="Job Board Signal">Job Board Signal</option>
+                <option value="Web Scrape">Web Scrape</option>
+                <option value="CSV Import">CSV Import</option>
+              </select>
+            </div>
+
+            <div class="leads-filter-group">
+              <label for="filter-email-status" class="leads-filter-label">Email Status</label>
+              <select id="filter-email-status" class="adaptif-input leads-select">
+                <option value="all">Any status</option>
+                <option value="verified">Verified</option>
+                <option value="inferred">Inferred</option>
+                <option value="pending">Pending MX</option>
+              </select>
+            </div>
+
+            <div class="leads-filter-actions">
+              <button type="button" class="cms-btn" id="reset-filters-btn">Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- People Table -->
+        <div class="glass-panel leads-table-card" id="people-table-wrap">
+          <div class="leads-table-scroll">
+            <table class="leads-table">
+              <thead>
+                <tr>
+                  <th class="col-check">
+                    <input type="checkbox" class="leads-checkbox" id="select-all-people" aria-label="Select all leads" />
+                  </th>
+                  <th>Lead</th>
+                  <th>Adaptif Fit</th>
+                  <th>Signal / Reason</th>
+                  <th>Source</th>
+                  <th>Email</th>
+                  <th>Location</th>
+                  <th>Size</th>
+                  <th class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="people-tbody">
+                {leads.map((lead) => {
+                  const tier = getScoreTier(lead.fitScore);
+                  const firstName = lead.name.split(" ")[0] || lead.name;
+                  const waDigits = (lead.phone || "").replace(/\D/g, "");
+                  const waMessage = `Hi ${firstName}, I checked out ${lead.company} (${lead.domain}) and noticed: ${lead.webSignalNote} At Adaptif we help teams fix this fast without hiring full-time overhead. Open to a quick 10-min chat?`;
+                  const waHref = waDigits
+                    ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waMessage)}`
+                    : "";
+                  return (
+                    <tr
+                      class="leads-row"
+                      data-lead-id={lead.id}
+                      data-fit={lead.fitScore}
+                      data-source={lead.source}
+                      data-email-status={lead.emailStatus}
+                      data-search={`${lead.name} ${lead.role} ${lead.company} ${lead.domain} ${lead.reasons.join(" ")} ${lead.keywords.join(" ")} ${lead.location}`.toLowerCase()}
+                    >
+                      <td class="col-check">
+                        <input
+                          type="checkbox"
+                          class="leads-checkbox row-checkbox"
+                          value={lead.id}
+                          aria-label={`Select ${lead.name}`}
+                        />
+                      </td>
+                      <td>
+                        <div class="lead-identity">
+                          <button type="button" class="lead-name-btn" data-open-drawer={lead.id}>
+                            {lead.name}
+                          </button>
+                          <span class="lead-role-line">
+                            {lead.role} at <strong>{lead.company}</strong>
+                          </span>
+                        </div>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          class={`fit-score-pill fit-score-pill--${tier}`}
+                          data-open-drawer={lead.id}
+                          title="View Adaptif Fit breakdown"
+                        >
+                          <span class="fit-score-bar" aria-hidden="true">
+                            <span class="fit-score-fill" style={`width: ${lead.fitScore}%`}></span>
+                          </span>
+                          <span class="fit-score-num">{lead.fitScore}%</span>
+                        </button>
+                      </td>
+                      <td>
+                        <div class="lead-reasons">
+                          {lead.reasons.map((reason, idx) => (
+                            <span class={`adaptif-tag ${idx === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"} lead-reason-tag`}>
+                              {reason}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td>
+                        <span class="lead-source-pill">{lead.source}</span>
+                      </td>
+                      <td>
+                        <div class="lead-email-cell" data-email-cell={lead.id}>
+                          <div class="lead-email-revealed">
+                            <span class={`email-dot email-dot--${lead.emailStatus}`} title={lead.emailStatus}></span>
+                            <span class="lead-email-text">{lead.email}</span>
+                            <button
+                              type="button"
+                              class="icon-mini-btn copy-email-btn"
+                              data-copy-email={lead.email}
+                              title="Copy email"
+                              aria-label={`Copy ${lead.email}`}
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="9" y="9" width="13" height="13" rx="2" />
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                              </svg>
+                            </button>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span class="lead-muted-cell">{lead.location}</span>
+                      </td>
+                      <td>
+                        <span class="lead-size-pill">{lead.employees}</span>
+                      </td>
+                      <td class="col-actions">
+                        <div class="lead-actions-row">
+                          <button
+                            type="button"
+                            class="icon-mini-btn"
+                            data-open-outreach={lead.id}
+                            data-outreach-channel="email"
+                            title={`Compose personalized email for ${lead.name}`}
+                            aria-label={`Compose email for ${lead.name}`}
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                              <polyline points="22,6 12,13 2,6" />
+                            </svg>
+                          </button>
+                          {lead.phone ? (
+                            <a
+                              href={`tel:${lead.phone.replace(/[^+\d]/g, "")}`}
+                              class="icon-mini-btn"
+                              title={`Call ${lead.phone}`}
+                              aria-label={`Call ${lead.name}`}
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                              </svg>
+                            </a>
+                          ) : (
+                            <span
+                              class="icon-mini-btn is-disabled"
+                              title="No phone number yet"
+                              aria-label="No phone number available"
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                              </svg>
+                            </span>
+                          )}
+                          {lead.phone ? (
+                            <button
+                              type="button"
+                              class="icon-mini-btn"
+                              data-open-outreach={lead.id}
+                              data-outreach-channel="whatsapp"
+                              title={`Compose WhatsApp signal message for ${lead.name}`}
+                              aria-label={`Message ${lead.name} on WhatsApp`}
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                              </svg>
+                            </button>
+                          ) : (
+                            <span
+                              class="icon-mini-btn is-disabled"
+                              title="No phone number for WhatsApp yet"
+                              aria-label="WhatsApp unavailable without phone number"
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                              </svg>
+                            </span>
+                          )}
+                          <a
+                            href={lead.linkedinUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="icon-mini-btn"
+                            title={`Find ${lead.name} on LinkedIn`}
+                            aria-label={`Find ${lead.name} on LinkedIn`}
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
+                              <rect x="2" y="9" width="4" height="12" />
+                              <circle cx="4" cy="4" r="2" />
+                            </svg>
+                          </a>
+                          <a
+                            href={`https://${lead.domain}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="icon-mini-btn"
+                            title={`Visit ${lead.domain}`}
+                            aria-label={`Visit ${lead.domain}`}
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                              <polyline points="15 3 21 3 21 9" />
+                              <line x1="10" y1="14" x2="21" y2="3" />
+                            </svg>
+                          </a>
+                          <button
+                            type="button"
+                            class="icon-mini-btn"
+                            data-open-drawer={lead.id}
+                            title="View Fit breakdown"
+                            aria-label={`Inspect ${lead.name}`}
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div class="leads-table-footer">
+            <span id="people-count-label">Showing {leads.length} of {leads.length} leads</span>
+            <div class="leads-pagination" id="people-pagination">
+              <button type="button" class="cms-btn leads-page-btn" id="people-prev-btn">Prev</button>
+              <span class="leads-page-info" id="people-page-info">Page 1 of 1</span>
+              <button type="button" class="cms-btn leads-page-btn" id="people-next-btn">Next</button>
+            </div>
+            <span class="leads-sample-note">Connected to Neon PostgreSQL</span>
+          </div>
+        </div>
+
+        <!-- Companies Table -->
+        <div class="glass-panel leads-table-card" id="companies-table-wrap" hidden>
+          <div class="leads-table-scroll">
+            <table class="leads-table">
+              <thead>
+                <tr>
+                  <th>Company</th>
+                  <th>Adaptif Fit</th>
+                  <th>Signal / Reason</th>
+                  <th>Source</th>
+                  <th>Industry</th>
+                  <th>Location</th>
+                  <th>Size</th>
+                  <th>Contacts</th>
+                </tr>
+              </thead>
+              <tbody id="companies-tbody">
+                {companies.map((co) => {
+                  const tier = getScoreTier(co.fitScore);
+                  return (
+                    <tr
+                      class="leads-row"
+                      data-fit={co.fitScore}
+                      data-source={co.source}
+                      data-search={`${co.name} ${co.domain} ${co.industry} ${co.reasons.join(" ")} ${co.location}`.toLowerCase()}
+                    >
+                      <td>
+                        <div class="lead-identity">
+                          <span class="lead-company-title">{co.name}</span>
+                          <span class="lead-role-line">{co.domain}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <span class={`fit-score-pill fit-score-pill--${tier}`}>
+                          <span class="fit-score-bar" aria-hidden="true">
+                            <span class="fit-score-fill" style={`width: ${co.fitScore}%`}></span>
+                          </span>
+                          <span class="fit-score-num">{co.fitScore}%</span>
+                        </span>
+                      </td>
+                      <td>
+                        <div class="lead-reasons">
+                          {co.reasons.map((reason, idx) => (
+                            <span class={`adaptif-tag ${idx === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"} lead-reason-tag`}>
+                              {reason}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td>
+                        <span class="lead-source-pill">{co.source}</span>
+                      </td>
+                      <td>
+                        <span class="lead-muted-cell">{co.industry}</span>
+                      </td>
+                      <td>
+                        <span class="lead-muted-cell">{co.location}</span>
+                      </td>
+                      <td>
+                        <span class="lead-size-pill">{co.employees}</span>
+                      </td>
+                      <td>
+                        <span class="lead-muted-cell">{co.decisionMakersCount} decision makers</span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div class="leads-table-footer">
+            <span id="companies-count-label">Showing {companies.length} of {companies.length} companies</span>
+            <div class="leads-pagination" id="companies-pagination">
+              <button type="button" class="cms-btn leads-page-btn" id="companies-prev-btn">Prev</button>
+              <span class="leads-page-info" id="companies-page-info">Page 1 of 1</span>
+              <button type="button" class="cms-btn leads-page-btn" id="companies-next-btn">Next</button>
+            </div>
+            <span class="leads-sample-note">Connected to Neon PostgreSQL</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Your Email Stats -->
+      <section class="leads-stats-section" aria-label="Your email stats">
+        <div class="leads-stats-header">
+          <div>
+            <h2 class="leads-section-title">Your Email Stats</h2>
+            <p class="leads-stats-sub">Outreach &amp; funnel performance across active sequences</p>
+          </div>
+          <span class="adaptif-tag adaptif-tag--muted">This Month</span>
+        </div>
+
+        <div class="leads-stats-grid">
+          {liveEmailStats.map((stat) => (
+            <div class="leads-stat-card" data-stat-card={stat.key}>
+              <span class="leads-stat-label">{stat.label}</span>
+              <div class="leads-stat-value-row">
+                <span class="leads-stat-value" data-stat-value>{stat.value}</span>
+                <span class="leads-stat-delta" data-stat-delta>{stat.delta}</span>
+              </div>
+              <span class="leads-stat-note">{stat.note}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+    </main>
+
+    <!-- Lead Technical Sheet & Outreach Drawer -->
+    <div class="leads-drawer-backdrop" id="lead-drawer-backdrop" aria-hidden="true">
+      <aside class="glass-panel leads-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-lead-name">
+        <div class="leads-drawer-head">
+          <div>
+            <span class="adaptif-eyebrow" id="drawer-eyebrow">Lead Technical Sheet</span>
+            <h3 class="leads-drawer-title" id="drawer-lead-name">—</h3>
+            <p class="leads-drawer-sub" id="drawer-lead-role">—</p>
+          </div>
+          <button type="button" class="icon-mini-btn" id="close-drawer-btn" aria-label="Close drawer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="drawer-mode-tabs" role="tablist" aria-label="Drawer mode">
+          <button type="button" class="drawer-mode-tab is-active" data-drawer-tab="outreach" role="tab" aria-selected="true">
+            Outreach Composer
+          </button>
+          <button type="button" class="drawer-mode-tab" data-drawer-tab="sheet" role="tab" aria-selected="false">
+            Technical Sheet
+          </button>
+        </div>
+
+        <div class="drawer-tab-panel" id="drawer-tab-outreach">
+          <div class="outreach-status-block">
+            <span class="leads-drawer-label">Pipeline Status</span>
+            <div class="outreach-status-pills" id="outreach-status-pills">
+              <button type="button" class="outreach-status-pill" data-status-val="new">New</button>
+              <button type="button" class="outreach-status-pill" data-status-val="contacted">Contacted</button>
+              <button type="button" class="outreach-status-pill" data-status-val="replied">Replied</button>
+              <button type="button" class="outreach-status-pill" data-status-val="interested">Interested</button>
+              <button type="button" class="outreach-status-pill" data-status-val="bounced">Bounced</button>
+            </div>
+          </div>
+
+          <div class="outreach-controls-row">
+            <div class="outreach-controls-top">
+              <div class="outreach-channel-switch" role="group" aria-label="Outreach channel">
+                <button type="button" class="outreach-channel-btn is-active" data-outreach-channel-btn="email">Email</button>
+                <button type="button" class="outreach-channel-btn" data-outreach-channel-btn="whatsapp">WhatsApp</button>
+              </div>
+              <button type="button" class="cms-btn outreach-edit-tpl-btn" id="toggle-template-editor-btn">Edit Template</button>
+            </div>
+            <div class="outreach-template-select-wrap">
+              <input type="hidden" id="outreach-template-select" value="" />
+              <div class="outreach-dropdown" id="outreach-dropdown">
+                <button
+                  type="button"
+                  class="outreach-dropdown-trigger"
+                  id="outreach-dropdown-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                >
+                  <span class="outreach-dropdown-label" id="outreach-dropdown-label">Select template</span>
+                  <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div class="outreach-dropdown-menu" id="outreach-dropdown-menu" role="listbox" hidden></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="outreach-signal-banner">
+            <span class="adaptif-tag adaptif-tag--cyan" id="outreach-signal-pill">Signal</span>
+            <span class="outreach-signal-hint" id="outreach-signal-hint">Auto-personalized from detected web &amp; hiring intelligence</span>
+          </div>
+
+          <div class="outreach-form-fields">
+            <div class="outreach-field" id="outreach-subject-wrap">
+              <label class="leads-drawer-label" for="outreach-subject-input">Subject</label>
+              <input type="text" class="outreach-input" id="outreach-subject-input" placeholder="Email subject..." />
+            </div>
+            <div class="outreach-field">
+              <label class="leads-drawer-label" for="outreach-body-input">Personalized Message</label>
+              <textarea class="outreach-textarea" id="outreach-body-input" rows="8" placeholder="Message body..."></textarea>
+            </div>
+          </div>
+
+          <div class="outreach-actions-bar">
+            <button type="button" class="adaptif-btn adaptif-btn--sm" id="outreach-send-btn">
+              <span id="outreach-send-label">Send &amp; Log Email</span>
+            </button>
+            <button type="button" class="adaptif-btn adaptif-btn--dark adaptif-btn--sm" id="outreach-copy-btn">
+              <span id="outreach-copy-label">Copy Message</span>
+            </button>
+            <span class="outreach-feedback" id="outreach-feedback" aria-live="polite"></span>
+          </div>
+
+          <div class="outreach-template-editor" id="drawer-template-editor" hidden>
+            <div class="outreach-editor-head">
+              <span class="leads-drawer-label">Customize Active Template</span>
+              <div class="outreach-var-chips">
+                <button type="button" class="outreach-var-chip" data-insert-var="{{first_name}}">{"{{first_name}}"}</button>
+                <button type="button" class="outreach-var-chip" data-insert-var="{{company}}">{"{{company}}"}</button>
+                <button type="button" class="outreach-var-chip" data-insert-var="{{signal}}">{"{{signal}}"}</button>
+                <button type="button" class="outreach-var-chip" data-insert-var="{{signal_hook}}">{"{{signal_hook}}"}</button>
+              </div>
+            </div>
+            <input type="text" class="outreach-input" id="tpl-editor-name" placeholder="Template name" />
+            <input type="text" class="outreach-input" id="tpl-editor-subject" placeholder="Template subject (for email)" />
+            <textarea class="outreach-textarea" id="tpl-editor-body" rows="5" placeholder="Template body with {{variables}}..."></textarea>
+            <div class="outreach-editor-actions">
+              <button type="button" class="cms-btn cms-btn--save" id="tpl-save-btn">Save Template</button>
+              <span class="outreach-feedback" id="tpl-save-feedback"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="drawer-tab-panel" id="drawer-tab-sheet" hidden>
+          <div class="drawer-outreach-bar" id="drawer-outreach-bar">
+            <a href="#" class="cms-btn cms-btn--save" id="drawer-btn-email">Email</a>
+            <a href="#" class="cms-btn" id="drawer-btn-call">Call</a>
+            <a href="#" target="_blank" rel="noopener noreferrer" class="cms-btn cms-btn--save" id="drawer-btn-whatsapp">WhatsApp</a>
+            <a href="#" target="_blank" rel="noopener noreferrer" class="cms-btn" id="drawer-btn-linkedin">LinkedIn</a>
+            <a href="#" target="_blank" rel="noopener noreferrer" class="cms-btn" id="drawer-btn-website">Website</a>
+          </div>
+
+          <div class="leads-drawer-score-box">
+            <div class="leads-drawer-score-top">
+              <span>Overall Buy Probability</span>
+              <strong id="drawer-score-total">0%</strong>
+            </div>
+            <div class="leads-drawer-meters">
+              <div class="meter-row">
+                <span>Company Fit</span>
+                <div class="meter-track"><div class="meter-fill" id="meter-company"></div></div>
+                <span id="meter-company-val">0%</span>
+              </div>
+              <div class="meter-row">
+                <span>Pain Signal</span>
+                <div class="meter-track"><div class="meter-fill" id="meter-signal"></div></div>
+                <span id="meter-signal-val">0%</span>
+              </div>
+              <div class="meter-row">
+                <span>Reachability</span>
+                <div class="meter-track"><div class="meter-fill" id="meter-reach"></div></div>
+                <span id="meter-reach-val">0%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="drawer-meta-grid">
+            <div class="drawer-meta-cell">
+              <span class="leads-drawer-label">Email</span>
+              <span class="drawer-meta-val" id="drawer-email-line">—</span>
+            </div>
+            <div class="drawer-meta-cell">
+              <span class="leads-drawer-label">Email Status</span>
+              <span class="drawer-meta-val" id="drawer-email-status">—</span>
+            </div>
+            <div class="drawer-meta-cell">
+              <span class="leads-drawer-label">Phone</span>
+              <span class="drawer-meta-val" id="drawer-phone-line">—</span>
+            </div>
+            <div class="drawer-meta-cell">
+              <span class="leads-drawer-label">Location</span>
+              <span class="drawer-meta-val" id="drawer-location-line">—</span>
+            </div>
+            <div class="drawer-meta-cell">
+              <span class="leads-drawer-label">Department</span>
+              <span class="drawer-meta-val" id="drawer-dept-line">—</span>
+            </div>
+            <div class="drawer-meta-cell">
+              <span class="leads-drawer-label">Company Size</span>
+              <span class="drawer-meta-val" id="drawer-size-line">—</span>
+            </div>
+            <div class="drawer-meta-cell">
+              <span class="leads-drawer-label">Discovery Source</span>
+              <span class="drawer-meta-val" id="drawer-source-line">—</span>
+            </div>
+            <div class="drawer-meta-cell">
+              <span class="leads-drawer-label">Domain</span>
+              <span class="drawer-meta-val" id="drawer-domain-line">—</span>
+            </div>
+          </div>
+
+          <div class="leads-drawer-block">
+            <span class="leads-drawer-label">Detected Signals &amp; Keywords</span>
+            <div class="drawer-tags-wrap" id="drawer-tags-wrap"></div>
+          </div>
+
+          <div class="leads-drawer-block">
+            <span class="leads-drawer-label">Scraped Web &amp; Hiring Intelligence</span>
+            <p class="leads-drawer-note" id="drawer-signal-note">—</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Import CSV Modal -->
+    <div class="leads-modal-backdrop" id="csv-modal-backdrop" hidden>
+      <div class="glass-panel leads-modal" role="dialog" aria-modal="true" aria-labelledby="csv-modal-title">
+        <div class="leads-modal-head">
+          <div>
+            <span class="adaptif-eyebrow">Database Import</span>
+            <h3 class="leads-drawer-title" id="csv-modal-title">Import Your Lead CSV</h3>
+          </div>
+          <button type="button" class="icon-mini-btn" data-close-modal="csv-modal-backdrop" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <label class="leads-dropzone" for="csv-file-input">
+          <input type="file" id="csv-file-input" accept=".csv" class="sr-only-input" />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span class="leads-dropzone-title" id="csv-file-name">Drop your .csv file here or click to browse</span>
+          <span class="leads-dropzone-sub">Columns supported: Name, Role, Company, Domain, Email, Location</span>
+        </label>
+        <div class="leads-modal-foot">
+          <span class="settings-saved-note" id="csv-import-status" hidden></span>
+          <button type="button" class="cms-btn" data-close-modal="csv-modal-backdrop">Cancel</button>
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="queue-csv-import-btn">Import &amp; Score</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- New Scrape Run Modal -->
+    <div class="leads-modal-backdrop" id="scrape-modal-backdrop" hidden>
+      <div class="glass-panel leads-modal" role="dialog" aria-modal="true" aria-labelledby="scrape-modal-title">
+        <div class="leads-modal-head">
+          <div>
+            <span class="adaptif-eyebrow">Signal Discovery</span>
+            <h3 class="leads-drawer-title" id="scrape-modal-title">New Scrape Run</h3>
+          </div>
+          <button type="button" class="icon-mini-btn" data-close-modal="scrape-modal-backdrop" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="leads-modal-form">
+          <div class="leads-filter-group">
+            <label for="scrape-source-select" class="leads-filter-label">Discovery Technique</label>
+            <select id="scrape-source-select" class="adaptif-input leads-select">
+              <option value="jobs">Job Boards (Hiring Designers / Marketers)</option>
+              <option value="dorks">Public Search Index (Decision Makers)</option>
+              <option value="domains">Company Website Crawl + MX Email Check</option>
+            </select>
+          </div>
+          <div class="leads-filter-group">
+            <label for="scrape-query-input" class="leads-filter-label">Target Niche or Keywords</label>
+            <input
+              id="scrape-query-input"
+              type="text"
+              class="adaptif-input"
+              placeholder="e.g. Series A SaaS, Brand Designer, Shopify Plus..."
+            />
+          </div>
+        </div>
+        <div class="leads-modal-foot">
+          <span class="settings-saved-note" id="scrape-run-status" hidden></span>
+          <button type="button" class="cms-btn" data-close-modal="scrape-modal-backdrop">Cancel</button>
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="start-scrape-run-btn">Start Discovery</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-Screen Scrape Settings Workspace -->
+    <div class="leads-fullscreen-backdrop" id="settings-modal-backdrop" hidden>
+      <div class="leads-fullscreen-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+        <header class="leads-fs-head">
+          <div>
+            <span class="adaptif-eyebrow">Automation, Search API &amp; ICP</span>
+            <h3 class="leads-drawer-title" id="settings-modal-title">Scrape Settings</h3>
+          </div>
+          <div class="leads-fs-head-actions">
+            <span class="settings-saved-note" id="settings-saved-note" hidden>Saved to PostgreSQL</span>
+            <button type="button" class="cms-btn" data-close-modal="settings-modal-backdrop">Cancel</button>
+            <button type="button" class="adaptif-btn adaptif-btn--sm" id="save-scrape-settings-btn">Save Settings</button>
+            <button type="button" class="icon-mini-btn" data-close-modal="settings-modal-backdrop" aria-label="Close settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="leads-fs-flat-body">
+          <!-- Band 1: Schedule, Quality & Anti-Ban -->
+          <section class="leads-fs-band">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Automation</span>
+              <h4 class="leads-fs-heading">Schedule &amp; Quality</h4>
+              <p class="leads-fs-desc">
+                Control when auto-scraping runs, how fast it crawls to avoid bans, and the minimum Adaptif Fit score required to save a lead.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="settings-grid-3">
+                <div class="leads-filter-group">
+                  <label for="setting-frequency" class="leads-filter-label">Schedule</label>
+                  <select id="setting-frequency" class="adaptif-input leads-select">
+                    <option value="daily">Daily</option>
+                    <option value="12h">Every 12 hours</option>
+                    <option value="manual">Manual only</option>
+                  </select>
+                </div>
+                <div class="leads-filter-group">
+                  <label for="setting-run-hour" class="leads-filter-label">Daily Run Hour</label>
+                  <select id="setting-run-hour" class="adaptif-input leads-select">
+                    <option value="6">06:00 AM</option>
+                    <option value="7">07:00 AM</option>
+                    <option value="8" selected>08:00 AM</option>
+                    <option value="9">09:00 AM</option>
+                    <option value="10">10:00 AM</option>
+                    <option value="12">12:00 PM</option>
+                    <option value="18">06:00 PM</option>
+                  </select>
+                </div>
+                <div class="leads-filter-group">
+                  <label for="setting-min-fit" class="leads-filter-label">Min Fit Score</label>
+                  <select id="setting-min-fit" class="adaptif-input leads-select">
+                    <option value="65">65%+ (Broader)</option>
+                    <option value="70" selected>70%+ (Balanced)</option>
+                    <option value="75">75%+ (Strict)</option>
+                    <option value="80">80%+ (High Fit)</option>
+                    <option value="85">85%+ (Ultra Strict)</option>
+                  </select>
+                </div>
+                <div class="leads-filter-group">
+                  <label for="setting-cap" class="leads-filter-label">Leads per Run</label>
+                  <select id="setting-cap" class="adaptif-input leads-select">
+                    <option value="25">25 leads / run</option>
+                    <option value="50" selected>50 leads / run</option>
+                    <option value="100">100 leads / run</option>
+                  </select>
+                </div>
+                <div class="leads-filter-group">
+                  <label for="setting-pace" class="leads-filter-label">Anti-Ban Pace</label>
+                  <select id="setting-pace" class="adaptif-input leads-select">
+                    <option value="human">2–6s random delay</option>
+                    <option value="safe">5–10s ultra-safe</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Band 2: Search API & Discovery Sources -->
+          <section class="leads-fs-band">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Discovery</span>
+              <h4 class="leads-fs-heading">Search API &amp; Sources</h4>
+              <p class="leads-fs-desc">
+                Choose which open platforms feed your pipeline and verify your Google Search API (Serper) connection.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="search-api-flat-row">
+                <div>
+                  <div class="search-api-title-row">
+                    <strong>Google Search API (Serper)</strong>
+                    <span class={`adaptif-tag ${hasSearchApiKey ? "adaptif-tag--cyan" : "adaptif-tag--muted"}`}>
+                      {hasSearchApiKey ? "Connected" : "Fallback"}
+                    </span>
+                  </div>
+                  <p class="leads-drawer-sub" id="search-test-status">
+                    {hasSearchApiKey
+                      ? "SERPER_API_KEY detected — full open-web & LinkedIn index search enabled."
+                      : "Using open job boards & Hacker News fallback. Add SERPER_API_KEY in .env.local for Google Search."}
+                  </p>
+                </div>
+                <button type="button" class="cms-btn cms-btn--save" id="test-search-api-btn">
+                  Test Connection
+                </button>
+              </div>
+
+              <div class="settings-section">
+                <span class="leads-filter-label">Enabled Platforms / Sources</span>
+                <div class="settings-chip-grid" data-chip-group="sources">
+                  <button type="button" class="settings-chip is-selected" data-chip="Job Board Signal">Job Board Signal</button>
+                  <button type="button" class="settings-chip is-selected" data-chip="Public Search Index">Public Search Index</button>
+                  <button type="button" class="settings-chip is-selected" data-chip="Website Crawl + MX">Website Crawl + MX</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Band 3: Ideal Customer Profile & Keywords -->
+          <section class="leads-fs-band">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Targeting</span>
+              <h4 class="leads-fs-heading">ICP &amp; Keywords</h4>
+              <p class="leads-fs-desc">
+                Target profiles that match Adaptif's ideal clients. Include keywords boost Adaptif Fit; negative keywords discard noise before saving.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="settings-grid-2">
+                <div class="leads-filter-group">
+                  <label for="setting-include-keywords" class="leads-filter-label">Include Keywords (comma-separated)</label>
+                  <input
+                    id="setting-include-keywords"
+                    type="text"
+                    class="adaptif-input"
+                    placeholder="design, brand, saas, shopify"
+                  />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="setting-exclude-keywords" class="leads-filter-label">Exclude / Negative Keywords</label>
+                  <input
+                    id="setting-exclude-keywords"
+                    type="text"
+                    class="adaptif-input"
+                    placeholder="intern, agency, crypto, freelance"
+                  />
+                </div>
+              </div>
+
+              <div class="settings-section">
+                <span class="leads-filter-label">Company Size</span>
+                <div class="settings-chip-grid" data-chip-group="sizes">
+                  <button type="button" class="settings-chip is-selected" data-chip="Small (1–20)">Small (1–20)</button>
+                  <button type="button" class="settings-chip is-selected" data-chip="Medium (21–100)">Medium (21–100)</button>
+                  <button type="button" class="settings-chip" data-chip="Growth (101–500)">Growth (101–500)</button>
+                  <button type="button" class="settings-chip" data-chip="Enterprise (500+)">Enterprise (500+)</button>
+                </div>
+              </div>
+
+              <div class="settings-section">
+                <span class="leads-filter-label">Target Industries</span>
+                <div class="settings-chip-grid" data-chip-group="industries">
+                  <button type="button" class="settings-chip is-selected" data-chip="B2B SaaS">B2B SaaS</button>
+                  <button type="button" class="settings-chip is-selected" data-chip="Fintech">Fintech</button>
+                  <button type="button" class="settings-chip is-selected" data-chip="Ecommerce / DTC">Ecommerce / DTC</button>
+                  <button type="button" class="settings-chip is-selected" data-chip="AI & DevTools">AI &amp; DevTools</button>
+                  <button type="button" class="settings-chip" data-chip="HealthTech">HealthTech</button>
+                  <button type="button" class="settings-chip" data-chip="Design & Agencies">Design &amp; Agencies</button>
+                </div>
+              </div>
+
+              <div class="settings-section">
+                <span class="leads-filter-label">Decision Makers</span>
+                <div class="settings-chip-grid" data-chip-group="roles">
+                  <button type="button" class="settings-chip is-selected" data-chip="Founder / CEO">Founder / CEO</button>
+                  <button type="button" class="settings-chip is-selected" data-chip="VP / Head of Marketing">VP / Head of Marketing</button>
+                  <button type="button" class="settings-chip is-selected" data-chip="Head of Growth">Head of Growth</button>
+                  <button type="button" class="settings-chip" data-chip="Creative Director">Creative Director</button>
+                  <button type="button" class="settings-chip" data-chip="Product Lead">Product Lead</button>
+                </div>
+              </div>
+
+              <div class="settings-section">
+                <span class="leads-filter-label">Pain Signals to Hunt</span>
+                <div class="settings-chip-grid" data-chip-group="signals">
+                  <button type="button" class="settings-chip is-selected" data-chip="Hiring Designers / Marketers">Hiring Designers / Marketers</button>
+                  <button type="button" class="settings-chip is-selected" data-chip="Outdated Landing UX">Outdated Landing UX</button>
+                  <button type="button" class="settings-chip is-selected" data-chip="Scaling Paid Ads">Scaling Paid Ads</button>
+                  <button type="button" class="settings-chip" data-chip="Recent Funding / Launch">Recent Funding / Launch</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Band 4: Recent Scrape Runs -->
+          <section class="leads-fs-band">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Activity</span>
+              <h4 class="leads-fs-heading">Recent Scrape Runs</h4>
+              <p class="leads-fs-desc">
+                Last 5 discovery runs executed manually or via schedule.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              {recentRuns.length === 0 ? (
+                <p class="leads-drawer-sub">No scrape runs recorded yet.</p>
+              ) : (
+                <div class="runs-flat-list">
+                  {recentRuns.map((run) => (
+                    <div class="runs-flat-row">
+                      <div class="runs-flat-left">
+                        <span class="lead-source-pill">{run.technique}</span>
+                        <span class="runs-query-text">{run.query || "Default ICP query"}</span>
+                      </div>
+                      <div class="runs-flat-right">
+                        <span class="adaptif-tag adaptif-tag--cyan">{run.leadsFound} added</span>
+                        <span class="runs-date-text">{new Date(run.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      import { initCmsTabsIndicators } from "../lib/cmsTabs";
+
+      initCmsTabsIndicators();
+      document.addEventListener("astro:page-load", initCmsTabsIndicators);
+    </script>
+
+    <script is:inline define:vars={{ leadsData: leads, initialSettings: scrapeSettings, initialTemplates: outreachTemplates }}>
+      (() => {
+        const viewTabs = Array.from(document.querySelectorAll(".leads-view-tab"));
+        const peopleWrap = document.getElementById("people-table-wrap");
+        const companiesWrap = document.getElementById("companies-table-wrap");
+        const searchInput = document.getElementById("leads-search");
+        const toggleFiltersBtn = document.getElementById("toggle-filters-btn");
+        const filterPanel = document.getElementById("leads-filter-panel");
+        const minFitSelect = document.getElementById("filter-min-fit");
+        const sourceSelect = document.getElementById("filter-source");
+        const emailStatusSelect = document.getElementById("filter-email-status");
+        const resetFiltersBtn = document.getElementById("reset-filters-btn");
+        const peopleCountLabel = document.getElementById("people-count-label");
+        const companiesCountLabel = document.getElementById("companies-count-label");
+
+        const selectAllCheckbox = document.getElementById("select-all-people");
+        const rowCheckboxes = Array.from(document.querySelectorAll(".row-checkbox"));
+        const bulkBar = document.getElementById("leads-bulk-bar");
+        const bulkCount = document.getElementById("leads-bulk-count");
+
+        const drawerBackdrop = document.getElementById("lead-drawer-backdrop");
+        const closeDrawerBtn = document.getElementById("close-drawer-btn");
+
+        let currentView = "people";
+        let peoplePage = 1;
+        let companiesPage = 1;
+
+        const MIN_ROW_H = 65;
+        const MAX_ROW_H = 82;
+        const IDEAL_ROW_H = 72;
+
+        function computeSlotMetrics() {
+          const isPeople = currentView === "people";
+          const wrap = document.querySelector(
+            isPeople ? "#people-table-wrap .leads-table-scroll" : "#companies-table-wrap .leads-table-scroll"
+          );
+          const thead = wrap?.querySelector(".leads-table thead");
+          const wrapH = wrap?.clientHeight || 0;
+          const theadH = thead?.getBoundingClientRect().height || 38;
+          const availableH = wrapH > theadH ? wrapH - theadH : Math.max(240, (window.innerHeight || 900) - 420);
+
+          let slots = Math.max(2, Math.round(availableH / IDEAL_ROW_H));
+          while (slots > 2 && availableH / slots < MIN_ROW_H) {
+            slots -= 1;
+          }
+          while (availableH / slots > MAX_ROW_H) {
+            slots += 1;
+          }
+          let slotH = (availableH - 1) / slots;
+          return { slots, slotH, availableH, wrap };
+        }
+
+        function enforceNoInternalOverflow(rows, page, countLabel, pageInfoEl, prevBtn, nextBtn, noun, slots, availableH, wrap) {
+          const table = wrap?.querySelector(".leads-table");
+          if (!wrap || !table) return page;
+          let currentSlots = slots;
+          while (currentSlots > 2 && table.getBoundingClientRect().height > wrap.clientHeight + 0.5) {
+            currentSlots -= 1;
+            const nextSlotH = (availableH - 1) / currentSlots;
+            page = paginateRows(rows, page, countLabel, pageInfoEl, prevBtn, nextBtn, noun, currentSlots, nextSlotH);
+          }
+          return page;
+        }
+
+        function paginateRows(rows, page, countLabel, pageInfoEl, prevBtn, nextBtn, noun, slots, slotH) {
+          const matching = rows.filter((r) => r.getAttribute("data-match") !== "0");
+          const totalPages = Math.max(1, Math.ceil(matching.length / slots));
+          const safePage = Math.max(1, Math.min(page, totalPages));
+          const start = (safePage - 1) * slots;
+          const end = start + slots;
+
+          rows.forEach((r) => {
+            r.hidden = true;
+            r.style.height = "";
+          });
+          matching.slice(start, end).forEach((r) => {
+            r.hidden = false;
+            r.style.height = `${slotH.toFixed(2)}px`;
+          });
+
+          if (countLabel) {
+            const shownStart = matching.length === 0 ? 0 : start + 1;
+            const shownEnd = Math.min(end, matching.length);
+            countLabel.textContent = `Showing ${shownStart}–${shownEnd} of ${matching.length} ${noun}`;
+          }
+          if (pageInfoEl) {
+            pageInfoEl.textContent = `Page ${safePage} of ${totalPages}`;
+          }
+          if (prevBtn) prevBtn.disabled = safePage <= 1;
+          if (nextBtn) nextBtn.disabled = safePage >= totalPages;
+
+          return safePage;
+        }
+
+        function applyFilters(resetPage = true) {
+          if (resetPage) {
+            peoplePage = 1;
+            companiesPage = 1;
+          }
+          const q = (searchInput?.value || "").trim().toLowerCase();
+          const minFit = Number(minFitSelect?.value || 0);
+          const source = sourceSelect?.value || "all";
+          const emailStatus = emailStatusSelect?.value || "all";
+          const { slots, slotH, availableH, wrap } = computeSlotMetrics();
+
+          const peopleRows = Array.from(document.querySelectorAll("#people-tbody .leads-row"));
+          peopleRows.forEach((row) => {
+            const hay = row.getAttribute("data-search") || "";
+            const fit = Number(row.getAttribute("data-fit") || 0);
+            const rowSource = row.getAttribute("data-source") || "";
+            const rowEmailStatus = row.getAttribute("data-email-status") || "";
+
+            const match =
+              (!q || hay.includes(q)) &&
+              fit >= minFit &&
+              (source === "all" || rowSource === source) &&
+              (emailStatus === "all" || rowEmailStatus === emailStatus);
+
+            row.setAttribute("data-match", match ? "1" : "0");
+          });
+
+          peoplePage = paginateRows(
+            peopleRows,
+            peoplePage,
+            peopleCountLabel,
+            document.getElementById("people-page-info"),
+            document.getElementById("people-prev-btn"),
+            document.getElementById("people-next-btn"),
+            "leads",
+            slots,
+            slotH
+          );
+
+          if (currentView === "people") {
+            peoplePage = enforceNoInternalOverflow(
+              peopleRows,
+              peoplePage,
+              peopleCountLabel,
+              document.getElementById("people-page-info"),
+              document.getElementById("people-prev-btn"),
+              document.getElementById("people-next-btn"),
+              "leads",
+              slots,
+              availableH,
+              wrap
+            );
+            const activeTable = wrap?.querySelector(".leads-table");
+            if (wrap && activeTable) {
+              const delta = activeTable.getBoundingClientRect().height - wrap.clientHeight;
+              if (delta > 0.5) {
+                const vis = peopleRows.filter((r) => !r.hidden);
+                const adjusted = Math.max(MIN_ROW_H, slotH - delta / Math.max(1, vis.length) - 0.25);
+                vis.forEach((r) => {
+                  r.style.height = `${adjusted.toFixed(2)}px`;
+                });
+              }
+            }
+          }
+
+          const companyRows = Array.from(document.querySelectorAll("#companies-tbody .leads-row"));
+          companyRows.forEach((row) => {
+            const hay = row.getAttribute("data-search") || "";
+            const fit = Number(row.getAttribute("data-fit") || 0);
+            const rowSource = row.getAttribute("data-source") || "";
+            const match =
+              (!q || hay.includes(q)) &&
+              fit >= minFit &&
+              (source === "all" || rowSource === source);
+            row.setAttribute("data-match", match ? "1" : "0");
+          });
+
+          companiesPage = paginateRows(
+            companyRows,
+            companiesPage,
+            companiesCountLabel,
+            document.getElementById("companies-page-info"),
+            document.getElementById("companies-prev-btn"),
+            document.getElementById("companies-next-btn"),
+            "companies",
+            slots,
+            slotH
+          );
+        }
+
+        document.getElementById("people-prev-btn")?.addEventListener("click", () => {
+          peoplePage -= 1;
+          applyFilters(false);
+        });
+        document.getElementById("people-next-btn")?.addEventListener("click", () => {
+          peoplePage += 1;
+          applyFilters(false);
+        });
+        document.getElementById("companies-prev-btn")?.addEventListener("click", () => {
+          companiesPage -= 1;
+          applyFilters(false);
+        });
+        document.getElementById("companies-next-btn")?.addEventListener("click", () => {
+          companiesPage += 1;
+          applyFilters(false);
+        });
+
+        window.addEventListener("resize", () => applyFilters(false), { passive: true });
+        applyFilters(true);
+        requestAnimationFrame(() => applyFilters(false));
+        document.fonts?.ready?.then(() => applyFilters(false));
+
+        viewTabs.forEach((tab) => {
+          tab.addEventListener("click", () => {
+            currentView = tab.getAttribute("data-view") || "people";
+            viewTabs.forEach((t) => {
+              const active = t === tab;
+              t.classList.toggle("is-active", active);
+              t.setAttribute("aria-selected", active ? "true" : "false");
+            });
+            if (peopleWrap) peopleWrap.hidden = currentView !== "people";
+            if (companiesWrap) companiesWrap.hidden = currentView !== "companies";
+            applyFilters(false);
+          });
+        });
+
+        toggleFiltersBtn?.addEventListener("click", () => {
+          if (!filterPanel) return;
+          const nextHidden = !filterPanel.hidden;
+          filterPanel.hidden = nextHidden;
+          toggleFiltersBtn.setAttribute("aria-expanded", nextHidden ? "false" : "true");
+        });
+
+        [searchInput, minFitSelect, sourceSelect, emailStatusSelect].forEach((el) => {
+          el?.addEventListener("input", applyFilters);
+          el?.addEventListener("change", applyFilters);
+        });
+
+        resetFiltersBtn?.addEventListener("click", () => {
+          if (searchInput) searchInput.value = "";
+          if (minFitSelect) minFitSelect.value = "0";
+          if (sourceSelect) sourceSelect.value = "all";
+          if (emailStatusSelect) emailStatusSelect.value = "all";
+          applyFilters();
+        });
+
+        document.addEventListener("click", (event) => {
+          const target = event.target;
+          if (!(target instanceof Element)) return;
+
+          const copyBtn = target.closest(".copy-email-btn");
+          if (copyBtn) {
+            const email = copyBtn.getAttribute("data-copy-email") || "";
+            if (email && navigator.clipboard) {
+              navigator.clipboard.writeText(email).catch(() => {});
+              copyBtn.classList.add("is-copied");
+              setTimeout(() => copyBtn.classList.remove("is-copied"), 1200);
+            }
+            return;
+          }
+
+          const outreachTrigger = target.closest("[data-open-outreach]");
+          const drawerTrigger = target.closest("[data-open-drawer]");
+          if (outreachTrigger || drawerTrigger) {
+            const leadId = (outreachTrigger || drawerTrigger).getAttribute(
+              outreachTrigger ? "data-open-outreach" : "data-open-drawer"
+            );
+            const lead = leadsData.find((l) => l.id === leadId);
+            if (!lead || !drawerBackdrop) return;
+            const preferredTab = outreachTrigger ? "outreach" : "sheet";
+            const preferredChannel = outreachTrigger?.getAttribute("data-outreach-channel") || "email";
+            openLeadDrawer(lead, preferredTab, preferredChannel);
+            return;
+          }
+
+          const closeModalId = target.closest("[data-close-modal]")?.getAttribute("data-close-modal");
+          if (closeModalId) {
+            const modal = document.getElementById(closeModalId);
+            if (modal) modal.hidden = true;
+          }
+        });
+
+        function updateBulkBar() {
+          const checked = rowCheckboxes.filter((cb) => cb.checked);
+          if (bulkBar) bulkBar.hidden = checked.length === 0;
+          if (bulkCount) bulkCount.textContent = `${checked.length} selected`;
+        }
+
+        selectAllCheckbox?.addEventListener("change", () => {
+          const checked = selectAllCheckbox.checked;
+          rowCheckboxes.forEach((cb) => {
+            const row = cb.closest(".leads-row");
+            if (row && !row.hidden) cb.checked = checked;
+          });
+          updateBulkBar();
+        });
+
+        rowCheckboxes.forEach((cb) => cb.addEventListener("change", updateBulkBar));
+
+        let outreachTemplates = Array.isArray(initialTemplates) ? initialTemplates : [];
+        let activeLead = null;
+        let activeDrawerTab = "outreach";
+        let activeChannel = "email";
+
+        const drawerEyebrow = document.getElementById("drawer-eyebrow");
+        const drawerTabBtns = Array.from(document.querySelectorAll("[data-drawer-tab]"));
+        const drawerOutreachPanel = document.getElementById("drawer-tab-outreach");
+        const drawerSheetPanel = document.getElementById("drawer-tab-sheet");
+        const statusPillBtns = Array.from(document.querySelectorAll("[data-status-val]"));
+        const channelBtns = Array.from(document.querySelectorAll("[data-outreach-channel-btn]"));
+        const templateSelect = document.getElementById("outreach-template-select");
+        const tplDropdown = document.getElementById("outreach-dropdown");
+        const tplDropdownTrigger = document.getElementById("outreach-dropdown-trigger");
+        const tplDropdownLabel = document.getElementById("outreach-dropdown-label");
+        const tplDropdownMenu = document.getElementById("outreach-dropdown-menu");
+        const subjectWrap = document.getElementById("outreach-subject-wrap");
+        const subjectInput = document.getElementById("outreach-subject-input");
+        const bodyInput = document.getElementById("outreach-body-input");
+        const signalPill = document.getElementById("outreach-signal-pill");
+        const sendBtn = document.getElementById("outreach-send-btn");
+        const sendLabel = document.getElementById("outreach-send-label");
+        const copyMsgBtn = document.getElementById("outreach-copy-btn");
+        const copyMsgLabel = document.getElementById("outreach-copy-label");
+        const outreachFeedback = document.getElementById("outreach-feedback");
+        const toggleTplEditorBtn = document.getElementById("toggle-template-editor-btn");
+        const tplEditorBox = document.getElementById("drawer-template-editor");
+        const tplEditorName = document.getElementById("tpl-editor-name");
+        const tplEditorSubject = document.getElementById("tpl-editor-subject");
+        const tplEditorBody = document.getElementById("tpl-editor-body");
+        const tplSaveBtn = document.getElementById("tpl-save-btn");
+        const tplSaveFeedback = document.getElementById("tpl-save-feedback");
+
+        function updateEmailStatsUI(stats) {
+          if (!stats) return;
+          const pct = (part, total) => (total ? `${Math.round((part / total) * 100)}%` : "0%");
+          const map = {
+            sent: { value: String(stats.sent || 0), delta: String(stats.sent || 0) },
+            delivered: { value: String(stats.delivered || 0), delta: pct(stats.delivered || 0, stats.sent || 0) },
+            opened: { value: String(stats.opened || 0), delta: stats.sent ? pct(stats.opened || 0, stats.sent || 0) : "—" },
+            replied: { value: String(stats.replied || 0), delta: pct(stats.replied || 0, stats.sent || 0) },
+            interested: { value: String(stats.interested || 0), delta: pct(stats.interested || 0, stats.sent || 0) },
+            bounced: { value: pct(stats.bounced || 0, stats.sent || 0), delta: pct(stats.bounced || 0, stats.sent || 0) },
+          };
+          Object.entries(map).forEach(([key, vals]) => {
+            const card = document.querySelector(`[data-stat-card="${key}"]`);
+            if (!card) return;
+            const vEl = card.querySelector("[data-stat-value]");
+            const dEl = card.querySelector("[data-stat-delta]");
+            if (vEl) vEl.textContent = vals.value;
+            if (dEl) dEl.textContent = vals.delta;
+          });
+        }
+
+        function buildSignalHook(lead) {
+          const primarySignal = (lead.reasons && lead.reasons[0]) || "Growth Signal";
+          const note = (lead.webSignalNote || "").trim();
+          if (note) {
+            return `I noticed ${lead.company} is currently dealing with ${primarySignal.toLowerCase()} — specifically: ${note.charAt(0).toLowerCase() + note.slice(1)}`;
+          }
+          if (/hiring/i.test(primarySignal)) {
+            return `I saw ${lead.company} is actively ${primarySignal.toLowerCase()}, which usually means design bandwidth is stretched thin.`;
+          }
+          if (/landing|ux|website/i.test(primarySignal)) {
+            return `I took a close look at ${lead.domain || lead.company} and spotted a few quick UX/conversion wins on your main funnel.`;
+          }
+          return `I noticed ${lead.company} triggered our ${primarySignal} signal and wanted to share a quick perspective.`;
+        }
+
+        function fillVariables(text, lead) {
+          if (!text || !lead) return "";
+          const first = (lead.name || "").split(" ")[0] || lead.name || "there";
+          const primarySignal = (lead.reasons && lead.reasons[0]) || "Growth Signal";
+          const hook = buildSignalHook(lead);
+          return text
+            .replace(/\{\{first_name\}\}/g, first)
+            .replace(/\{\{name\}\}/g, lead.name || "")
+            .replace(/\{\{company\}\}/g, lead.company || "")
+            .replace(/\{\{role\}\}/g, lead.role || "leader")
+            .replace(/\{\{domain\}\}/g, lead.domain || lead.company || "")
+            .replace(/\{\{signal\}\}/g, primarySignal)
+            .replace(/\{\{signal_hook\}\}/g, hook);
+        }
+
+        function selectTemplateById(tplId) {
+          if (!templateSelect) return;
+          templateSelect.value = tplId;
+          const chosen = outreachTemplates.find((t) => t.id === tplId);
+          if (tplDropdownLabel && chosen) tplDropdownLabel.textContent = chosen.name;
+          if (tplDropdownMenu) {
+            tplDropdownMenu.querySelectorAll(".outreach-dropdown-option").forEach((opt) => {
+              opt.classList.toggle("is-selected", opt.getAttribute("data-tpl-id") === tplId);
+            });
+          }
+          renderOutreachDraft();
+        }
+
+        function syncTemplateSelect() {
+          if (!templateSelect) return;
+          const matching = outreachTemplates.filter((t) => t.channel === activeChannel);
+          const list = matching.length > 0 ? matching : outreachTemplates;
+          const firstId = list[0]?.id || "";
+          templateSelect.value = firstId;
+          if (tplDropdownLabel) tplDropdownLabel.textContent = list[0]?.name || "Select template";
+          if (tplDropdownMenu) {
+            tplDropdownMenu.innerHTML = list
+              .map(
+                (t) =>
+                  `<button type="button" class="outreach-dropdown-option ${t.id === firstId ? "is-selected" : ""}" data-tpl-id="${t.id}" role="option">${t.name}</button>`
+              )
+              .join("");
+            tplDropdownMenu.querySelectorAll(".outreach-dropdown-option").forEach((opt) => {
+              opt.addEventListener("click", () => {
+                const id = opt.getAttribute("data-tpl-id") || "";
+                selectTemplateById(id);
+                tplDropdownMenu.hidden = true;
+                tplDropdownTrigger?.setAttribute("aria-expanded", "false");
+                tplDropdown?.classList.remove("is-open");
+              });
+            });
+          }
+          renderOutreachDraft();
+        }
+
+        tplDropdownTrigger?.addEventListener("click", () => {
+          if (!tplDropdownMenu) return;
+          const nextOpen = tplDropdownMenu.hidden;
+          tplDropdownMenu.hidden = !nextOpen;
+          tplDropdownTrigger.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+          tplDropdown?.classList.toggle("is-open", nextOpen);
+        });
+
+        function renderOutreachDraft() {
+          if (!activeLead) return;
+          const tpl = outreachTemplates.find((t) => t.id === templateSelect?.value) || outreachTemplates[0];
+          if (!tpl) return;
+          if (subjectWrap) subjectWrap.hidden = activeChannel !== "email";
+          if (subjectInput) subjectInput.value = fillVariables(tpl.subject || "", activeLead);
+          if (bodyInput) bodyInput.value = fillVariables(tpl.body || "", activeLead);
+          if (sendLabel) {
+            sendLabel.textContent = activeChannel === "whatsapp" ? "Open WhatsApp & Log" : "Send & Log Email";
+          }
+          if (tplEditorName) tplEditorName.value = tpl.name || "";
+          if (tplEditorSubject) tplEditorSubject.value = tpl.subject || "";
+          if (tplEditorBody) tplEditorBody.value = tpl.body || "";
+        }
+
+        function setDrawerTab(tab) {
+          activeDrawerTab = tab === "sheet" ? "sheet" : "outreach";
+          drawerTabBtns.forEach((btn) => {
+            const isMatch = btn.getAttribute("data-drawer-tab") === activeDrawerTab;
+            btn.classList.toggle("is-active", isMatch);
+            btn.setAttribute("aria-selected", isMatch ? "true" : "false");
+          });
+          if (drawerOutreachPanel) drawerOutreachPanel.hidden = activeDrawerTab !== "outreach";
+          if (drawerSheetPanel) drawerSheetPanel.hidden = activeDrawerTab !== "sheet";
+          if (drawerEyebrow) {
+            drawerEyebrow.textContent = activeDrawerTab === "outreach" ? "Signal-Aware Outreach" : "Lead Technical Sheet";
+          }
+        }
+
+        function syncPipelineStatusPills(status) {
+          const current = status || "new";
+          statusPillBtns.forEach((btn) => {
+            btn.classList.toggle("is-active", btn.getAttribute("data-status-val") === current);
+          });
+        }
+
+        function openLeadDrawer(lead, tab = "outreach", channel = "email") {
+          activeLead = lead;
+          activeChannel = channel === "whatsapp" ? "whatsapp" : "email";
+          document.getElementById("drawer-lead-name").textContent = lead.name;
+          document.getElementById("drawer-lead-role").textContent = `${lead.role} · ${lead.company}`;
+          document.getElementById("drawer-score-total").textContent = `${lead.fitScore}%`;
+          document.getElementById("meter-company").style.width = `${lead.fitBreakdown.companyFit}%`;
+          document.getElementById("meter-company-val").textContent = `${lead.fitBreakdown.companyFit}%`;
+          document.getElementById("meter-signal").style.width = `${lead.fitBreakdown.painSignal}%`;
+          document.getElementById("meter-signal-val").textContent = `${lead.fitBreakdown.painSignal}%`;
+          document.getElementById("meter-reach").style.width = `${lead.fitBreakdown.reachability}%`;
+          document.getElementById("meter-reach-val").textContent = `${lead.fitBreakdown.reachability}%`;
+
+          document.getElementById("drawer-email-line").textContent = lead.email || "Not found yet";
+          document.getElementById("drawer-email-status").textContent = lead.emailStatus || "pending";
+          document.getElementById("drawer-phone-line").textContent = lead.phone || "Not available";
+          document.getElementById("drawer-location-line").textContent = lead.location || "Unknown";
+          document.getElementById("drawer-dept-line").textContent = lead.department || "General";
+          document.getElementById("drawer-size-line").textContent = `${lead.employees || 20} employees`;
+          document.getElementById("drawer-source-line").textContent = lead.source;
+          document.getElementById("drawer-domain-line").textContent = lead.domain || "—";
+          document.getElementById("drawer-signal-note").textContent = lead.webSignalNote || "No signal notes yet.";
+
+          if (signalPill) {
+            signalPill.textContent = (lead.reasons && lead.reasons[0]) || "Signal";
+          }
+
+          const tagsWrap = document.getElementById("drawer-tags-wrap");
+          if (tagsWrap) {
+            const allTags = [...(lead.reasons || []), ...(lead.keywords || [])];
+            tagsWrap.innerHTML = allTags
+              .map((t, i) => `<span class="adaptif-tag ${i === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"}">${t}</span>`)
+              .join("");
+          }
+
+          const emailBtn = document.getElementById("drawer-btn-email");
+          const callBtn = document.getElementById("drawer-btn-call");
+          const waBtn = document.getElementById("drawer-btn-whatsapp");
+          const liBtn = document.getElementById("drawer-btn-linkedin");
+          const webBtn = document.getElementById("drawer-btn-website");
+
+          if (emailBtn) {
+            emailBtn.setAttribute("href", lead.email ? `mailto:${lead.email}` : "#");
+            emailBtn.toggleAttribute("hidden", !lead.email);
+          }
+          if (callBtn) {
+            const tel = (lead.phone || "").replace(/[^+\d]/g, "");
+            callBtn.setAttribute("href", tel ? `tel:${tel}` : "#");
+            callBtn.toggleAttribute("hidden", !tel);
+          }
+          if (waBtn) {
+            const digits = (lead.phone || "").replace(/\D/g, "");
+            const msg = fillVariables(
+              outreachTemplates.find((t) => t.channel === "whatsapp")?.body || "",
+              lead
+            );
+            waBtn.setAttribute("href", digits ? `https://wa.me/${digits}?text=${encodeURIComponent(msg)}` : "#");
+            waBtn.toggleAttribute("hidden", !digits);
+          }
+          if (liBtn) liBtn.setAttribute("href", lead.linkedinUrl || "#");
+          if (webBtn) webBtn.setAttribute("href", lead.domain ? `https://${lead.domain}` : "#");
+
+          channelBtns.forEach((b) => {
+            b.classList.toggle("is-active", b.getAttribute("data-outreach-channel-btn") === activeChannel);
+          });
+          syncPipelineStatusPills(lead.outreachStatus || "new");
+          syncTemplateSelect();
+          if (outreachFeedback) outreachFeedback.textContent = "";
+          if (tplEditorBox) tplEditorBox.hidden = true;
+          setDrawerTab(tab);
+
+          drawerBackdrop.classList.add("is-open");
+          drawerBackdrop.setAttribute("aria-hidden", "false");
+        }
+
+        drawerTabBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            setDrawerTab(btn.getAttribute("data-drawer-tab") || "outreach");
+          });
+        });
+
+        channelBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeChannel = btn.getAttribute("data-outreach-channel-btn") === "whatsapp" ? "whatsapp" : "email";
+            channelBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
+            syncTemplateSelect();
+          });
+        });
+
+        templateSelect?.addEventListener("change", renderOutreachDraft);
+
+        toggleTplEditorBtn?.addEventListener("click", () => {
+          if (tplEditorBox) tplEditorBox.hidden = !tplEditorBox.hidden;
+        });
+
+        document.querySelectorAll("[data-insert-var]").forEach((chip) => {
+          chip.addEventListener("click", () => {
+            if (!tplEditorBody) return;
+            const token = chip.getAttribute("data-insert-var") || "";
+            const start = tplEditorBody.selectionStart ?? tplEditorBody.value.length;
+            const end = tplEditorBody.selectionEnd ?? tplEditorBody.value.length;
+            tplEditorBody.value = tplEditorBody.value.slice(0, start) + token + tplEditorBody.value.slice(end);
+            tplEditorBody.focus();
+          });
+        });
+
+        tplSaveBtn?.addEventListener("click", async () => {
+          const activeId = templateSelect?.value;
+          const idx = outreachTemplates.findIndex((t) => t.id === activeId);
+          if (idx === -1) return;
+          outreachTemplates[idx] = {
+            ...outreachTemplates[idx],
+            name: tplEditorName?.value.trim() || outreachTemplates[idx].name,
+            subject: tplEditorSubject?.value || "",
+            body: tplEditorBody?.value || "",
+          };
+          if (tplSaveFeedback) tplSaveFeedback.textContent = "Saving...";
+          try {
+            const res = await fetch("/api/leads/templates", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ templates: outreachTemplates }),
+            });
+            if (res.ok) {
+              const data = await res.json();
+              if (Array.isArray(data.templates)) outreachTemplates = data.templates;
+              syncTemplateSelect();
+              if (templateSelect) templateSelect.value = activeId;
+              renderOutreachDraft();
+              if (tplSaveFeedback) tplSaveFeedback.textContent = "Template saved";
+              setTimeout(() => {
+                if (tplSaveFeedback) tplSaveFeedback.textContent = "";
+              }, 2000);
+            }
+          } catch {
+            if (tplSaveFeedback) tplSaveFeedback.textContent = "Failed to save";
+          }
+        });
+
+        statusPillBtns.forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            if (!activeLead) return;
+            const status = btn.getAttribute("data-status-val") || "new";
+            syncPipelineStatusPills(status);
+            activeLead.outreachStatus = status;
+            try {
+              const res = await fetch("/api/leads/outreach", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "status", leadId: activeLead.id, status }),
+              });
+              if (res.ok) {
+                const data = await res.json();
+                updateEmailStatsUI(data.stats);
+                if (outreachFeedback) outreachFeedback.textContent = `Marked ${status}`;
+              }
+            } catch {}
+          });
+        });
+
+        copyMsgBtn?.addEventListener("click", () => {
+          const subject = subjectInput?.value || "";
+          const body = bodyInput?.value || "";
+          const text = activeChannel === "email" && subject ? `Subject: ${subject}\n\n${body}` : body;
+          navigator.clipboard.writeText(text).catch(() => {});
+          if (copyMsgLabel) copyMsgLabel.textContent = "Copied";
+          setTimeout(() => {
+            if (copyMsgLabel) copyMsgLabel.textContent = "Copy Message";
+          }, 1400);
+        });
+
+        sendBtn?.addEventListener("click", async () => {
+          if (!activeLead) return;
+          const subject = subjectInput?.value || "";
+          const body = bodyInput?.value || "";
+          if (outreachFeedback) outreachFeedback.textContent = "Logging...";
+          try {
+            const res = await fetch("/api/leads/outreach", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "send",
+                leadId: activeLead.id,
+                channel: activeChannel,
+                templateId: templateSelect?.value || "",
+                to: activeLead.email || "",
+                subject,
+                body,
+              }),
+            });
+            const data = await res.json();
+            if (res.ok) {
+              activeLead.outreachStatus = data.outreachStatus || "contacted";
+              syncPipelineStatusPills(activeLead.outreachStatus);
+              updateEmailStatsUI(data.stats);
+              if (data.sentVia === "resend") {
+                if (outreachFeedback) outreachFeedback.textContent = "Sent via Resend & logged";
+              } else if (activeChannel === "whatsapp") {
+                const digits = (activeLead.phone || "").replace(/\D/g, "");
+                if (digits) {
+                  window.open(`https://wa.me/${digits}?text=${encodeURIComponent(body)}`, "_blank", "noopener,noreferrer");
+                }
+                if (outreachFeedback) outreachFeedback.textContent = "Logged & opened WhatsApp";
+              } else {
+                if (activeLead.email) {
+                  window.location.href = `mailto:${encodeURIComponent(activeLead.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+                }
+                if (outreachFeedback) outreachFeedback.textContent = "Logged & opened Mail";
+              }
+            } else if (outreachFeedback) {
+              outreachFeedback.textContent = data.error || "Failed";
+            }
+          } catch {
+            if (outreachFeedback) outreachFeedback.textContent = "Network error";
+          }
+        });
+
+        const closeDrawer = () => {
+          if (!drawerBackdrop) return;
+          drawerBackdrop.classList.remove("is-open");
+          drawerBackdrop.setAttribute("aria-hidden", "true");
+        };
+
+        closeDrawerBtn?.addEventListener("click", closeDrawer);
+
+        drawerBackdrop?.addEventListener("click", (e) => {
+          if (e.target === drawerBackdrop) closeDrawer();
+        });
+
+        document.getElementById("open-csv-modal-btn")?.addEventListener("click", () => {
+          const m = document.getElementById("csv-modal-backdrop");
+          if (m) m.hidden = false;
+        });
+
+        document.getElementById("open-scrape-modal-btn")?.addEventListener("click", () => {
+          const m = document.getElementById("scrape-modal-backdrop");
+          if (m) m.hidden = false;
+        });
+
+        const settingsBackdrop = document.getElementById("settings-modal-backdrop");
+        const openSettings = () => {
+          if (settingsBackdrop) settingsBackdrop.hidden = false;
+        };
+        document.getElementById("open-settings-modal-btn")?.addEventListener("click", openSettings);
+        document.getElementById("open-settings-from-pill")?.addEventListener("click", openSettings);
+
+        const freqSelect = document.getElementById("setting-frequency");
+        const runHourSelect = document.getElementById("setting-run-hour");
+        const minFitSettingSelect = document.getElementById("setting-min-fit");
+        const capSelect = document.getElementById("setting-cap");
+        const paceSelect = document.getElementById("setting-pace");
+        const includeKeywordsInput = document.getElementById("setting-include-keywords");
+        const excludeKeywordsInput = document.getElementById("setting-exclude-keywords");
+        const countdownEl = document.getElementById("scrape-countdown");
+        const savedNote = document.getElementById("settings-saved-note");
+
+        if (initialSettings) {
+          if (freqSelect && initialSettings.frequency) freqSelect.value = initialSettings.frequency;
+          if (runHourSelect && typeof initialSettings.runHour === "number") runHourSelect.value = String(initialSettings.runHour);
+          if (minFitSettingSelect && initialSettings.minFitScore) minFitSettingSelect.value = String(initialSettings.minFitScore);
+          if (capSelect && initialSettings.leadsPerRun) capSelect.value = String(initialSettings.leadsPerRun);
+          if (paceSelect && initialSettings.pace) paceSelect.value = initialSettings.pace;
+          if (includeKeywordsInput && Array.isArray(initialSettings.includeKeywords)) {
+            includeKeywordsInput.value = initialSettings.includeKeywords.join(", ");
+          }
+          if (excludeKeywordsInput && Array.isArray(initialSettings.excludeKeywords)) {
+            excludeKeywordsInput.value = initialSettings.excludeKeywords.join(", ");
+          }
+
+          document.querySelectorAll("[data-chip-group]").forEach((group) => {
+            const key = group.getAttribute("data-chip-group");
+            const activeList = Array.isArray(initialSettings[key]) ? initialSettings[key] : null;
+            if (!activeList) return;
+            group.querySelectorAll(".settings-chip").forEach((chip) => {
+              const val = chip.getAttribute("data-chip") || "";
+              chip.classList.toggle("is-selected", activeList.includes(val));
+            });
+          });
+        }
+
+        document.querySelectorAll(".settings-chip").forEach((chip) => {
+          chip.addEventListener("click", () => {
+            chip.classList.toggle("is-selected");
+          });
+        });
+
+        let autoScrapeInFlight = false;
+
+        async function triggerAutoScrape() {
+          if (autoScrapeInFlight) return;
+          autoScrapeInFlight = true;
+          if (countdownEl) countdownEl.textContent = "Running auto-scrape...";
+          try {
+            const enabledSources = Array.from(
+              document.querySelectorAll('[data-chip-group="sources"] .settings-chip.is-selected')
+            ).map((c) => c.getAttribute("data-chip") || "");
+            const technique = enabledSources.includes("Job Board Signal") ? "jobs" : "dorks";
+            const res = await fetch("/api/leads/runs", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ technique, query: "design" }),
+            });
+            if (res.ok) {
+              setTimeout(() => window.location.reload(), 600);
+              return;
+            }
+          } catch (err) {
+            console.error("Auto-scrape failed:", err);
+          }
+          autoScrapeInFlight = false;
+        }
+
+        function updateCountdown() {
+          if (!countdownEl || autoScrapeInFlight) return;
+          const freq = freqSelect?.value || "daily";
+          if (freq === "manual") {
+            countdownEl.textContent = "Manual mode";
+            return;
+          }
+          const now = new Date();
+          const target = new Date(now);
+          const baseHour = Number(runHourSelect?.value ?? 8);
+          if (freq === "12h") {
+            const secondHour = (baseHour + 12) % 24;
+            const candidates = [baseHour, secondHour].sort((a, b) => a - b);
+            const nextH = candidates.find((h) => h > now.getHours() || (h === now.getHours() && now.getMinutes() === 0 && now.getSeconds() === 0));
+            if (typeof nextH === "number") {
+              target.setHours(nextH, 0, 0, 0);
+            } else {
+              target.setDate(target.getDate() + 1);
+              target.setHours(candidates[0], 0, 0, 0);
+            }
+          } else {
+            target.setHours(baseHour, 0, 0, 0);
+            if (target <= now) target.setDate(target.getDate() + 1);
+          }
+          const diffSec = Math.max(0, Math.floor((target.getTime() - now.getTime()) / 1000));
+          if (diffSec === 0) {
+            triggerAutoScrape();
+            return;
+          }
+          const h = String(Math.floor(diffSec / 3600)).padStart(2, "0");
+          const m = String(Math.floor((diffSec % 3600) / 60)).padStart(2, "0");
+          const s = String(diffSec % 60).padStart(2, "0");
+          countdownEl.textContent = `${h}h ${m}m ${s}s`;
+        }
+
+        updateCountdown();
+        setInterval(updateCountdown, 1000);
+
+        document.getElementById("test-search-api-btn")?.addEventListener("click", async (e) => {
+          const btn = e.currentTarget;
+          const statusEl = document.getElementById("search-test-status");
+          if (btn instanceof HTMLButtonElement) btn.disabled = true;
+          if (statusEl) statusEl.textContent = "Testing connection...";
+          try {
+            const res = await fetch("/api/leads/test-search");
+            const data = await res.json();
+            if (statusEl) statusEl.textContent = data.message || "Check complete.";
+          } catch {
+            if (statusEl) statusEl.textContent = "Connection test failed.";
+          } finally {
+            if (btn instanceof HTMLButtonElement) btn.disabled = false;
+          }
+        });
+
+        document.getElementById("save-scrape-settings-btn")?.addEventListener("click", async () => {
+          const splitCsv = (val) =>
+            String(val || "")
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean);
+
+          const payload = {
+            frequency: freqSelect?.value || "daily",
+            runHour: Number(runHourSelect?.value ?? 8),
+            minFitScore: Number(minFitSettingSelect?.value || 70),
+            leadsPerRun: Number(capSelect?.value || 50),
+            pace: paceSelect?.value || "human",
+            includeKeywords: splitCsv(includeKeywordsInput?.value),
+            excludeKeywords: splitCsv(excludeKeywordsInput?.value),
+          };
+          document.querySelectorAll("[data-chip-group]").forEach((group) => {
+            const key = group.getAttribute("data-chip-group");
+            if (!key) return;
+            payload[key] = Array.from(group.querySelectorAll(".settings-chip.is-selected")).map(
+              (c) => c.getAttribute("data-chip") || ""
+            );
+          });
+
+          try {
+            const res = await fetch("/api/leads/settings", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            if (res.ok) {
+              updateCountdown();
+              if (savedNote) {
+                savedNote.textContent = "Saved to PostgreSQL";
+                savedNote.hidden = false;
+                setTimeout(() => {
+                  savedNote.hidden = true;
+                  if (settingsBackdrop) settingsBackdrop.hidden = true;
+                }, 650);
+              } else if (settingsBackdrop) {
+                settingsBackdrop.hidden = true;
+              }
+            }
+          } catch (err) {
+            console.error("Failed to save scrape settings:", err);
+          }
+        });
+
+        let selectedCsvFile = null;
+        document.getElementById("csv-file-input")?.addEventListener("change", (e) => {
+          const file = e.target.files?.[0];
+          selectedCsvFile = file || null;
+          const label = document.getElementById("csv-file-name");
+          if (file && label) label.textContent = `Selected: ${file.name}`;
+        });
+
+        function parseCsvText(text) {
+          const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+          if (lines.length < 2) return [];
+          const splitRow = (line) => {
+            const out = [];
+            let cur = "";
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+              const ch = line[i];
+              if (ch === '"') {
+                inQuotes = !inQuotes;
+              } else if (ch === "," && !inQuotes) {
+                out.push(cur.trim());
+                cur = "";
+              } else {
+                cur += ch;
+              }
+            }
+            out.push(cur.trim());
+            return out;
+          };
+          const headers = splitRow(lines[0]).map((h) => h.toLowerCase());
+          const idx = (names) => headers.findIndex((h) => names.some((n) => h.includes(n)));
+          const nameI = idx(["name", "full name", "contact"]);
+          const roleI = idx(["role", "title", "position"]);
+          const companyI = idx(["company", "organization", "account"]);
+          const domainI = idx(["domain", "website", "url"]);
+          const emailI = idx(["email", "mail"]);
+          const phoneI = idx(["phone", "whatsapp", "mobile"]);
+          const locI = idx(["location", "city", "country"]);
+          const sizeI = idx(["size", "employees", "headcount"]);
+
+          return lines.slice(1).map((line) => {
+            const cols = splitRow(line);
+            return {
+              name: nameI >= 0 ? cols[nameI] || "" : cols[0] || "",
+              role: roleI >= 0 ? cols[roleI] || "" : "",
+              company: companyI >= 0 ? cols[companyI] || "" : cols[1] || "",
+              domain: domainI >= 0 ? cols[domainI] || "" : "",
+              email: emailI >= 0 ? cols[emailI] || "" : "",
+              phone: phoneI >= 0 ? cols[phoneI] || "" : "",
+              location: locI >= 0 ? cols[locI] || "" : "",
+              employees: sizeI >= 0 ? Number(cols[sizeI]) || 20 : 20,
+            };
+          });
+        }
+
+        document.getElementById("queue-csv-import-btn")?.addEventListener("click", async () => {
+          const statusEl = document.getElementById("csv-import-status");
+          if (!selectedCsvFile) {
+            if (statusEl) {
+              statusEl.textContent = "Please choose a .csv file first";
+              statusEl.hidden = false;
+            }
+            return;
+          }
+          try {
+            const text = await selectedCsvFile.text();
+            const parsed = parseCsvText(text).filter((r) => r.name && r.company);
+            const res = await fetch("/api/leads/import", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ leads: parsed }),
+            });
+            const data = await res.json();
+            if (res.ok) {
+              if (statusEl) {
+                statusEl.textContent = `Imported ${data.inserted} leads`;
+                statusEl.hidden = false;
+              }
+              setTimeout(() => window.location.reload(), 500);
+            }
+          } catch (err) {
+            console.error("CSV import failed:", err);
+          }
+        });
+
+        document.getElementById("start-scrape-run-btn")?.addEventListener("click", async (e) => {
+          const btn = e.currentTarget;
+          const statusEl = document.getElementById("scrape-run-status");
+          const technique = document.getElementById("scrape-source-select")?.value || "jobs";
+          const query = document.getElementById("scrape-query-input")?.value || "";
+          if (btn instanceof HTMLButtonElement) btn.disabled = true;
+          if (statusEl) {
+            statusEl.textContent = "Running discovery & MX checks...";
+            statusEl.hidden = false;
+          }
+          try {
+            const res = await fetch("/api/leads/runs", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ technique, query }),
+            });
+            const data = await res.json();
+            if (res.ok && statusEl) {
+              statusEl.textContent = `Checked ${data.candidatesChecked} · Added ${data.inserted} leads`;
+              setTimeout(() => window.location.reload(), 700);
+              return;
+            }
+          } catch (err) {
+            console.error("Scrape run failed:", err);
+          } finally {
+            if (btn instanceof HTMLButtonElement) btn.disabled = false;
+          }
+          const m = document.getElementById("scrape-modal-backdrop");
+          if (m) m.hidden = true;
+        });
+
+        document.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") {
+            closeDrawer();
+            const csvModal = document.getElementById("csv-modal-backdrop");
+            const scrapeModal = document.getElementById("scrape-modal-backdrop");
+            if (csvModal) csvModal.hidden = true;
+            if (scrapeModal) scrapeModal.hidden = true;
+            if (settingsBackdrop) settingsBackdrop.hidden = true;
+          } else if (event.key === "/" && searchInput && document.activeElement !== searchInput) {
+            const tag = (document.activeElement?.tagName || "").toLowerCase();
+            if (tag !== "input" && tag !== "textarea" && tag !== "select") {
+              event.preventDefault();
+              searchInput.focus();
+            }
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
+
+<style>
+  .leads-body {
+    min-height: 100vh;
+    background-color: var(--color-void);
+    color: var(--color-text-primary);
+    position: relative;
+    overflow-x: clip;
+  }
+
+  .leads-atmosphere {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(ellipse 75% 40% at 50% -6%, rgba(72, 200, 255, 0.14), transparent 70%),
+      radial-gradient(ellipse 40% 30% at 88% 12%, rgba(43, 127, 255, 0.1), transparent 65%);
+  }
+
+  .leads-shell {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 1520px;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding-inline: clamp(1rem, 2.2vw, 2rem);
+    padding-top: clamp(0.85rem, 1.5vw, 1.2rem);
+    padding-bottom: 1.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  @media (min-width: 901px) {
+    .leads-shell {
+      height: 100dvh;
+      overflow: hidden;
+    }
+  }
+
+  .leads-header-right {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .leads-countdown-pill {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.42rem 0.85rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(72, 200, 255, 0.24);
+    background: rgba(8, 18, 44, 0.72);
+    color: var(--color-text-secondary);
+    font-size: 0.78rem;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-countdown-pill:hover {
+    border-color: rgba(72, 200, 255, 0.5);
+    background: rgba(14, 28, 66, 0.85);
+  }
+
+  .leads-pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-brand-cyan);
+    box-shadow: 0 0 10px var(--color-cyan-glow);
+    flex-shrink: 0;
+  }
+
+  .leads-countdown-time {
+    font-family: var(--font-family-mono);
+    font-size: 0.78rem;
+    color: var(--color-brand-cyan);
+    font-weight: 600;
+  }
+
+  .leads-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding-bottom: 1rem;
+    border-bottom: var(--border-hairline);
+  }
+
+  .leads-header-left {
+    display: flex;
+    align-items: center;
+  }
+
+  .leads-top-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+  }
+
+  .leads-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: var(--radius-pill);
+    border: var(--border-subtle);
+    background: var(--glass-bg-subtle);
+    color: var(--color-text-secondary);
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+      color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-back-link svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .leads-back-link:hover {
+    color: var(--color-text-white);
+    border-color: rgba(72, 200, 255, 0.35);
+    background: rgba(72, 200, 255, 0.08);
+  }
+
+  .leads-nav-divider {
+    width: 1px;
+    height: 18px;
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .leads-brand-link {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+  }
+
+  .leads-logo {
+    width: auto;
+    height: 32px;
+    object-fit: contain;
+    display: block;
+  }
+
+  .leads-title {
+    font-family: var(--font-family-display);
+    font-size: clamp(1.75rem, 2.5vw, 2.15rem);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: var(--font-letter-spacing-display);
+    color: var(--color-text-white);
+  }
+
+  .leads-title .title-highlight {
+    font-style: italic;
+  }
+
+  .leads-toolbar-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .leads-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .leads-header-actions .adaptif-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    white-space: nowrap;
+  }
+
+  .leads-header-actions .adaptif-btn svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .leads-workspace {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .leads-section-head {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .leads-section-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .leads-section-title {
+    font-family: var(--font-family-display);
+    font-size: 1.75rem;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    color: var(--color-text-white);
+  }
+
+  .leads-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+  }
+
+  .leads-toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex: 1 1 420px;
+    flex-wrap: wrap;
+  }
+
+  .leads-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    white-space: nowrap;
+  }
+
+  .leads-filter-toggle svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .leads-search-wrap {
+    position: relative;
+    flex: 1 1 280px;
+    max-width: 420px;
+  }
+
+  .leads-search-icon {
+    position: absolute;
+    left: 0.9rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 15px;
+    height: 15px;
+    color: var(--color-text-muted);
+    pointer-events: none;
+  }
+
+  .leads-search-input {
+    width: 100%;
+    padding: 0.55rem 1rem 0.55rem 2.35rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.85rem;
+  }
+
+  .leads-search-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .leads-bulk-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.35rem 0.5rem 0.35rem 0.85rem;
+    border-radius: var(--radius-pill);
+    background: rgba(72, 200, 255, 0.08);
+    border: 1px solid rgba(72, 200, 255, 0.25);
+  }
+
+  .leads-bulk-bar[hidden] {
+    display: none;
+  }
+
+  .leads-bulk-count {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--color-brand-cyan);
+    white-space: nowrap;
+  }
+
+  .leads-filter-panel {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1rem;
+    align-items: end;
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius-md);
+  }
+
+  .leads-filter-panel[hidden] {
+    display: none;
+  }
+
+  .leads-filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .leads-filter-label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--color-text-secondary);
+  }
+
+  .leads-select {
+    appearance: none;
+    cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--color-text-secondary) 50%),
+      linear-gradient(135deg, var(--color-text-secondary) 50%, transparent 50%);
+    background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    padding-right: 2.2rem;
+  }
+
+  .leads-filter-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .leads-table-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .leads-table-card[hidden] {
+    display: none;
+  }
+
+  .leads-table-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .leads-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    min-width: 1120px;
+  }
+
+  .leads-table thead {
+    height: 38px;
+  }
+
+  .leads-table thead th {
+    padding: 0.78rem 0.58rem;
+    font-size: 0.71rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--color-text-muted);
+    border-bottom: var(--border-hairline);
+    background: rgba(4, 9, 26, 0.55);
+    white-space: nowrap;
+  }
+
+  .leads-row {
+    border-bottom: var(--border-hairline);
+    transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-row:last-child {
+    border-bottom: none;
+  }
+
+  .leads-row:hover {
+    background: rgba(72, 200, 255, 0.04);
+  }
+
+  .leads-row[hidden] {
+    display: none;
+  }
+
+  .leads-table td {
+    padding: 0.34rem 0.58rem;
+    vertical-align: middle;
+    font-size: 0.85rem;
+  }
+
+  .lead-source-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.24rem 0.62rem;
+    border-radius: var(--radius-pill);
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .col-check {
+    width: 42px;
+    text-align: center;
+  }
+
+  .leads-checkbox {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    border: 1px solid rgba(148, 163, 184, 0.38);
+    background: rgba(255, 255, 255, 0.03);
+    cursor: pointer;
+    position: relative;
+    vertical-align: middle;
+    transition:
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-checkbox:checked {
+    background: var(--color-brand-cyan);
+    border-color: var(--color-brand-cyan);
+  }
+
+  .leads-checkbox:checked::after {
+    content: "";
+    position: absolute;
+    left: 4.5px;
+    top: 1.5px;
+    width: 4.5px;
+    height: 8px;
+    border: solid #02050e;
+    border-width: 0 1.8px 1.8px 0;
+    transform: rotate(45deg);
+  }
+
+  .lead-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+    max-width: 188px;
+  }
+
+  .lead-name-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    padding: 0;
+    text-align: left;
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: var(--color-text-white);
+    cursor: pointer;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .lead-name-btn:hover {
+    color: var(--color-brand-cyan);
+  }
+
+  .lead-company-title {
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: var(--color-text-white);
+  }
+
+  .lead-role-line {
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lead-role-line strong {
+    color: var(--color-text-primary);
+    font-weight: 500;
+  }
+
+  .fit-score-pill {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: var(--radius-pill);
+    padding: 0.32rem 0.65rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .fit-score-pill:hover {
+    transform: translateY(-1px);
+    border-color: rgba(72, 200, 255, 0.45);
+  }
+
+  .fit-score-bar {
+    width: 44px;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+  }
+
+  .fit-score-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+  }
+
+  .fit-score-pill--high .fit-score-fill {
+    background: var(--color-brand-cyan);
+  }
+
+  .fit-score-pill--high .fit-score-num {
+    color: var(--color-brand-cyan);
+  }
+
+  .fit-score-pill--mid .fit-score-fill {
+    background: #60a5fa;
+  }
+
+  .fit-score-pill--mid .fit-score-num {
+    color: #93c5fd;
+  }
+
+  .fit-score-pill--low .fit-score-fill {
+    background: #94a3b8;
+  }
+
+  .fit-score-pill--low .fit-score-num {
+    color: var(--color-text-secondary);
+  }
+
+  .fit-score-num {
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  .lead-reasons {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.35rem;
+    max-width: 235px;
+    overflow: hidden;
+  }
+
+  .lead-reason-tag {
+    white-space: nowrap;
+  }
+
+  .lead-email-revealed {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    white-space: nowrap;
+  }
+
+  .email-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .email-dot--verified {
+    background: #34d399;
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
+  }
+
+  .email-dot--inferred {
+    background: var(--color-brand-cyan);
+  }
+
+  .email-dot--pending {
+    background: #fbbf24;
+  }
+
+  .lead-email-text {
+    color: var(--color-text-primary);
+    font-size: 0.81rem;
+    max-width: 155px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lead-muted-cell {
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    display: inline-block;
+    max-width: 105px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+  }
+
+  .lead-size-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 30px;
+    padding: 0.18rem 0.5rem;
+    border-radius: var(--radius-pill);
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.04);
+    font-size: 0.76rem;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .lead-actions-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .icon-mini-btn {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--color-text-secondary);
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    text-decoration: none;
+    transition:
+      color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .icon-mini-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .icon-mini-btn:hover,
+  .icon-mini-btn.is-copied {
+    color: var(--color-brand-cyan);
+    border-color: rgba(72, 200, 255, 0.4);
+    background: rgba(72, 200, 255, 0.1);
+  }
+
+  .icon-mini-btn.is-disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .icon-mini-btn.is-disabled:hover {
+    color: var(--color-text-secondary);
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  .leads-table-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.85rem 1rem;
+    border-top: var(--border-hairline);
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+  }
+
+  .leads-pagination {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .leads-page-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .leads-page-info {
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .leads-stats-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+
+  .leads-stats-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .leads-stats-sub {
+    font-size: 0.82rem;
+    color: var(--color-text-secondary);
+    margin-top: 0.1rem;
+  }
+
+  .leads-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0;
+    border-top: var(--border-hairline);
+    border-bottom: var(--border-hairline);
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.015), rgba(72, 200, 255, 0.02), rgba(255, 255, 255, 0.015));
+  }
+
+  .leads-stat-card {
+    padding: 0.78rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    border-right: var(--border-hairline);
+    transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-stat-card:first-child {
+    padding-left: 0.2rem;
+  }
+
+  .leads-stat-card:last-child {
+    border-right: none;
+    padding-right: 0.2rem;
+  }
+
+  .leads-stat-card:hover {
+    background: rgba(72, 200, 255, 0.025);
+  }
+
+  .leads-stat-label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--color-text-muted);
+    font-weight: 600;
+  }
+
+  .leads-stat-value-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+  }
+
+  .leads-stat-value {
+    font-family: var(--font-family-display);
+    font-size: 1.72rem;
+    line-height: 1;
+    color: var(--color-text-white);
+  }
+
+  .leads-stat-delta {
+    font-size: 0.76rem;
+    color: var(--color-brand-cyan);
+    font-weight: 500;
+    opacity: 0.85;
+  }
+
+  .leads-stat-note {
+    font-size: 0.73rem;
+    color: var(--color-text-muted);
+  }
+
+  @media (max-width: 980px) {
+    .leads-stats-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .leads-stat-card:nth-child(3n) {
+      border-right: none;
+    }
+  }
+
+  /* Drawer & Modals */
+  .leads-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(1, 3, 7, 0.72);
+    backdrop-filter: blur(8px);
+    display: flex;
+    justify-content: flex-end;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-drawer-backdrop.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .leads-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(1, 3, 7, 0.72);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+
+  .leads-modal-backdrop[hidden],
+  .leads-fullscreen-backdrop[hidden] {
+    display: none;
+  }
+
+  .leads-drawer {
+    width: min(100%, 500px);
+    height: 100%;
+    padding: 1.75rem;
+    border-radius: 0;
+    border-left: var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 1.35rem;
+    overflow-y: auto;
+    transform: translate3d(100%, 0, 0);
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-drawer-backdrop.is-open .leads-drawer {
+    transform: translate3d(0, 0, 0);
+  }
+
+  .drawer-outreach-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .drawer-outreach-bar a {
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .drawer-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+    padding: 1rem;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.025);
+    border: var(--border-hairline);
+  }
+
+  .drawer-meta-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .drawer-meta-val {
+    font-size: 0.84rem;
+    color: var(--color-text-primary);
+    word-break: break-word;
+  }
+
+  .drawer-tags-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.25rem;
+  }
+
+  /* Full-Screen Scrape Settings Workspace */
+  .leads-fullscreen-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: var(--color-void);
+    display: flex;
+  }
+
+  .leads-fullscreen-modal {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    background:
+      radial-gradient(ellipse 70% 38% at 50% -5%, rgba(72, 200, 255, 0.12), transparent 70%),
+      var(--color-void);
+  }
+
+  .leads-fs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 1.25rem clamp(1.25rem, 3vw, 2.5rem);
+    border-bottom: var(--border-hairline);
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: rgba(1, 3, 7, 0.88);
+    backdrop-filter: blur(16px);
+  }
+
+  .leads-fs-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+
+  .leads-fs-flat-body {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: clamp(1rem, 2.5vw, 2rem) clamp(1.25rem, 3vw, 2.5rem) 4rem;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .leads-fs-band {
+    display: grid;
+    grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+    gap: clamp(1.5rem, 3vw, 3rem);
+    padding-block: 2rem;
+    border-bottom: var(--border-hairline);
+  }
+
+  .leads-fs-band:last-child {
+    border-bottom: none;
+  }
+
+  .leads-fs-aside {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .leads-fs-heading {
+    font-family: var(--font-family-body);
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--color-text-white);
+  }
+
+  .leads-fs-desc {
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: var(--color-text-secondary);
+  }
+
+  .leads-fs-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .settings-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.85rem;
+  }
+
+  .search-api-flat-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding-bottom: 1rem;
+    border-bottom: var(--border-hairline);
+  }
+
+  .search-api-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .runs-flat-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .runs-flat-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.75rem 0;
+    border-bottom: var(--border-hairline);
+  }
+
+  .runs-flat-row:last-child {
+    border-bottom: none;
+  }
+
+  .runs-flat-left,
+  .runs-flat-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .runs-query-text {
+    font-size: 0.86rem;
+    color: var(--color-text-primary);
+  }
+
+  .runs-date-text {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  @media (max-width: 820px) {
+    .leads-fs-band {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .leads-drawer-head,
+  .leads-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .leads-drawer-title {
+    font-family: var(--font-family-display);
+    font-size: 1.75rem;
+    font-weight: 400;
+    color: var(--color-text-white);
+    margin-top: 0.25rem;
+  }
+
+  .leads-drawer-sub {
+    font-size: 0.86rem;
+    color: var(--color-text-secondary);
+    margin-top: 0.2rem;
+  }
+
+  .leads-drawer-score-box {
+    padding: 1.15rem;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.03);
+    border: var(--border-hairline);
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .leads-drawer-score-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    color: var(--color-text-secondary);
+  }
+
+  .leads-drawer-score-top strong {
+    font-size: 1.35rem;
+    color: var(--color-brand-cyan);
+  }
+
+  .leads-drawer-meters {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .meter-row {
+    display: grid;
+    grid-template-columns: 95px 1fr 38px;
+    align-items: center;
+    gap: 0.65rem;
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+  }
+
+  .meter-track {
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+
+  .meter-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--color-brand-cyan);
+    transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-drawer-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .leads-drawer-label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--color-text-muted);
+  }
+
+  .leads-drawer-note {
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: var(--color-text-primary);
+  }
+
+  .drawer-mode-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.35rem;
+    padding: 0.28rem;
+    border-radius: 14px;
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.025);
+  }
+
+  .drawer-mode-tab {
+    padding: 0.48rem 0.75rem;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .drawer-mode-tab.is-active {
+    background: rgba(72, 200, 255, 0.12);
+    border-color: rgba(72, 200, 255, 0.3);
+    color: var(--color-text-primary);
+  }
+
+  .drawer-tab-panel[hidden] {
+    display: none;
+  }
+
+  .drawer-tab-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.95rem;
+  }
+
+  .outreach-status-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .outreach-status-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .outreach-status-pill {
+    padding: 0.32rem 0.68rem;
+    border-radius: var(--radius-pill);
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--color-text-muted);
+    font-size: 0.74rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-status-pill:hover {
+    color: var(--color-text-primary);
+    border-color: rgba(255, 255, 255, 0.18);
+  }
+
+  .outreach-status-pill.is-active {
+    background: rgba(72, 200, 255, 0.14);
+    border-color: rgba(72, 200, 255, 0.4);
+    color: var(--color-brand-cyan);
+  }
+
+  .outreach-controls-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .outreach-controls-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .outreach-channel-switch {
+    display: inline-flex;
+    padding: 0.2rem;
+    border-radius: var(--radius-pill);
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.025);
+    gap: 0.2rem;
+  }
+
+  .outreach-channel-btn {
+    padding: 0.32rem 0.75rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: 0.76rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-channel-btn.is-active {
+    background: rgba(72, 200, 255, 0.14);
+    border-color: rgba(72, 200, 255, 0.35);
+    color: var(--color-text-primary);
+  }
+
+  .outreach-template-select-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    width: 100%;
+    position: relative;
+  }
+
+  .outreach-dropdown {
+    position: relative;
+    width: 100%;
+  }
+
+  .outreach-dropdown-trigger {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.48rem 0.8rem;
+    border-radius: 10px;
+    border: var(--border-hairline);
+    background: rgba(8, 15, 34, 0.9);
+    color: var(--color-text-primary);
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: border-color 170ms cubic-bezier(0.22, 1, 0.36, 1), background-color 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-dropdown-trigger:hover,
+  .outreach-dropdown.is-open .outreach-dropdown-trigger {
+    border-color: rgba(72, 200, 255, 0.45);
+    background: rgba(12, 22, 46, 0.95);
+  }
+
+  .outreach-dropdown-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .outreach-dropdown-chevron {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    color: var(--color-brand-cyan);
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-dropdown.is-open .outreach-dropdown-chevron {
+    transform: rotate(180deg);
+  }
+
+  .outreach-dropdown-menu {
+    position: absolute;
+    top: calc(100% + 0.35rem);
+    left: 0;
+    right: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.35rem;
+    border-radius: 12px;
+    border: 1px solid rgba(72, 200, 255, 0.22);
+    background: rgba(6, 12, 28, 0.97);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(16px);
+  }
+
+  .outreach-dropdown-menu[hidden] {
+    display: none;
+  }
+
+  .outreach-dropdown-option {
+    width: 100%;
+    text-align: left;
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font-size: 0.78rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-dropdown-option:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--color-text-primary);
+  }
+
+  .outreach-dropdown-option.is-selected {
+    background: rgba(72, 200, 255, 0.14);
+    border-color: rgba(72, 200, 255, 0.3);
+    color: var(--color-brand-cyan);
+  }
+
+  .outreach-select:focus {
+    border-color: rgba(72, 200, 255, 0.45);
+  }
+
+  .outreach-edit-tpl-btn {
+    white-space: nowrap;
+    font-size: 0.74rem;
+    padding: 0.4rem 0.7rem;
+  }
+
+  .outreach-signal-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 12px;
+    border: 1px solid rgba(72, 200, 255, 0.18);
+    background: rgba(72, 200, 255, 0.05);
+  }
+
+  .outreach-signal-hint {
+    font-size: 0.75rem;
+    color: var(--color-text-secondary);
+    line-height: 1.35;
+  }
+
+  .outreach-form-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .outreach-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .outreach-input,
+  .outreach-textarea {
+    width: 100%;
+    padding: 0.62rem 0.78rem;
+    border-radius: 12px;
+    border: var(--border-hairline);
+    background: rgba(5, 11, 26, 0.72);
+    color: var(--color-text-primary);
+    font-family: inherit;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    outline: none;
+    transition: border-color 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-textarea {
+    resize: vertical;
+    min-height: 220px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(72, 200, 255, 0.3) rgba(255, 255, 255, 0.04);
+  }
+
+  .outreach-textarea::-webkit-scrollbar,
+  .leads-drawer::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .outreach-textarea::-webkit-scrollbar-track,
+  .leads-drawer::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 999px;
+  }
+
+  .outreach-textarea::-webkit-scrollbar-thumb,
+  .leads-drawer::-webkit-scrollbar-thumb {
+    background: rgba(72, 200, 255, 0.28);
+    border-radius: 999px;
+  }
+
+  .outreach-input:focus,
+  .outreach-textarea:focus {
+    border-color: rgba(72, 200, 255, 0.45);
+  }
+
+  .outreach-actions-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+  }
+
+  .outreach-feedback {
+    font-size: 0.76rem;
+    color: var(--color-brand-cyan);
+  }
+
+  .outreach-template-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.85rem;
+    border-radius: 14px;
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.025);
+  }
+
+  .outreach-template-editor[hidden] {
+    display: none;
+  }
+
+  .outreach-editor-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .outreach-var-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+
+  .outreach-var-chip {
+    padding: 0.18rem 0.45rem;
+    border-radius: 6px;
+    border: var(--border-hairline);
+    background: rgba(72, 200, 255, 0.08);
+    color: var(--color-brand-cyan);
+    font-size: 0.68rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .outreach-editor-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .leads-modal {
+    width: min(100%, 520px);
+    padding: 1.65rem;
+    border-radius: var(--radius-md);
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+
+  .leads-modal--wide {
+    width: min(100%, 680px);
+  }
+
+  .settings-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 0.85rem;
+  }
+
+  .settings-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .settings-chip-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .settings-chip {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--color-text-secondary);
+    padding: 0.38rem 0.78rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.79rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .settings-chip:hover {
+    color: var(--color-text-white);
+    border-color: rgba(72, 200, 255, 0.35);
+  }
+
+  .settings-chip.is-selected {
+    background: rgba(72, 200, 255, 0.16);
+    border-color: rgba(72, 200, 255, 0.45);
+    color: var(--color-text-white);
+  }
+
+  .settings-saved-note {
+    margin-right: auto;
+    font-size: 0.8rem;
+    color: var(--color-brand-cyan);
+    font-weight: 500;
+    align-self: center;
+  }
+
+  .settings-saved-note[hidden] {
+    display: none;
+  }
+
+  .leads-modal-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .leads-dropzone {
+    border: 1px dashed rgba(72, 200, 255, 0.35);
+    background: rgba(72, 200, 255, 0.04);
+    border-radius: var(--radius-sm);
+    padding: 2rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.55rem;
+    cursor: pointer;
+    transition:
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-dropzone:hover {
+    border-color: var(--color-brand-cyan);
+    background: rgba(72, 200, 255, 0.08);
+  }
+
+  .leads-dropzone svg {
+    width: 26px;
+    height: 26px;
+    color: var(--color-brand-cyan);
+  }
+
+  .leads-dropzone-title {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--color-text-white);
+  }
+
+  .leads-dropzone-sub {
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+  }
+
+  .sr-only-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .leads-modal-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.65rem;
+  }
+</style>

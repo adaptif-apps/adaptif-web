@@ -467,9 +467,25 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
                       data-search={`${co.name} ${co.domain} ${co.industry} ${co.reasons.join(" ")} ${co.location}`.toLowerCase()}
                     >
                       <td>
-                        <div class="lead-identity">
-                          <span class="lead-company-title">{co.name}</span>
-                          <span class="lead-role-line">{co.domain}</span>
+                        <div class="company-identity-row">
+                          <span class="company-favicon-wrap" aria-hidden="true">
+                            <span class="company-favicon-fallback">{(co.name || "?").charAt(0).toUpperCase()}</span>
+                            {co.domain && (
+                              <img
+                                src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(co.domain)}&sz=64`}
+                                alt=""
+                                width="20"
+                                height="20"
+                                loading="lazy"
+                                class="company-favicon-img"
+                                onerror="this.style.display='none'"
+                              />
+                            )}
+                          </span>
+                          <div class="lead-identity">
+                            <span class="lead-company-title">{co.name}</span>
+                            <span class="lead-role-line">{co.domain}</span>
+                          </div>
                         </div>
                       </td>
                       <td>
@@ -2604,6 +2620,45 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
 
   .lead-name-btn:hover {
     color: var(--color-brand-cyan);
+  }
+
+  .company-identity-row {
+    display: flex;
+    align-items: center;
+    gap: 0.72rem;
+    min-width: 0;
+  }
+
+  .company-favicon-wrap {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.045);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .company-favicon-fallback {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--color-brand-cyan);
+    line-height: 1;
+  }
+
+  .company-favicon-img {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+    border-radius: 4px;
+    background: rgba(4, 9, 26, 0.9);
   }
 
   .lead-company-title {

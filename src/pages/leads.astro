@@ -1,6 +1,8 @@
 ---
 import {
   deriveCompaniesFromLeads,
+  getOutreachMailboxes,
+  getOutreachSignature,
   getOutreachStats,
   getOutreachTemplates,
   getScrapeSettings,
@@ -8,20 +10,52 @@ import {
   listRecentScrapeRuns,
 } from "../lib/leadsDb";
 import "../styles/global.css";
+import "../styles/richtext.css";
 
 export const prerender = false;
 
 Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
 
-const [leads, scrapeSettings, recentRuns, outreachTemplates, outreachStats] = await Promise.all([
+const [leads, scrapeSettings, recentRuns, outreachTemplates, outreachStats, outreachSignature, outreachMailboxes] = await Promise.all([
   listLeads(),
   getScrapeSettings(),
   listRecentScrapeRuns(5),
   getOutreachTemplates(),
   getOutreachStats(),
+  getOutreachSignature(),
+  getOutreachMailboxes(),
 ]);
 const companies = deriveCompaniesFromLeads(leads);
+const companyIndustries = Array.from(new Set(companies.map((c) => c.industry).filter(Boolean))).sort();
 const hasSearchApiKey = Boolean(process.env.SERPER_API_KEY || import.meta.env.SERPER_API_KEY);
+const configuredGmailUser = String(process.env.GMAIL_USER || import.meta.env.GMAIL_USER || "").trim();
+const defaultFromEmail = configuredGmailUser
+  ? `Valentina Lugo <${configuredGmailUser}>`
+  : "Valentina Lugo <nestor.wwh@gmail.com>";
+const neonProjectId = String(process.env.NEON_PROJECT_ID || import.meta.env.NEON_PROJECT_ID || "nameless-mode-89441009").trim();
+const neonConsoleHref = neonProjectId
+  ? `https://console.neon.tech/app/projects/${encodeURIComponent(neonProjectId)}/tables`
+  : "https://console.neon.tech/app/projects";
+
+const statsNow = new Date();
+const currentStatsYear = statsNow.getUTCFullYear();
+const currentStatsMonth = statsNow.getUTCMonth() + 1;
+const statsMonthOptions = [
+  { value: 1, label: "January" },
+  { value: 2, label: "February" },
+  { value: 3, label: "March" },
+  { value: 4, label: "April" },
+  { value: 5, label: "May" },
+  { value: 6, label: "June" },
+  { value: 7, label: "July" },
+  { value: 8, label: "August" },
+  { value: 9, label: "September" },
+  { value: 10, label: "October" },
+  { value: 11, label: "November" },
+  { value: 12, label: "December" },
+];
+const currentStatsMonthLabel = statsMonthOptions.find((m) => m.value === currentStatsMonth)?.label || "Month";
+const statsYearOptions = [currentStatsYear - 2, currentStatsYear - 1, currentStatsYear, currentStatsYear + 1];
 
 function pct(part: number, total: number): string {
   if (!total) return "0%";
@@ -41,6 +75,24 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
   if (score >= 85) return "high";
   if (score >= 70) return "mid";
   return "low";
+}
+
+function getGoogleMapsHref(location?: string): string {
+  const clean = (location || "").trim();
+  if (!clean || /^(unknown|n\/a|-|—|remote)$/i.test(clean)) return "";
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(clean)}`;
+}
+
+const pipelineStatusOptions = [
+  { value: "new", label: "New" },
+  { value: "contacted", label: "Contacted" },
+  { value: "replied", label: "Replied" },
+  { value: "interested", label: "Interested" },
+  { value: "bounced", label: "Bounced" },
+];
+
+function getPipelineStatusLabel(status?: string): string {
+  return pipelineStatusOptions.find((s) => s.value === status)?.label || "New";
 }
 ---
 
@@ -230,12 +282,37 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
                   </th>
                   <th>Location</th>
                   <th>Size</th>
+                  <th>
+                    <div class="col-filter-dropdown" data-col-filter="pipeline">
+                      <input type="hidden" id="filter-pipeline-status" value="all" />
+                      <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="col-filter-label" data-base-label="Pipeline">Pipeline</span>
+                        <svg class="outreach-dropdown-chevron col-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+                      <div class="outreach-dropdown-menu col-filter-menu" role="listbox" hidden>
+                        <button type="button" class="outreach-dropdown-option is-selected" data-filter-val="all" data-filter-short="" role="option">All statuses</button>
+                        {pipelineStatusOptions.map((st) => (
+                          <button type="button" class="outreach-dropdown-option" data-filter-val={st.value} data-filter-short={st.label} role="option">
+                            {st.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </th>
                   <th class="col-actions">Actions</th>
                 </tr>
               </thead>
               <tbody id="people-tbody">
                 {leads.map((lead) => {
                   const tier = getScoreTier(lead.fitScore);
+                  const emailTip =
+                    lead.emailStatus === "verified"
+                      ? "Verified email: MX & SMTP deliverable"
+                      : lead.emailStatus === "inferred"
+                        ? "Inferred email: Pattern-matched from domain"
+                        : "Pending MX: Domain verification in progress";
                   const firstName = lead.name.split(" ")[0] || lead.name;
                   const waDigits = (lead.phone || "").replace(/\D/g, "");
                   const waMessage = `Hi ${firstName}, I checked out ${lead.company} (${lead.domain}) and noticed: ${lead.webSignalNote} At Adaptif we help teams fix this fast without hiring full-time overhead. Open to a quick 10-min chat?`;
@@ -249,6 +326,7 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
                       data-fit={lead.fitScore}
                       data-source={lead.source}
                       data-email-status={lead.emailStatus}
+                      data-pipeline-status={lead.outreachStatus || "new"}
                       data-search={`${lead.name} ${lead.role} ${lead.company} ${lead.domain} ${lead.reasons.join(" ")} ${lead.keywords.join(" ")} ${lead.location}`.toLowerCase()}
                     >
                       <td class="col-check">
@@ -297,7 +375,9 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
                       <td>
                         <div class="lead-email-cell" data-email-cell={lead.id}>
                           <div class="lead-email-revealed">
-                            <span class={`email-dot email-dot--${lead.emailStatus}`} title={lead.emailStatus}></span>
+                            <span class="email-dot-trigger" tabindex="0" data-dot-tooltip={emailTip} aria-label={emailTip}>
+                              <span class={`email-dot email-dot--${lead.emailStatus}`}></span>
+                            </span>
                             <span class="lead-email-text">{lead.email}</span>
                             <button
                               type="button"
@@ -315,10 +395,49 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
                         </div>
                       </td>
                       <td>
-                        <span class="lead-muted-cell">{lead.location}</span>
+                        {getGoogleMapsHref(lead.location) ? (
+                          <a
+                            href={getGoogleMapsHref(lead.location)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="lead-muted-cell lead-location-link"
+                            title={`Open ${lead.location} in Google Maps`}
+                          >
+                            {lead.location}
+                          </a>
+                        ) : (
+                          <span class="lead-muted-cell">{lead.location}</span>
+                        )}
                       </td>
                       <td>
                         <span class="lead-size-pill">{lead.employees}</span>
+                      </td>
+                      <td>
+                        <div class="row-status-dropdown" data-row-status-dropdown={lead.id}>
+                          <button
+                            type="button"
+                            class={`row-status-trigger row-status-trigger--${lead.outreachStatus || "new"}`}
+                            aria-haspopup="listbox"
+                            aria-expanded="false"
+                          >
+                            <span class="row-status-label">{getPipelineStatusLabel(lead.outreachStatus || "new")}</span>
+                            <svg class="outreach-dropdown-chevron row-status-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <polyline points="6 9 12 15 18 9" />
+                            </svg>
+                          </button>
+                          <div class="outreach-dropdown-menu col-filter-menu row-status-menu" role="listbox" hidden>
+                            {pipelineStatusOptions.map((st) => (
+                              <button
+                                type="button"
+                                class={`outreach-dropdown-option ${(lead.outreachStatus || "new") === st.value ? "is-selected" : ""}`}
+                                data-status-val={st.value}
+                                role="option"
+                              >
+                                {st.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                       </td>
                       <td class="col-actions">
                         <div class="lead-actions-row">
@@ -436,7 +555,15 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
               <span class="leads-page-info" id="people-page-info">Page 1 of 1</span>
               <button type="button" class="cms-btn leads-page-btn" id="people-next-btn">Next</button>
             </div>
-            <span class="leads-sample-note">Connected to Neon PostgreSQL</span>
+            <a
+              href={neonConsoleHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="leads-sample-note leads-neon-link"
+              title="Open Neon PostgreSQL tables"
+            >
+              Connected to Neon PostgreSQL
+            </a>
           </div>
         </div>
 
@@ -447,10 +574,60 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
               <thead>
                 <tr>
                   <th>Company</th>
-                  <th>Adaptif Fit</th>
+                  <th>
+                    <div class="col-filter-dropdown" data-col-filter="co-fit">
+                      <input type="hidden" id="filter-co-min-fit" value="0" />
+                      <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="col-filter-label" data-base-label="Adaptif Fit">Adaptif Fit</span>
+                        <svg class="outreach-dropdown-chevron col-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+                      <div class="outreach-dropdown-menu col-filter-menu" role="listbox" hidden>
+                        <button type="button" class="outreach-dropdown-option is-selected" data-filter-val="0" data-filter-short="" role="option">All scores</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="90" data-filter-short="90%+" role="option">90%+ (Hot Fit)</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="80" data-filter-short="80%+" role="option">80%+ (Strong Fit)</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="70" data-filter-short="70%+" role="option">70%+ (Good Fit)</button>
+                      </div>
+                    </div>
+                  </th>
                   <th>Signal / Reason</th>
-                  <th>Source</th>
-                  <th>Industry</th>
+                  <th>
+                    <div class="col-filter-dropdown" data-col-filter="co-source">
+                      <input type="hidden" id="filter-co-source" value="all" />
+                      <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="col-filter-label" data-base-label="Source">Source</span>
+                        <svg class="outreach-dropdown-chevron col-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+                      <div class="outreach-dropdown-menu col-filter-menu" role="listbox" hidden>
+                        <button type="button" class="outreach-dropdown-option is-selected" data-filter-val="all" data-filter-short="" role="option">All sources</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="Job Board Signal" data-filter-short="Job Board" role="option">Job Board Signal</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="Web Scrape" data-filter-short="Web Scrape" role="option">Web Scrape</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="CSV Import" data-filter-short="CSV" role="option">CSV Import</button>
+                      </div>
+                    </div>
+                  </th>
+                  <th>
+                    <div class="col-filter-dropdown" data-col-filter="co-industry">
+                      <input type="hidden" id="filter-co-industry" value="all" />
+                      <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="col-filter-label" data-base-label="Industry">Industry</span>
+                        <svg class="outreach-dropdown-chevron col-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+                      <div class="outreach-dropdown-menu col-filter-menu" role="listbox" hidden>
+                        <button type="button" class="outreach-dropdown-option is-selected" data-filter-val="all" data-filter-short="" role="option">All industries</button>
+                        {companyIndustries.map((industry) => (
+                          <button type="button" class="outreach-dropdown-option" data-filter-val={industry} data-filter-short={industry} role="option">
+                            {industry}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </th>
                   <th>Location</th>
                   <th>Size</th>
                   <th>Contacts</th>
@@ -464,12 +641,19 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
                       class="leads-row"
                       data-fit={co.fitScore}
                       data-source={co.source}
+                      data-industry={co.industry}
                       data-search={`${co.name} ${co.domain} ${co.industry} ${co.reasons.join(" ")} ${co.location}`.toLowerCase()}
                     >
                       <td>
                         <div class="company-identity-row">
                           <span class="company-favicon-wrap" aria-hidden="true">
-                            <span class="company-favicon-fallback">{(co.name || "?").charAt(0).toUpperCase()}</span>
+                            <span class="company-favicon-fallback">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10" />
+                                <line x1="2" y1="12" x2="22" y2="12" />
+                                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                              </svg>
+                            </span>
                             {co.domain && (
                               <img
                                 src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(co.domain)}&sz=64`}
@@ -478,6 +662,7 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
                                 height="20"
                                 loading="lazy"
                                 class="company-favicon-img"
+                                onload="if(this.naturalWidth<=16&&this.naturalHeight<=16){this.style.display='none';}else if(this.previousElementSibling){this.previousElementSibling.style.display='none';}"
                                 onerror="this.style.display='none'"
                               />
                             )}
@@ -512,7 +697,19 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
                         <span class="lead-muted-cell">{co.industry}</span>
                       </td>
                       <td>
-                        <span class="lead-muted-cell">{co.location}</span>
+                        {getGoogleMapsHref(co.location) ? (
+                          <a
+                            href={getGoogleMapsHref(co.location)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="lead-muted-cell lead-location-link"
+                            title={`Open ${co.location} in Google Maps`}
+                          >
+                            {co.location}
+                          </a>
+                        ) : (
+                          <span class="lead-muted-cell">{co.location}</span>
+                        )}
                       </td>
                       <td>
                         <span class="lead-size-pill">{co.employees}</span>
@@ -533,7 +730,15 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
               <span class="leads-page-info" id="companies-page-info">Page 1 of 1</span>
               <button type="button" class="cms-btn leads-page-btn" id="companies-next-btn">Next</button>
             </div>
-            <span class="leads-sample-note">Connected to Neon PostgreSQL</span>
+            <a
+              href={neonConsoleHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="leads-sample-note leads-neon-link"
+              title="Open Neon PostgreSQL tables"
+            >
+              Connected to Neon PostgreSQL
+            </a>
           </div>
         </div>
       </section>
@@ -545,7 +750,51 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
             <h2 class="leads-section-title">Your Email Stats</h2>
             <p class="leads-stats-sub">Outreach &amp; funnel performance across active sequences</p>
           </div>
-          <span class="adaptif-tag adaptif-tag--muted">This Month</span>
+          <div class="leads-stats-period-controls">
+            <div class="stats-period-dropdown" id="stats-month-dropdown">
+              <input type="hidden" id="stats-month-input" value={currentStatsMonth} />
+              <button type="button" class="stats-period-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="stats-period-label" id="stats-month-label">{currentStatsMonthLabel}</span>
+                <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="outreach-dropdown-menu stats-period-menu" role="listbox" hidden>
+                {statsMonthOptions.map((m) => (
+                  <button
+                    type="button"
+                    class={`outreach-dropdown-option ${m.value === currentStatsMonth ? "is-selected" : ""}`}
+                    data-period-val={m.value}
+                    role="option"
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div class="stats-period-dropdown" id="stats-year-dropdown">
+              <input type="hidden" id="stats-year-input" value={currentStatsYear} />
+              <button type="button" class="stats-period-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="stats-period-label" id="stats-year-label">{currentStatsYear}</span>
+                <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="outreach-dropdown-menu stats-period-menu" role="listbox" hidden>
+                {statsYearOptions.map((y) => (
+                  <button
+                    type="button"
+                    class={`outreach-dropdown-option ${y === currentStatsYear ? "is-selected" : ""}`}
+                    data-period-val={y}
+                    role="option"
+                  >
+                    {y}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="leads-stats-grid">
@@ -556,7 +805,7 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
                 <span class="leads-stat-value" data-stat-value>{stat.value}</span>
                 <span class="leads-stat-delta" data-stat-delta>{stat.delta}</span>
               </div>
-              <span class="leads-stat-note">{stat.note}</span>
+              <span class="leads-stat-note" data-stat-note={stat.key === "sent" ? "period" : ""}>{stat.note}</span>
             </div>
           ))}
         </div>
@@ -565,49 +814,56 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
 
     <!-- Lead Technical Sheet & Outreach Drawer -->
     <div class="leads-drawer-backdrop" id="lead-drawer-backdrop" aria-hidden="true">
-      <aside class="glass-panel leads-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-lead-name">
+      <aside class="glass-panel leads-drawer" id="lead-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-lead-name">
         <div class="leads-drawer-head">
-          <div>
+          <div class="leads-drawer-head-info">
             <span class="adaptif-eyebrow" id="drawer-eyebrow">Lead Technical Sheet</span>
             <h3 class="leads-drawer-title" id="drawer-lead-name">—</h3>
             <p class="leads-drawer-sub" id="drawer-lead-role">—</p>
           </div>
-          <button type="button" class="icon-mini-btn" id="close-drawer-btn" aria-label="Close drawer">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
+          <div class="leads-drawer-head-right">
+            <div class="outreach-status-block outreach-status-block--head">
+              <span class="leads-drawer-label outreach-label-with-tip">
+                Pipeline Status
+                <span class="acd-tip-wrap acd-tip-wrap--below">
+                  <button type="button" class="acd-tip-btn" aria-label="Pipeline Status info">?</button>
+                  <span class="acd-tip-box" role="tooltip">
+                    Track where this lead is in your outreach funnel (New, Contacted, Replied, Interested, or Bounced).
+                  </span>
+                </span>
+              </span>
+              <div class="outreach-status-pills" id="outreach-status-pills">
+                <button type="button" class="outreach-status-pill" data-status-val="new">New</button>
+                <button type="button" class="outreach-status-pill" data-status-val="contacted">Contacted</button>
+                <button type="button" class="outreach-status-pill" data-status-val="replied">Replied</button>
+                <button type="button" class="outreach-status-pill" data-status-val="interested">Interested</button>
+                <button type="button" class="outreach-status-pill" data-status-val="bounced">Bounced</button>
+              </div>
+            </div>
+            <button type="button" class="icon-mini-btn" id="close-drawer-btn" aria-label="Close drawer">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
         </div>
 
-        <div class="drawer-mode-tabs" role="tablist" aria-label="Drawer mode">
-          <button type="button" class="drawer-mode-tab is-active" data-drawer-tab="outreach" role="tab" aria-selected="true">
+        <div class="cms-tabs-bar drawer-mobile-tabs" role="tablist" aria-label="Drawer mode">
+          <button type="button" class="cms-tab-btn is-active" data-drawer-tab="outreach" role="tab" aria-selected="true">
             Outreach Composer
           </button>
-          <button type="button" class="drawer-mode-tab" data-drawer-tab="sheet" role="tab" aria-selected="false">
+          <button type="button" class="cms-tab-btn" data-drawer-tab="sheet" role="tab" aria-selected="false">
             Technical Sheet
           </button>
         </div>
 
-        <div class="drawer-tab-panel" id="drawer-tab-outreach">
-          <div class="outreach-status-block">
-            <span class="leads-drawer-label">Pipeline Status</span>
-            <div class="outreach-status-pills" id="outreach-status-pills">
-              <button type="button" class="outreach-status-pill" data-status-val="new">New</button>
-              <button type="button" class="outreach-status-pill" data-status-val="contacted">Contacted</button>
-              <button type="button" class="outreach-status-pill" data-status-val="replied">Replied</button>
-              <button type="button" class="outreach-status-pill" data-status-val="interested">Interested</button>
-              <button type="button" class="outreach-status-pill" data-status-val="bounced">Bounced</button>
-            </div>
-          </div>
-
-          <div class="outreach-controls-row">
-            <div class="outreach-controls-top">
-              <div class="outreach-channel-switch" role="group" aria-label="Outreach channel">
-                <button type="button" class="outreach-channel-btn is-active" data-outreach-channel-btn="email">Email</button>
-                <button type="button" class="outreach-channel-btn" data-outreach-channel-btn="whatsapp">WhatsApp</button>
-              </div>
-              <button type="button" class="cms-btn outreach-edit-tpl-btn" id="toggle-template-editor-btn">Edit Template</button>
+        <div class="leads-drawer-columns">
+          <div class="drawer-tab-panel cms-tab-panel-animated" id="drawer-tab-outreach">
+          <div class="outreach-controls-row outreach-controls-row--compact">
+            <div class="cms-tabs-bar outreach-channel-tabs" role="tablist" aria-label="Outreach channel">
+              <button type="button" class="cms-tab-btn is-active" data-outreach-channel-btn="email" role="tab" aria-selected="true">Email</button>
+              <button type="button" class="cms-tab-btn" data-outreach-channel-btn="whatsapp" role="tab" aria-selected="false">WhatsApp</button>
             </div>
             <div class="outreach-template-select-wrap">
               <input type="hidden" id="outreach-template-select" value="" />
@@ -629,61 +885,183 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
             </div>
           </div>
 
-          <div class="outreach-signal-banner">
-            <span class="adaptif-tag adaptif-tag--cyan" id="outreach-signal-pill">Signal</span>
-            <span class="outreach-signal-hint" id="outreach-signal-hint">Auto-personalized from detected web &amp; hiring intelligence</span>
+          <div class="outreach-email-unified cms-tab-panel-animated" id="outreach-email-unified">
+            <div class="outreach-inbox-frame">
+              <div class="outreach-inbox-chrome">
+                <div class="outreach-inbox-dots" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </div>
+                <span class="outreach-inbox-chrome-title">Inbox Preview &middot; Click anywhere to edit</span>
+              </div>
+              <div class="outreach-inbox-meta">
+                <div class="outreach-inbox-meta-row">
+                  <span class="outreach-inbox-meta-key">From</span>
+                  <div class="outreach-dropdown from-mailbox-dropdown" id="from-mailbox-dropdown">
+                    <button
+                      type="button"
+                      class="outreach-dropdown-trigger from-mailbox-trigger"
+                      id="from-mailbox-trigger"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                    >
+                      <span class="outreach-dropdown-label" id="from-mailbox-label">{defaultFromEmail}</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu from-mailbox-menu" id="from-mailbox-menu" role="listbox" hidden></div>
+                  </div>
+                </div>
+                <div class="outreach-inbox-meta-row">
+                  <label class="outreach-inbox-meta-key" for="outreach-to-input">To</label>
+                  <input
+                    type="email"
+                    class="outreach-inbox-inline-input"
+                    id="outreach-to-input"
+                    placeholder="recipient@company.com"
+                  />
+                </div>
+                <div class="outreach-inbox-meta-row">
+                  <label class="outreach-inbox-meta-key" for="outreach-subject-input">Subject</label>
+                  <input
+                    type="text"
+                    class="outreach-inbox-inline-input outreach-inbox-inline-subject"
+                    id="outreach-subject-input"
+                    placeholder="Click to write email subject..."
+                  />
+                </div>
+              </div>
+
+              <div class="outreach-email-canvas">
+                <div class="outreach-email-card">
+                  <div class="outreach-email-card-head">
+                    <img src="/email/adaptif-logo.png" alt="Adaptif" width="94" class="outreach-email-card-logo" />
+                    <span
+                      class="outreach-email-card-signal"
+                      id="outreach-preview-signal"
+                      contenteditable="true"
+                      spellcheck="false"
+                    >Signal</span>
+                  </div>
+
+                  <div class="outreach-email-card-body">
+                    <textarea
+                      id="outreach-email-rte-source"
+                      data-richtext="email"
+                      class="outreach-email-rte-source"
+                      placeholder="Click here to write your email... Select any text for rich formatting."
+                    ></textarea>
+
+                    <div class="outreach-email-card-cta-wrap" id="outreach-preview-cta-wrap">
+                      <button
+                        type="button"
+                        class="outreach-email-card-cta"
+                        id="outreach-preview-cta-btn"
+                      >
+                        <span id="outreach-preview-cta-text">Book a 15-min call</span> &rarr;
+                      </button>
+
+                      <div class="outreach-cta-popover" id="outreach-cta-popover" hidden>
+                        <div class="outreach-cta-popover-grid">
+                          <div class="outreach-field">
+                            <label class="leads-drawer-label" for="outreach-cta-label">Button Text</label>
+                            <input type="text" class="outreach-input" id="outreach-cta-label" value="Book a 15-min call" placeholder="CTA button label" />
+                          </div>
+                          <div class="outreach-field">
+                            <label class="leads-drawer-label" for="outreach-cta-url">Link URL</label>
+                            <input type="url" class="outreach-input" id="outreach-cta-url" value="https://adaptif.co/book-call" placeholder="https://adaptif.co/book-call" />
+                          </div>
+                        </div>
+                        <div class="outreach-cta-popover-foot">
+                          <label class="outreach-cta-toggle">
+                            <input type="checkbox" class="outreach-custom-check" id="outreach-cta-enabled" checked />
+                            <span class="outreach-custom-check-box" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                            </span>
+                            <span class="leads-drawer-label">Include button in sent email</span>
+                          </label>
+                          <button type="button" class="cms-btn cms-btn--save outreach-cta-done-btn" id="outreach-cta-done-btn">Done</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="outreach-email-sig-wrap">
+                    <div class="outreach-email-sig-card">
+                      <div class="outreach-email-sig-left">
+                        <img src="/email/adaptif-logo.png" alt="Adaptif" width="136" class="outreach-email-sig-logo" />
+                      </div>
+                      <div class="outreach-email-sig-right">
+                        <p
+                          class="outreach-email-sig-name outreach-sig-editable"
+                          id="sig-edit-name"
+                          contenteditable="true"
+                          spellcheck="false"
+                        >
+                          <span class="outreach-email-sig-first">Valentina</span>
+                          <span class="outreach-email-sig-last">Lugo</span>
+                        </p>
+                        <p
+                          class="outreach-email-sig-site outreach-sig-editable"
+                          id="sig-edit-website"
+                          contenteditable="true"
+                          spellcheck="false"
+                        >
+                          adaptif-lab.com
+                        </p>
+                        <p
+                          class="outreach-email-sig-role outreach-sig-editable"
+                          id="sig-edit-role"
+                          contenteditable="true"
+                          spellcheck="false"
+                        >
+                          CEO
+                        </p>
+                        <div class="outreach-email-sig-socials">
+                          <button type="button" class="outreach-sig-social-btn" data-sig-social="instagramUrl" data-sig-label="Instagram URL">
+                            <img src="/email/icon-ig.png" alt="Instagram" width="14" height="14" />
+                          </button>
+                          <button type="button" class="outreach-sig-social-btn" data-sig-social="facebookUrl" data-sig-label="Facebook URL">
+                            <img src="/email/icon-fb.png" alt="Facebook" width="14" height="14" />
+                          </button>
+                          <button type="button" class="outreach-sig-social-btn" data-sig-social="xUrl" data-sig-label="X URL">
+                            <img src="/email/icon-x.png" alt="X" width="14" height="14" />
+                          </button>
+                          <button type="button" class="outreach-sig-social-btn" data-sig-social="behanceUrl" data-sig-label="Behance URL">
+                            <img src="/email/icon-be.png" alt="Behance" width="18" height="14" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="outreach-sig-social-bar" id="sig-social-bar" hidden>
+                      <span class="outreach-sig-social-label" id="sig-social-bar-label">Instagram URL</span>
+                      <input type="url" class="outreach-input outreach-sig-social-input" id="sig-social-url-input" placeholder="https://..." />
+                      <button type="button" class="cms-btn cms-btn--save outreach-sig-social-save" id="sig-social-save-btn">Save</button>
+                      <button type="button" class="cms-btn outreach-sig-social-close" id="sig-social-close-btn">Close</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div class="outreach-form-fields">
-            <div class="outreach-field" id="outreach-subject-wrap">
-              <label class="leads-drawer-label" for="outreach-subject-input">Subject</label>
-              <input type="text" class="outreach-input" id="outreach-subject-input" placeholder="Email subject..." />
-            </div>
-            <div class="outreach-field">
-              <label class="leads-drawer-label" for="outreach-body-input">Personalized Message</label>
-              <textarea class="outreach-textarea" id="outreach-body-input" rows="8" placeholder="Message body..."></textarea>
-            </div>
+          <div class="outreach-field cms-tab-panel-animated" id="outreach-whatsapp-wrap" hidden>
+            <label class="leads-drawer-label" for="outreach-body-input">WhatsApp Message</label>
+            <textarea class="outreach-textarea" id="outreach-body-input" rows="8" placeholder="Message body..."></textarea>
           </div>
 
           <div class="outreach-actions-bar">
             <button type="button" class="adaptif-btn adaptif-btn--sm" id="outreach-send-btn">
-              <span id="outreach-send-label">Send &amp; Log Email</span>
+              <span id="outreach-send-label">Send Email</span>
             </button>
             <button type="button" class="adaptif-btn adaptif-btn--dark adaptif-btn--sm" id="outreach-copy-btn">
               <span id="outreach-copy-label">Copy Message</span>
             </button>
             <span class="outreach-feedback" id="outreach-feedback" aria-live="polite"></span>
           </div>
-
-          <div class="outreach-template-editor" id="drawer-template-editor" hidden>
-            <div class="outreach-editor-head">
-              <span class="leads-drawer-label">Customize Active Template</span>
-              <div class="outreach-var-chips">
-                <button type="button" class="outreach-var-chip" data-insert-var="{{first_name}}">{"{{first_name}}"}</button>
-                <button type="button" class="outreach-var-chip" data-insert-var="{{company}}">{"{{company}}"}</button>
-                <button type="button" class="outreach-var-chip" data-insert-var="{{signal}}">{"{{signal}}"}</button>
-                <button type="button" class="outreach-var-chip" data-insert-var="{{signal_hook}}">{"{{signal_hook}}"}</button>
-              </div>
-            </div>
-            <input type="text" class="outreach-input" id="tpl-editor-name" placeholder="Template name" />
-            <input type="text" class="outreach-input" id="tpl-editor-subject" placeholder="Template subject (for email)" />
-            <textarea class="outreach-textarea" id="tpl-editor-body" rows="5" placeholder="Template body with {{variables}}..."></textarea>
-            <div class="outreach-editor-actions">
-              <button type="button" class="cms-btn cms-btn--save" id="tpl-save-btn">Save Template</button>
-              <span class="outreach-feedback" id="tpl-save-feedback"></span>
-            </div>
-          </div>
         </div>
 
-        <div class="drawer-tab-panel" id="drawer-tab-sheet" hidden>
-          <div class="drawer-outreach-bar" id="drawer-outreach-bar">
-            <a href="#" class="cms-btn cms-btn--save" id="drawer-btn-email">Email</a>
-            <a href="#" class="cms-btn" id="drawer-btn-call">Call</a>
-            <a href="#" target="_blank" rel="noopener noreferrer" class="cms-btn cms-btn--save" id="drawer-btn-whatsapp">WhatsApp</a>
-            <a href="#" target="_blank" rel="noopener noreferrer" class="cms-btn" id="drawer-btn-linkedin">LinkedIn</a>
-            <a href="#" target="_blank" rel="noopener noreferrer" class="cms-btn" id="drawer-btn-website">Website</a>
-          </div>
-
+        <div class="drawer-tab-panel cms-tab-panel-animated" id="drawer-tab-sheet" hidden>
           <div class="leads-drawer-score-box">
             <div class="leads-drawer-score-top">
               <span>Overall Buy Probability</span>
@@ -708,8 +1086,14 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
             </div>
           </div>
 
+          <div class="drawer-outreach-bar" id="drawer-outreach-bar">
+            <a href="#" class="cms-btn" id="drawer-btn-call">Call</a>
+            <a href="#" target="_blank" rel="noopener noreferrer" class="cms-btn" id="drawer-btn-linkedin">LinkedIn</a>
+            <a href="#" target="_blank" rel="noopener noreferrer" class="cms-btn" id="drawer-btn-website">Website</a>
+          </div>
+
           <div class="drawer-meta-grid">
-            <div class="drawer-meta-cell">
+            <div class="drawer-meta-cell drawer-meta-cell--full">
               <span class="leads-drawer-label">Email</span>
               <span class="drawer-meta-val" id="drawer-email-line">—</span>
             </div>
@@ -744,14 +1128,31 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
           </div>
 
           <div class="leads-drawer-block">
-            <span class="leads-drawer-label">Detected Signals &amp; Keywords</span>
+            <span class="leads-drawer-label outreach-label-with-tip">
+              Detected Signals &amp; Keywords
+              <span class="acd-tip-wrap">
+                <button type="button" class="acd-tip-btn" aria-label="Detected Signals & Keywords info">?</button>
+                <span class="acd-tip-box" role="tooltip">
+                  Intent signals and keywords matched from job boards, tech stack checks, and web scraping.
+                </span>
+              </span>
+            </span>
             <div class="drawer-tags-wrap" id="drawer-tags-wrap"></div>
           </div>
 
           <div class="leads-drawer-block">
-            <span class="leads-drawer-label">Scraped Web &amp; Hiring Intelligence</span>
+            <span class="leads-drawer-label outreach-label-with-tip">
+              Scraped Web &amp; Hiring Intelligence
+              <span class="acd-tip-wrap">
+                <button type="button" class="acd-tip-btn" aria-label="Scraped Web & Hiring Intelligence info">?</button>
+                <span class="acd-tip-box" role="tooltip">
+                  Raw context extracted from the company website, job listings, and public signals used to personalize outreach.
+                </span>
+              </span>
+            </span>
             <p class="leads-drawer-note" id="drawer-signal-note">—</p>
           </div>
+        </div>
         </div>
       </aside>
     </div>
@@ -1063,14 +1464,113 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
       </div>
     </div>
 
+    <!-- Connect Sender Email Account Modal -->
+    <div class="leads-modal-backdrop" id="mailbox-modal-backdrop" hidden>
+      <div class="glass-panel leads-modal mailbox-modal" role="dialog" aria-modal="true" aria-labelledby="mailbox-modal-title">
+        <div class="leads-drawer-head">
+          <div>
+            <span class="adaptif-eyebrow">Connected Mailboxes</span>
+            <h3 class="leads-drawer-title" id="mailbox-modal-title">Add Sender Email Account</h3>
+          </div>
+          <button type="button" class="icon-mini-btn" id="mailbox-modal-close" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="cms-tabs-bar mailbox-cms-tabs" role="tablist" aria-label="Email provider">
+          <button type="button" class="cms-tab-btn is-active" data-mb-provider="gmail" role="tab" aria-selected="true">Gmail / Google Workspace</button>
+          <button type="button" class="cms-tab-btn" data-mb-provider="resend" role="tab" aria-selected="false">Custom Domain (Resend)</button>
+        </div>
+
+        <div class="mailbox-animated-section" id="mb-section-gmail" data-open="true">
+          <div class="mailbox-animated-inner">
+            <div class="mailbox-guide-card">
+              <p class="mailbox-guide-title">How to connect in 30 seconds</p>
+              <ol class="mailbox-guide-steps">
+                <li>Make sure <strong>2-Step Verification</strong> is enabled on your Google account.</li>
+                <li>
+                  Open
+                  <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer" class="mailbox-guide-link">Google App Passwords &nearr;</a>
+                  and create a password named <strong>Adaptif Leads</strong>.
+                </li>
+                <li>Paste your email and the 16-letter password below.</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <div class="mailbox-animated-section" id="mb-section-resend" data-open="false">
+          <div class="mailbox-animated-inner">
+            <div class="mailbox-guide-card">
+              <p class="mailbox-guide-title">Custom domain setup via Resend</p>
+              <ol class="mailbox-guide-steps">
+                <li>Verify your domain (e.g. <code>adaptif-lab.com</code>) inside your Resend dashboard.</li>
+                <li>Create an API key in Resend and paste it below with your domain email.</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <div class="mailbox-form-grid">
+          <div class="outreach-field">
+            <label class="leads-drawer-label" for="mb-display-name">Sender Name</label>
+            <input type="text" class="outreach-input" id="mb-display-name" value="Valentina Lugo" placeholder="e.g. Valentina Lugo" />
+          </div>
+          <div class="outreach-field">
+            <label class="leads-drawer-label" for="mb-email">Email Address</label>
+            <input type="email" class="outreach-input" id="mb-email" placeholder="you@gmail.com or hello@adaptif-lab.com" />
+          </div>
+          <div class="mailbox-animated-section" id="mb-field-gmail" data-open="true">
+            <div class="mailbox-animated-inner">
+              <div class="outreach-field">
+                <label class="leads-drawer-label" for="mb-app-password">Google App Password (16 characters)</label>
+                <input type="password" class="outreach-input" id="mb-app-password" placeholder="xxxx xxxx xxxx xxxx" autocomplete="off" />
+              </div>
+            </div>
+          </div>
+          <div class="mailbox-animated-section" id="mb-field-resend" data-open="false">
+            <div class="mailbox-animated-inner">
+              <div class="outreach-field">
+                <label class="leads-drawer-label" for="mb-resend-key">Resend API Key</label>
+                <input type="password" class="outreach-input" id="mb-resend-key" placeholder="re_..." autocomplete="off" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mailbox-modal-foot">
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="mb-save-btn">
+            <span id="mb-save-label">Verify &amp; Connect Account</span>
+          </button>
+          <span class="outreach-feedback" id="mb-feedback" aria-live="polite"></span>
+        </div>
+      </div>
+    </div>
+
     <script>
       import { initCmsTabsIndicators } from "../lib/cmsTabs";
+      import { installRichTextGlobal } from "../lib/app/richTextClient";
+      import { buildOutreachEmailHtml, plainTextToRichHtml, richHtmlToPlainText } from "../lib/leadsEmailTemplate";
 
+      (window as any).__adaptifEmail = {
+        buildOutreachEmailHtml,
+        plainTextToRichHtml,
+        richHtmlToPlainText,
+      };
+
+      (window as any).__adaptifInitTabs = initCmsTabsIndicators;
+      installRichTextGlobal();
       initCmsTabsIndicators();
-      document.addEventListener("astro:page-load", initCmsTabsIndicators);
+      document.addEventListener("astro:page-load", () => {
+        installRichTextGlobal();
+        initCmsTabsIndicators();
+      });
     </script>
 
-    <script is:inline define:vars={{ leadsData: leads, initialSettings: scrapeSettings, initialTemplates: outreachTemplates }}>
+    <script is:inline define:vars={{ leadsData: leads, initialSettings: scrapeSettings, initialTemplates: outreachTemplates, initialSignature: outreachSignature, initialMailboxes: outreachMailboxes }}>
       (() => {
         const viewTabs = Array.from(document.querySelectorAll(".leads-view-tab"));
         const peopleWrap = document.getElementById("people-table-wrap");
@@ -1079,6 +1579,10 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
         const minFitSelect = document.getElementById("filter-min-fit");
         const sourceSelect = document.getElementById("filter-source");
         const emailStatusSelect = document.getElementById("filter-email-status");
+        const pipelineStatusSelect = document.getElementById("filter-pipeline-status");
+        const coMinFitSelect = document.getElementById("filter-co-min-fit");
+        const coSourceSelect = document.getElementById("filter-co-source");
+        const coIndustrySelect = document.getElementById("filter-co-industry");
         const peopleCountLabel = document.getElementById("people-count-label");
         const companiesCountLabel = document.getElementById("companies-count-label");
 
@@ -1170,6 +1674,7 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
           const minFit = Number(minFitSelect?.value || 0);
           const source = sourceSelect?.value || "all";
           const emailStatus = emailStatusSelect?.value || "all";
+          const pipelineStatus = pipelineStatusSelect?.value || "all";
           const { slots, slotH, availableH, wrap } = computeSlotMetrics();
 
           const peopleRows = Array.from(document.querySelectorAll("#people-tbody .leads-row"));
@@ -1178,12 +1683,14 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
             const fit = Number(row.getAttribute("data-fit") || 0);
             const rowSource = row.getAttribute("data-source") || "";
             const rowEmailStatus = row.getAttribute("data-email-status") || "";
+            const rowPipelineStatus = row.getAttribute("data-pipeline-status") || "new";
 
             const match =
               (!q || hay.includes(q)) &&
               fit >= minFit &&
               (source === "all" || rowSource === source) &&
-              (emailStatus === "all" || rowEmailStatus === emailStatus);
+              (emailStatus === "all" || rowEmailStatus === emailStatus) &&
+              (pipelineStatus === "all" || rowPipelineStatus === pipelineStatus);
 
             row.setAttribute("data-match", match ? "1" : "0");
           });
@@ -1226,15 +1733,20 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
             }
           }
 
+          const coMinFit = Number(coMinFitSelect?.value || 0);
+          const coSource = coSourceSelect?.value || "all";
+          const coIndustry = coIndustrySelect?.value || "all";
           const companyRows = Array.from(document.querySelectorAll("#companies-tbody .leads-row"));
           companyRows.forEach((row) => {
             const hay = row.getAttribute("data-search") || "";
             const fit = Number(row.getAttribute("data-fit") || 0);
             const rowSource = row.getAttribute("data-source") || "";
+            const rowIndustry = row.getAttribute("data-industry") || "";
             const match =
               (!q || hay.includes(q)) &&
-              fit >= minFit &&
-              (source === "all" || rowSource === source);
+              fit >= coMinFit &&
+              (coSource === "all" || rowSource === coSource) &&
+              (coIndustry === "all" || rowIndustry === coIndustry);
             row.setAttribute("data-match", match ? "1" : "0");
           });
 
@@ -1273,9 +1785,35 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
         requestAnimationFrame(() => applyFilters(false));
         document.fonts?.ready?.then(() => applyFilters(false));
 
+        function triggerTableCascade(tbodySelector) {
+          const tbody = document.querySelector(tbodySelector);
+          if (!tbody) return;
+          const allRows = Array.from(tbody.querySelectorAll(".leads-row"));
+          allRows.forEach((r) => {
+            r.classList.remove("is-cascade-in");
+            r.style.removeProperty("--row-delay");
+          });
+          void tbody.offsetWidth;
+          const visibleRows = allRows.filter((r) => !r.hidden);
+          visibleRows.forEach((r, idx) => {
+            r.style.setProperty("--row-delay", `${Math.min(idx * 24, 220)}ms`);
+            r.classList.add("is-cascade-in");
+            r.addEventListener(
+              "animationend",
+              () => {
+                r.classList.remove("is-cascade-in");
+                r.style.removeProperty("--row-delay");
+              },
+              { once: true }
+            );
+          });
+        }
+
         viewTabs.forEach((tab) => {
           tab.addEventListener("click", () => {
-            currentView = tab.getAttribute("data-view") || "people";
+            const nextView = tab.getAttribute("data-view") || "people";
+            if (nextView === currentView) return;
+            currentView = nextView;
             viewTabs.forEach((t) => {
               const active = t === tab;
               t.classList.toggle("is-active", active);
@@ -1284,6 +1822,7 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
             if (peopleWrap) peopleWrap.hidden = currentView !== "people";
             if (companiesWrap) companiesWrap.hidden = currentView !== "companies";
             applyFilters(false);
+            triggerTableCascade(currentView === "people" ? "#people-tbody" : "#companies-tbody");
           });
         });
 
@@ -1313,6 +1852,9 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
               menu.style.left = `${Math.round(safeLeft)}px`;
               dd.classList.add("is-open");
               trigger.setAttribute("aria-expanded", "true");
+              requestAnimationFrame(() => {
+                menu.classList.add("is-open");
+              });
             }
           });
 
@@ -1342,15 +1884,158 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
             if (trig) trig.setAttribute("aria-expanded", "false");
           });
           document.querySelectorAll("body > .col-filter-menu").forEach((m) => {
+            m.classList.remove("is-open");
             m.hidden = true;
+          });
+          document.querySelectorAll(".row-status-dropdown.is-open").forEach((dd) => {
+            dd.classList.remove("is-open");
+            const trig = dd.querySelector(".row-status-trigger");
+            if (trig) trig.setAttribute("aria-expanded", "false");
           });
         }
 
+        const STATUS_LABELS = {
+          new: "New",
+          contacted: "Contacted",
+          replied: "Replied",
+          interested: "Interested",
+          bounced: "Bounced",
+        };
+
+        async function updateLeadPipelineStatus(leadId, status, { persist = true } = {}) {
+          const cleanStatus = STATUS_LABELS[status] ? status : "new";
+          const leadObj = leadsData.find((l) => l.id === leadId);
+          if (leadObj) leadObj.outreachStatus = cleanStatus;
+
+          const row = document.querySelector(`#people-tbody .leads-row[data-lead-id="${CSS.escape(leadId)}"]`);
+          if (row) {
+            row.setAttribute("data-pipeline-status", cleanStatus);
+            const trig = row.querySelector(".row-status-trigger");
+            const lbl = row.querySelector(".row-status-label");
+            if (trig) {
+              trig.className = `row-status-trigger row-status-trigger--${cleanStatus}`;
+            }
+            if (lbl) lbl.textContent = STATUS_LABELS[cleanStatus];
+          }
+
+          const rowMenu = document.querySelector(`body > .row-status-menu[data-lead-id="${CSS.escape(leadId)}"]`) ||
+            row?.querySelector(".row-status-menu");
+          if (rowMenu) {
+            rowMenu.querySelectorAll(".outreach-dropdown-option").forEach((opt) => {
+              opt.classList.toggle("is-selected", opt.getAttribute("data-status-val") === cleanStatus);
+            });
+          }
+
+          if (activeLead && activeLead.id === leadId) {
+            activeLead.outreachStatus = cleanStatus;
+            syncPipelineStatusPills(cleanStatus);
+          }
+
+          applyFilters(false);
+
+          if (persist) {
+            try {
+              const res = await fetch("/api/leads/outreach", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "status", leadId, status: cleanStatus }),
+              });
+              if (res.ok) {
+                const data = await res.json();
+                updateEmailStatsUI(data.stats);
+              }
+            } catch {}
+          }
+        }
+
+        const rowStatusDropdowns = Array.from(document.querySelectorAll(".row-status-dropdown"));
+        rowStatusDropdowns.forEach((dd) => {
+          const leadId = dd.getAttribute("data-row-status-dropdown") || "";
+          const trigger = dd.querySelector(".row-status-trigger");
+          const menu = dd.querySelector(".row-status-menu");
+          const options = Array.from(dd.querySelectorAll(".outreach-dropdown-option"));
+
+          if (menu) {
+            menu.setAttribute("data-lead-id", leadId);
+            document.body.appendChild(menu);
+          }
+
+          trigger?.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const wasOpen = dd.classList.contains("is-open");
+            closeAllColFilters();
+            if (!wasOpen && menu && trigger) {
+              const rect = trigger.getBoundingClientRect();
+              menu.hidden = false;
+              const menuW = menu.offsetWidth || 150;
+              const menuH = menu.offsetHeight || 190;
+              const safeLeft = Math.max(12, Math.min(rect.left, window.innerWidth - menuW - 12));
+              const openUp = rect.bottom + menuH + 16 > window.innerHeight;
+              menu.style.top = openUp
+                ? `${Math.max(12, Math.round(rect.top - menuH - 6))}px`
+                : `${Math.round(rect.bottom + 6)}px`;
+              menu.style.left = `${Math.round(safeLeft)}px`;
+              dd.classList.add("is-open");
+              trigger.setAttribute("aria-expanded", "true");
+              requestAnimationFrame(() => menu.classList.add("is-open"));
+            }
+          });
+
+          options.forEach((opt) => {
+            opt.addEventListener("click", (e) => {
+              e.stopPropagation();
+              const status = opt.getAttribute("data-status-val") || "new";
+              closeAllColFilters();
+              updateLeadPipelineStatus(leadId, status, { persist: true });
+            });
+          });
+        });
+
         document.addEventListener("click", (e) => {
           const target = e.target;
-          if (!(target instanceof Element) || !target.closest(".col-filter-dropdown")) {
+          if (
+            !(target instanceof Element) ||
+            (!target.closest(".col-filter-dropdown") && !target.closest(".row-status-dropdown"))
+          ) {
             closeAllColFilters();
           }
+        });
+
+        const dotTooltipEl = document.createElement("div");
+        dotTooltipEl.className = "acd-tip-box email-dot-tooltip";
+        dotTooltipEl.setAttribute("role", "tooltip");
+        document.body.appendChild(dotTooltipEl);
+
+        function showDotTooltip(trigger) {
+          const msg = trigger.getAttribute("data-dot-tooltip");
+          if (!msg) return;
+          dotTooltipEl.textContent = msg;
+          const rect = trigger.getBoundingClientRect();
+          const left = Math.max(130, Math.min(rect.left + rect.width / 2, window.innerWidth - 130));
+          dotTooltipEl.style.left = `${Math.round(left)}px`;
+          dotTooltipEl.style.top = `${Math.round(rect.top)}px`;
+          dotTooltipEl.classList.add("is-visible");
+        }
+
+        function hideDotTooltip() {
+          dotTooltipEl.classList.remove("is-visible");
+        }
+
+        document.addEventListener("mouseover", (e) => {
+          const trigger = e.target instanceof Element ? e.target.closest(".email-dot-trigger") : null;
+          if (trigger) showDotTooltip(trigger);
+        });
+        document.addEventListener("mouseout", (e) => {
+          const trigger = e.target instanceof Element ? e.target.closest(".email-dot-trigger") : null;
+          if (trigger) hideDotTooltip();
+        });
+        document.addEventListener("focusin", (e) => {
+          const trigger = e.target instanceof Element ? e.target.closest(".email-dot-trigger") : null;
+          if (trigger) showDotTooltip(trigger);
+        });
+        document.addEventListener("focusout", (e) => {
+          const trigger = e.target instanceof Element ? e.target.closest(".email-dot-trigger") : null;
+          if (trigger) hideDotTooltip();
         });
 
         searchInput?.addEventListener("input", () => applyFilters(true));
@@ -1424,9 +2109,453 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
         const tplDropdownTrigger = document.getElementById("outreach-dropdown-trigger");
         const tplDropdownLabel = document.getElementById("outreach-dropdown-label");
         const tplDropdownMenu = document.getElementById("outreach-dropdown-menu");
-        const subjectWrap = document.getElementById("outreach-subject-wrap");
+        const emailUnifiedWrap = document.getElementById("outreach-email-unified");
+        const whatsappWrap = document.getElementById("outreach-whatsapp-wrap");
+        const fromDropdown = document.getElementById("from-mailbox-dropdown");
+        const fromTrigger = document.getElementById("from-mailbox-trigger");
+        const fromLabel = document.getElementById("from-mailbox-label");
+        const fromMenu = document.getElementById("from-mailbox-menu");
+        const mailboxModalBackdrop = document.getElementById("mailbox-modal-backdrop");
+        const mailboxModalClose = document.getElementById("mailbox-modal-close");
+        const mbProviderTabs = Array.from(document.querySelectorAll("[data-mb-provider]"));
+        const mbSectionGmail = document.getElementById("mb-section-gmail");
+        const mbSectionResend = document.getElementById("mb-section-resend");
+        const mbFieldGmail = document.getElementById("mb-field-gmail");
+        const mbFieldResend = document.getElementById("mb-field-resend");
+        const mbDisplayName = document.getElementById("mb-display-name");
+        const mbEmail = document.getElementById("mb-email");
+        const mbAppPassword = document.getElementById("mb-app-password");
+        const mbResendKey = document.getElementById("mb-resend-key");
+        const mbSaveBtn = document.getElementById("mb-save-btn");
+        const mbSaveLabel = document.getElementById("mb-save-label");
+        const mbFeedback = document.getElementById("mb-feedback");
+        let outreachMailboxes = Array.isArray(initialMailboxes) ? initialMailboxes : [];
+        let selectedMailboxId = outreachMailboxes[0]?.id || "";
+        let activeMbProvider = "gmail";
+
+        function toggleDropdownAnimated(dropdown, menu, trigger, open) {
+          if (!menu) return;
+          if (open) {
+            menu.hidden = false;
+            requestAnimationFrame(() => {
+              dropdown?.classList.add("is-open");
+              menu.classList.add("is-open");
+            });
+          } else {
+            dropdown?.classList.remove("is-open");
+            menu.classList.remove("is-open");
+            setTimeout(() => {
+              if (!menu.classList.contains("is-open")) menu.hidden = true;
+            }, 190);
+          }
+          trigger?.setAttribute("aria-expanded", open ? "true" : "false");
+        }
+
+        let editingMailboxId = null;
+
+        function renderMailboxDropdown() {
+          const active = outreachMailboxes.find((m) => m.id === selectedMailboxId) || outreachMailboxes[0];
+          if (active) selectedMailboxId = active.id;
+          if (fromLabel) {
+            fromLabel.textContent = active
+              ? `${active.displayName} <${active.email}>`
+              : "No sender account connected (click to add)";
+          }
+          if (!fromMenu) return;
+          const itemsHtml = outreachMailboxes
+            .map((m) => {
+              if (editingMailboxId === m.id) {
+                return `<div class="from-mailbox-edit-row" data-mb-edit-row="${m.id}">
+                  <input type="text" class="outreach-input from-mailbox-edit-input" data-mb-rename-input="${m.id}" value="${m.displayName.replace(/"/g, "&quot;")}" placeholder="Sender name" />
+                  <button type="button" class="cms-btn cms-btn--save from-mailbox-edit-save" data-mb-rename-save="${m.id}">Save</button>
+                  <button type="button" class="cms-btn from-mailbox-edit-cancel" data-mb-rename-cancel="${m.id}">Cancel</button>
+                </div>`;
+              }
+              const isSel = m.id === selectedMailboxId;
+              const badge = m.provider === "resend" ? "Resend" : "Gmail";
+              return `<div class="from-mailbox-row ${isSel ? "is-selected" : ""}">
+                <button type="button" class="outreach-dropdown-option from-mailbox-option ${isSel ? "is-selected" : ""}" data-mb-id="${m.id}" role="option">
+                  <span class="from-mailbox-option-main">${m.displayName} &lt;${m.email}&gt;</span>
+                  <span class="from-mailbox-option-badge">${badge}</span>
+                </button>
+                <div class="from-mailbox-row-actions">
+                  <button type="button" class="from-mailbox-icon-btn" data-mb-edit="${m.id}" aria-label="Edit sender name">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                  </button>
+                  <button type="button" class="from-mailbox-icon-btn is-danger" data-mb-del="${m.id}" aria-label="Remove email account">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                  </button>
+                </div>
+              </div>`;
+            })
+            .join("");
+          fromMenu.innerHTML = `${itemsHtml}
+            <div class="from-mailbox-divider"></div>
+            <button type="button" class="outreach-dropdown-option from-mailbox-add-btn" id="open-add-mailbox-btn">+ Add Email Account</button>`;
+
+          fromMenu.querySelectorAll("[data-mb-id]").forEach((opt) => {
+            opt.addEventListener("click", () => {
+              selectedMailboxId = opt.getAttribute("data-mb-id") || "";
+              toggleDropdownAnimated(fromDropdown, fromMenu, fromTrigger, false);
+              renderMailboxDropdown();
+            });
+          });
+
+          fromMenu.querySelectorAll("[data-mb-edit]").forEach((btn) => {
+            btn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              editingMailboxId = btn.getAttribute("data-mb-edit") || null;
+              renderMailboxDropdown();
+              const inp = fromMenu.querySelector(`[data-mb-rename-input="${editingMailboxId}"]`);
+              inp?.focus();
+              inp?.select();
+            });
+          });
+
+          fromMenu.querySelectorAll("[data-mb-rename-cancel]").forEach((btn) => {
+            btn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              editingMailboxId = null;
+              renderMailboxDropdown();
+            });
+          });
+
+          fromMenu.querySelectorAll("[data-mb-rename-save]").forEach((btn) => {
+            btn.addEventListener("click", async (e) => {
+              e.stopPropagation();
+              const id = btn.getAttribute("data-mb-rename-save") || "";
+              const inp = fromMenu.querySelector(`[data-mb-rename-input="${id}"]`);
+              const displayName = (inp?.value || "").trim();
+              if (!id || !displayName) return;
+              try {
+                const res = await fetch("/api/leads/mailboxes", {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ id, displayName }),
+                });
+                const data = await res.json();
+                if (res.ok && Array.isArray(data.mailboxes)) {
+                  outreachMailboxes = data.mailboxes;
+                }
+              } catch {}
+              editingMailboxId = null;
+              renderMailboxDropdown();
+            });
+          });
+
+          fromMenu.querySelectorAll("[data-mb-rename-input]").forEach((inp) => {
+            inp.addEventListener("click", (e) => e.stopPropagation());
+            inp.addEventListener("keydown", (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                const id = inp.getAttribute("data-mb-rename-input");
+                fromMenu.querySelector(`[data-mb-rename-save="${id}"]`)?.click();
+              } else if (e.key === "Escape") {
+                editingMailboxId = null;
+                renderMailboxDropdown();
+              }
+            });
+          });
+
+          fromMenu.querySelectorAll("[data-mb-del]").forEach((btn) => {
+            btn.addEventListener("click", async (e) => {
+              e.stopPropagation();
+              const id = btn.getAttribute("data-mb-del") || "";
+              if (!id) return;
+              try {
+                const res = await fetch("/api/leads/mailboxes", {
+                  method: "DELETE",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ id }),
+                });
+                const data = await res.json();
+                if (res.ok && Array.isArray(data.mailboxes)) {
+                  outreachMailboxes = data.mailboxes;
+                  if (selectedMailboxId === id) {
+                    selectedMailboxId = outreachMailboxes[0]?.id || "";
+                  }
+                  renderMailboxDropdown();
+                }
+              } catch {}
+            });
+          });
+
+          document.getElementById("open-add-mailbox-btn")?.addEventListener("click", () => {
+            toggleDropdownAnimated(fromDropdown, fromMenu, fromTrigger, false);
+            openMailboxModal();
+          });
+        }
+
+        function setMbProvider(provider) {
+          activeMbProvider = provider === "resend" ? "resend" : "gmail";
+          mbProviderTabs.forEach((t) => {
+            const match = t.getAttribute("data-mb-provider") === activeMbProvider;
+            t.classList.toggle("is-active", match);
+            t.setAttribute("aria-selected", match ? "true" : "false");
+          });
+          mbSectionGmail?.setAttribute("data-open", activeMbProvider === "gmail" ? "true" : "false");
+          mbSectionResend?.setAttribute("data-open", activeMbProvider === "resend" ? "true" : "false");
+          mbFieldGmail?.setAttribute("data-open", activeMbProvider === "gmail" ? "true" : "false");
+          mbFieldResend?.setAttribute("data-open", activeMbProvider === "resend" ? "true" : "false");
+        }
+
+        function openMailboxModal() {
+          if (!mailboxModalBackdrop) return;
+          if (mbFeedback) mbFeedback.textContent = "";
+          if (mbAppPassword) mbAppPassword.value = "";
+          if (mbResendKey) mbResendKey.value = "";
+          setMbProvider("gmail");
+          mailboxModalBackdrop.hidden = false;
+          requestAnimationFrame(() => {
+            const mbBar = mailboxModalBackdrop.querySelector(".mailbox-cms-tabs");
+            if (mbBar) delete mbBar.dataset.cmsTabsReady;
+            window.__adaptifInitTabs?.();
+            window.dispatchEvent(new Event("resize"));
+          });
+          mbEmail?.focus();
+        }
+
+        function closeMailboxModal() {
+          if (mailboxModalBackdrop) mailboxModalBackdrop.hidden = true;
+        }
+
+        fromTrigger?.addEventListener("click", () => {
+          if (!fromMenu) return;
+          const nextOpen = fromMenu.hidden || !fromMenu.classList.contains("is-open");
+          toggleDropdownAnimated(fromDropdown, fromMenu, fromTrigger, nextOpen);
+        });
+
+        document.addEventListener("click", (e) => {
+          if (fromDropdown && !fromDropdown.contains(e.target) && fromMenu && !fromMenu.hidden) {
+            editingMailboxId = null;
+            toggleDropdownAnimated(fromDropdown, fromMenu, fromTrigger, false);
+          }
+          if (tplDropdown && !tplDropdown.contains(e.target) && tplDropdownMenu && !tplDropdownMenu.hidden) {
+            toggleDropdownAnimated(tplDropdown, tplDropdownMenu, tplDropdownTrigger, false);
+          }
+        });
+
+        mbProviderTabs.forEach((tab) => {
+          tab.addEventListener("click", () => {
+            setMbProvider(tab.getAttribute("data-mb-provider") || "gmail");
+          });
+        });
+
+        mailboxModalClose?.addEventListener("click", closeMailboxModal);
+        mailboxModalBackdrop?.addEventListener("click", (e) => {
+          if (e.target === mailboxModalBackdrop) closeMailboxModal();
+        });
+
+        mbSaveBtn?.addEventListener("click", async () => {
+          const displayName = (mbDisplayName?.value || "").trim() || "Valentina Lugo";
+          const email = (mbEmail?.value || "").trim();
+          const appPassword = (mbAppPassword?.value || "").trim();
+          const resendApiKey = (mbResendKey?.value || "").trim();
+          if (mbFeedback) mbFeedback.textContent = "Verifying connection...";
+          if (mbSaveLabel) mbSaveLabel.textContent = "Verifying...";
+          try {
+            const res = await fetch("/api/leads/mailboxes", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                displayName,
+                email,
+                provider: activeMbProvider,
+                appPassword,
+                resendApiKey,
+              }),
+            });
+            const data = await res.json();
+            if (res.ok && Array.isArray(data.mailboxes)) {
+              outreachMailboxes = data.mailboxes;
+              selectedMailboxId = data.selectedId || outreachMailboxes[0]?.id || "";
+              renderMailboxDropdown();
+              if (mbFeedback) mbFeedback.textContent = "Connected & verified!";
+              setTimeout(() => {
+                closeMailboxModal();
+              }, 700);
+            } else if (mbFeedback) {
+              mbFeedback.textContent = data.error || "Verification failed";
+            }
+          } catch {
+            if (mbFeedback) mbFeedback.textContent = "Network error";
+          } finally {
+            if (mbSaveLabel) mbSaveLabel.textContent = "Verify & Connect Account";
+          }
+        });
+
+        renderMailboxDropdown();
+        const toInput = document.getElementById("outreach-to-input");
         const subjectInput = document.getElementById("outreach-subject-input");
         const bodyInput = document.getElementById("outreach-body-input");
+        const emailRteSource = document.getElementById("outreach-email-rte-source");
+        const previewSignalEl = document.getElementById("outreach-preview-signal");
+        const previewCtaWrap = document.getElementById("outreach-preview-cta-wrap");
+        const previewCtaBtn = document.getElementById("outreach-preview-cta-btn");
+        const previewCtaText = document.getElementById("outreach-preview-cta-text");
+        const ctaPopover = document.getElementById("outreach-cta-popover");
+        const ctaDoneBtn = document.getElementById("outreach-cta-done-btn");
+        const ctaEnabledInput = document.getElementById("outreach-cta-enabled");
+        const ctaLabelInput = document.getElementById("outreach-cta-label");
+        const ctaUrlInput = document.getElementById("outreach-cta-url");
+        const drawerEl = document.getElementById("lead-drawer");
+
+        previewCtaBtn?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!ctaPopover) return;
+          ctaPopover.hidden = !ctaPopover.hidden;
+          if (!ctaPopover.hidden) ctaLabelInput?.focus();
+        });
+
+        ctaDoneBtn?.addEventListener("click", () => {
+          if (ctaPopover) ctaPopover.hidden = true;
+        });
+
+        document.addEventListener("click", (e) => {
+          if (ctaPopover && !ctaPopover.hidden && previewCtaWrap && !previewCtaWrap.contains(e.target)) {
+            ctaPopover.hidden = true;
+          }
+        });
+
+        let outreachSignature = initialSignature || {
+          name: "Valentina Lugo",
+          website: "adaptif-lab.com",
+          role: "CEO",
+          instagramUrl: "https://www.instagram.com/adaptif.lab/",
+          facebookUrl: "https://www.facebook.com/adaptif.lab/",
+          xUrl: "https://x.com/adaptif_lab",
+          behanceUrl: "https://www.behance.net/adaptif-lab",
+        };
+        const sigEditName = document.getElementById("sig-edit-name");
+        const sigEditWebsite = document.getElementById("sig-edit-website");
+        const sigEditRole = document.getElementById("sig-edit-role");
+        const sigSocialBtns = Array.from(document.querySelectorAll("[data-sig-social]"));
+        const sigSocialBar = document.getElementById("sig-social-bar");
+        const sigSocialBarLabel = document.getElementById("sig-social-bar-label");
+        const sigSocialUrlInput = document.getElementById("sig-social-url-input");
+        const sigSocialSaveBtn = document.getElementById("sig-social-save-btn");
+        const sigSocialCloseBtn = document.getElementById("sig-social-close-btn");
+        let activeSigSocialKey = null;
+
+        function renderSignatureCard() {
+          if (sigEditName && document.activeElement !== sigEditName) {
+            const parts = String(outreachSignature.name || "Valentina Lugo").trim().split(/\s+/);
+            const first = parts[0] || "Valentina";
+            const rest = parts.slice(1).join(" ");
+            sigEditName.innerHTML = `<span class="outreach-email-sig-first"></span>${rest ? ' <span class="outreach-email-sig-last"></span>' : ""}`;
+            const fEl = sigEditName.querySelector(".outreach-email-sig-first");
+            const lEl = sigEditName.querySelector(".outreach-email-sig-last");
+            if (fEl) fEl.textContent = first;
+            if (lEl) lEl.textContent = rest;
+          }
+          if (sigEditWebsite && document.activeElement !== sigEditWebsite) {
+            sigEditWebsite.textContent = outreachSignature.website || "adaptif-lab.com";
+          }
+          if (sigEditRole && document.activeElement !== sigEditRole) {
+            sigEditRole.textContent = outreachSignature.role || "CEO";
+          }
+        }
+
+        async function persistSignature(partial) {
+          outreachSignature = { ...outreachSignature, ...partial };
+          try {
+            const res = await fetch("/api/leads/signature", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ signature: outreachSignature }),
+            });
+            if (res.ok) {
+              const data = await res.json();
+              if (data.signature) outreachSignature = data.signature;
+              if (outreachFeedback) {
+                outreachFeedback.textContent = "Signature saved for all emails";
+                setTimeout(() => {
+                  if (outreachFeedback.textContent === "Signature saved for all emails") {
+                    outreachFeedback.textContent = "";
+                  }
+                }, 2200);
+              }
+            }
+          } catch {}
+          renderSignatureCard();
+        }
+
+        sigEditName?.addEventListener("blur", () => {
+          const val = (sigEditName.textContent || "").replace(/\s+/g, " ").trim();
+          if (val && val !== outreachSignature.name) {
+            persistSignature({ name: val });
+          } else {
+            renderSignatureCard();
+          }
+        });
+        sigEditName?.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            sigEditName.blur();
+          }
+        });
+
+        sigEditWebsite?.addEventListener("blur", () => {
+          const val = (sigEditWebsite.textContent || "").trim().replace(/^https?:\/\//i, "");
+          if (val && val !== outreachSignature.website) {
+            persistSignature({ website: val });
+          } else {
+            renderSignatureCard();
+          }
+        });
+        sigEditWebsite?.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            sigEditWebsite.blur();
+          }
+        });
+
+        sigEditRole?.addEventListener("blur", () => {
+          const val = (sigEditRole.textContent || "").trim();
+          if (val && val !== outreachSignature.role) {
+            persistSignature({ role: val });
+          } else {
+            renderSignatureCard();
+          }
+        });
+        sigEditRole?.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            sigEditRole.blur();
+          }
+        });
+
+        sigSocialBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const key = btn.getAttribute("data-sig-social");
+            const label = btn.getAttribute("data-sig-label") || "Social URL";
+            if (!key || !sigSocialBar || !sigSocialUrlInput) return;
+            activeSigSocialKey = key;
+            sigSocialBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
+            if (sigSocialBarLabel) sigSocialBarLabel.textContent = label;
+            sigSocialUrlInput.value = outreachSignature[key] || "";
+            sigSocialBar.hidden = false;
+            sigSocialUrlInput.focus();
+            sigSocialUrlInput.select();
+          });
+        });
+
+        sigSocialSaveBtn?.addEventListener("click", () => {
+          if (!activeSigSocialKey || !sigSocialUrlInput) return;
+          const nextUrl = sigSocialUrlInput.value.trim();
+          persistSignature({ [activeSigSocialKey]: nextUrl });
+          if (sigSocialBar) sigSocialBar.hidden = true;
+          sigSocialBtns.forEach((b) => b.classList.remove("is-active"));
+          activeSigSocialKey = null;
+        });
+
+        sigSocialCloseBtn?.addEventListener("click", () => {
+          if (sigSocialBar) sigSocialBar.hidden = true;
+          sigSocialBtns.forEach((b) => b.classList.remove("is-active"));
+          activeSigSocialKey = null;
+        });
+
+        renderSignatureCard();
         const signalPill = document.getElementById("outreach-signal-pill");
         const sendBtn = document.getElementById("outreach-send-btn");
         const sendLabel = document.getElementById("outreach-send-label");
@@ -1461,6 +2590,84 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
             if (dEl) dEl.textContent = vals.delta;
           });
         }
+
+        const statsPeriodDropdowns = Array.from(document.querySelectorAll(".stats-period-dropdown"));
+        const statsMonthInput = document.getElementById("stats-month-input");
+        const statsYearInput = document.getElementById("stats-year-input");
+
+        function closeAllStatsPeriodDropdowns() {
+          statsPeriodDropdowns.forEach((dd) => {
+            dd.classList.remove("is-open");
+            const trig = dd.querySelector(".stats-period-trigger");
+            const menu = dd.querySelector(".stats-period-menu");
+            if (trig) trig.setAttribute("aria-expanded", "false");
+            if (menu) {
+              menu.classList.remove("is-open");
+              menu.hidden = true;
+            }
+          });
+        }
+
+        async function loadStatsForSelectedPeriod() {
+          const month = Number(statsMonthInput?.value || 0);
+          const year = Number(statsYearInput?.value || 0);
+          if (!month || !year) return;
+          try {
+            const res = await fetch(`/api/leads/stats?year=${encodeURIComponent(year)}&month=${encodeURIComponent(month)}`);
+            const data = await res.json();
+            if (res.ok && data?.ok && data.stats) {
+              updateEmailStatsUI(data.stats);
+              const sentNote = document.querySelector('[data-stat-note="period"]');
+              if (sentNote) {
+                const now = new Date();
+                const isCur = year === now.getUTCFullYear() && month === now.getUTCMonth() + 1;
+                const mLabel = document.getElementById("stats-month-label")?.textContent || "";
+                sentNote.textContent = isCur ? "This month" : `${mLabel} ${year}`;
+              }
+            }
+          } catch {
+            // keep current UI values on transient fetch failure
+          }
+        }
+
+        statsPeriodDropdowns.forEach((dd) => {
+          const input = dd.querySelector('input[type="hidden"]');
+          const trigger = dd.querySelector(".stats-period-trigger");
+          const labelEl = dd.querySelector(".stats-period-label");
+          const menu = dd.querySelector(".stats-period-menu");
+          const options = Array.from(dd.querySelectorAll(".outreach-dropdown-option"));
+
+          trigger?.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const wasOpen = dd.classList.contains("is-open");
+            closeAllStatsPeriodDropdowns();
+            if (!wasOpen && menu && trigger) {
+              menu.hidden = false;
+              dd.classList.add("is-open");
+              trigger.setAttribute("aria-expanded", "true");
+              requestAnimationFrame(() => menu.classList.add("is-open"));
+            }
+          });
+
+          options.forEach((opt) => {
+            opt.addEventListener("click", (e) => {
+              e.stopPropagation();
+              const val = opt.getAttribute("data-period-val") || "";
+              if (input) input.value = val;
+              if (labelEl) labelEl.textContent = opt.textContent?.trim() || val;
+              options.forEach((o) => o.classList.toggle("is-selected", o === opt));
+              closeAllStatsPeriodDropdowns();
+              loadStatsForSelectedPeriod();
+            });
+          });
+        });
+
+        document.addEventListener("click", (e) => {
+          const target = e.target;
+          if (!(target instanceof Element) || !target.closest(".stats-period-dropdown")) {
+            closeAllStatsPeriodDropdowns();
+          }
+        });
 
         function buildSignalHook(lead) {
           const primarySignal = (lead.reasons && lead.reasons[0]) || "Growth Signal";
@@ -1520,12 +2727,10 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
               )
               .join("");
             tplDropdownMenu.querySelectorAll(".outreach-dropdown-option").forEach((opt) => {
-              opt.addEventListener("click", () => {
+                opt.addEventListener("click", () => {
                 const id = opt.getAttribute("data-tpl-id") || "";
                 selectTemplateById(id);
-                tplDropdownMenu.hidden = true;
-                tplDropdownTrigger?.setAttribute("aria-expanded", "false");
-                tplDropdown?.classList.remove("is-open");
+                toggleDropdownAnimated(tplDropdown, tplDropdownMenu, tplDropdownTrigger, false);
               });
             });
           }
@@ -1534,25 +2739,73 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
 
         tplDropdownTrigger?.addEventListener("click", () => {
           if (!tplDropdownMenu) return;
-          const nextOpen = tplDropdownMenu.hidden;
-          tplDropdownMenu.hidden = !nextOpen;
-          tplDropdownTrigger.setAttribute("aria-expanded", nextOpen ? "true" : "false");
-          tplDropdown?.classList.toggle("is-open", nextOpen);
+          const nextOpen = tplDropdownMenu.hidden || !tplDropdownMenu.classList.contains("is-open");
+          toggleDropdownAnimated(tplDropdown, tplDropdownMenu, tplDropdownTrigger, nextOpen);
         });
+
+        function getEmailHelpers() {
+          return window.__adaptifEmail || {
+            plainTextToRichHtml: (txt) => `<p>${String(txt || "").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>`,
+            richHtmlToPlainText: (html) => String(html || "").replace(/<[^>]+>/g, ""),
+            buildOutreachEmailHtml: ({ bodyHtml }) => bodyHtml,
+          };
+        }
+
+        function syncDrawerLayout() {
+          const isEmailOutreach = activeChannel === "email";
+          if (emailUnifiedWrap) emailUnifiedWrap.hidden = !isEmailOutreach;
+          if (whatsappWrap) whatsappWrap.hidden = isEmailOutreach;
+          if (drawerEl) {
+            drawerEl.classList.add("leads-drawer--wide");
+          }
+        }
+
+        function syncPreviewMetaAndCta() {
+          if (!activeLead) return;
+          if (toInput) {
+            toInput.value = activeLead.email || "";
+          }
+          if (previewSignalEl) {
+            previewSignalEl.textContent = (activeLead.reasons && activeLead.reasons[0]) || "Signal";
+          }
+          const ctaOn = Boolean(ctaEnabledInput?.checked);
+          const ctaLabel = (ctaLabelInput?.value || "").trim() || "Book a 15-min call";
+          const ctaUrl = (ctaUrlInput?.value || "").trim() || "https://adaptif.co/book-call";
+          if (previewCtaBtn) previewCtaBtn.classList.toggle("is-disabled-cta", !ctaOn);
+          if (previewCtaText) previewCtaText.textContent = ctaLabel;
+          if (previewCtaBtn) previewCtaBtn.setAttribute("data-cta-url", ctaUrl);
+        }
+
+        ctaEnabledInput?.addEventListener("change", syncPreviewMetaAndCta);
+        ctaLabelInput?.addEventListener("input", syncPreviewMetaAndCta);
+        ctaUrlInput?.addEventListener("input", syncPreviewMetaAndCta);
 
         function renderOutreachDraft() {
           if (!activeLead) return;
           const tpl = outreachTemplates.find((t) => t.id === templateSelect?.value) || outreachTemplates[0];
           if (!tpl) return;
-          if (subjectWrap) subjectWrap.hidden = activeChannel !== "email";
-          if (subjectInput) subjectInput.value = fillVariables(tpl.subject || "", activeLead);
-          if (bodyInput) bodyInput.value = fillVariables(tpl.body || "", activeLead);
+          const filledSubject = fillVariables(tpl.subject || "", activeLead);
+          const filledBody = fillVariables(tpl.body || "", activeLead);
+          if (subjectInput) subjectInput.value = filledSubject;
+          if (bodyInput) bodyInput.value = filledBody;
+          if (emailRteSource) {
+            const { plainTextToRichHtml } = getEmailHelpers();
+            const richHtml = plainTextToRichHtml(filledBody);
+            if (window.AdaptifRichText) {
+              window.AdaptifRichText.initAll(drawerOutreachPanel || document);
+              window.AdaptifRichText.setFieldValue(emailRteSource, richHtml);
+            } else {
+              emailRteSource.value = richHtml;
+            }
+          }
           if (sendLabel) {
-            sendLabel.textContent = activeChannel === "whatsapp" ? "Open WhatsApp & Log" : "Send & Log Email";
+            sendLabel.textContent = activeChannel === "whatsapp" ? "Send WhatsApp" : "Send Email";
           }
           if (tplEditorName) tplEditorName.value = tpl.name || "";
           if (tplEditorSubject) tplEditorSubject.value = tpl.subject || "";
           if (tplEditorBody) tplEditorBody.value = tpl.body || "";
+          syncDrawerLayout();
+          syncPreviewMetaAndCta();
         }
 
         function setDrawerTab(tab) {
@@ -1567,6 +2820,7 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
           if (drawerEyebrow) {
             drawerEyebrow.textContent = activeDrawerTab === "outreach" ? "Signal-Aware Outreach" : "Lead Technical Sheet";
           }
+          syncDrawerLayout();
         }
 
         function syncPipelineStatusPills(status) {
@@ -1592,7 +2846,22 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
           document.getElementById("drawer-email-line").textContent = lead.email || "Not found yet";
           document.getElementById("drawer-email-status").textContent = lead.emailStatus || "pending";
           document.getElementById("drawer-phone-line").textContent = lead.phone || "Not available";
-          document.getElementById("drawer-location-line").textContent = lead.location || "Unknown";
+          const locEl = document.getElementById("drawer-location-line");
+          if (locEl) {
+            const locText = (lead.location || "").trim();
+            if (locText && !/^(unknown|n\/a|-|—|remote)$/i.test(locText)) {
+              const link = document.createElement("a");
+              link.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(locText)}`;
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+              link.className = "lead-location-link";
+              link.title = `Open ${locText} in Google Maps`;
+              link.textContent = locText;
+              locEl.replaceChildren(link);
+            } else {
+              locEl.textContent = locText || "Unknown";
+            }
+          }
           document.getElementById("drawer-dept-line").textContent = lead.department || "General";
           document.getElementById("drawer-size-line").textContent = `${lead.employees || 20} employees`;
           document.getElementById("drawer-source-line").textContent = lead.source;
@@ -1639,7 +2908,9 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
           if (webBtn) webBtn.setAttribute("href", lead.domain ? `https://${lead.domain}` : "#");
 
           channelBtns.forEach((b) => {
-            b.classList.toggle("is-active", b.getAttribute("data-outreach-channel-btn") === activeChannel);
+            const isMatch = b.getAttribute("data-outreach-channel-btn") === activeChannel;
+            b.classList.toggle("is-active", isMatch);
+            b.setAttribute("aria-selected", isMatch ? "true" : "false");
           });
           syncPipelineStatusPills(lead.outreachStatus || "new");
           syncTemplateSelect();
@@ -1649,6 +2920,13 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
 
           drawerBackdrop.classList.add("is-open");
           drawerBackdrop.setAttribute("aria-hidden", "false");
+          requestAnimationFrame(() => {
+            const dTabs = drawerEl?.querySelector(".drawer-mobile-tabs");
+            const cTabs = drawerEl?.querySelector(".outreach-channel-tabs");
+            if (dTabs) delete dTabs.dataset.cmsTabsReady;
+            if (cTabs) delete cTabs.dataset.cmsTabsReady;
+            window.__adaptifInitTabs?.();
+          });
         }
 
         drawerTabBtns.forEach((btn) => {
@@ -1660,7 +2938,11 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
         channelBtns.forEach((btn) => {
           btn.addEventListener("click", () => {
             activeChannel = btn.getAttribute("data-outreach-channel-btn") === "whatsapp" ? "whatsapp" : "email";
-            channelBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
+            channelBtns.forEach((b) => {
+              const isMatch = b === btn;
+              b.classList.toggle("is-active", isMatch);
+              b.setAttribute("aria-selected", isMatch ? "true" : "false");
+            });
             syncTemplateSelect();
           });
         });
@@ -1719,27 +3001,22 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
           btn.addEventListener("click", async () => {
             if (!activeLead) return;
             const status = btn.getAttribute("data-status-val") || "new";
-            syncPipelineStatusPills(status);
-            activeLead.outreachStatus = status;
-            try {
-              const res = await fetch("/api/leads/outreach", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action: "status", leadId: activeLead.id, status }),
-              });
-              if (res.ok) {
-                const data = await res.json();
-                updateEmailStatsUI(data.stats);
-                if (outreachFeedback) outreachFeedback.textContent = `Marked ${status}`;
-              }
-            } catch {}
+            await updateLeadPipelineStatus(activeLead.id, status, { persist: true });
+            if (outreachFeedback) outreachFeedback.textContent = `Marked ${status}`;
           });
         });
 
+        function getCurrentEmailContent() {
+          const { richHtmlToPlainText } = getEmailHelpers();
+          const bodyHtml = emailRteSource?.value || "";
+          const plain = activeChannel === "email" ? richHtmlToPlainText(bodyHtml) : (bodyInput?.value || "");
+          return { bodyHtml, plain };
+        }
+
         copyMsgBtn?.addEventListener("click", () => {
           const subject = subjectInput?.value || "";
-          const body = bodyInput?.value || "";
-          const text = activeChannel === "email" && subject ? `Subject: ${subject}\n\n${body}` : body;
+          const { plain } = getCurrentEmailContent();
+          const text = activeChannel === "email" && subject ? `Subject: ${subject}\n\n${plain}` : plain;
           navigator.clipboard.writeText(text).catch(() => {});
           if (copyMsgLabel) copyMsgLabel.textContent = "Copied";
           setTimeout(() => {
@@ -1749,9 +3026,21 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
 
         sendBtn?.addEventListener("click", async () => {
           if (!activeLead) return;
+          const activeMb = outreachMailboxes.find((m) => m.id === selectedMailboxId) || outreachMailboxes[0];
+          const from = activeMb ? `${activeMb.displayName} <${activeMb.email}>` : "";
+          const to = activeChannel === "email" ? (toInput?.value || activeLead.email || "").trim() : (activeLead.email || "");
           const subject = subjectInput?.value || "";
-          const body = bodyInput?.value || "";
-          if (outreachFeedback) outreachFeedback.textContent = "Logging...";
+          const { bodyHtml, plain: body } = getCurrentEmailContent();
+          const signal = (previewSignalEl?.textContent || (activeLead.reasons && activeLead.reasons[0]) || "").trim();
+          const ctaOn = activeChannel === "email" && Boolean(ctaEnabledInput?.checked);
+          const ctaLabel = ctaOn ? (ctaLabelInput?.value || "").trim() : "";
+          const ctaUrl = ctaOn ? (ctaUrlInput?.value || "").trim() : "";
+          if (activeChannel === "email" && !to) {
+            if (outreachFeedback) outreachFeedback.textContent = "Enter a recipient email in To";
+            toInput?.focus();
+            return;
+          }
+          if (outreachFeedback) outreachFeedback.textContent = "Sending...";
           try {
             const res = await fetch("/api/leads/outreach", {
               method: "POST",
@@ -1761,32 +3050,35 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
                 leadId: activeLead.id,
                 channel: activeChannel,
                 templateId: templateSelect?.value || "",
-                to: activeLead.email || "",
+                mailboxId: selectedMailboxId,
+                from,
+                to,
                 subject,
                 body,
+                bodyHtml,
+                signal,
+                ctaLabel,
+                ctaUrl,
               }),
             });
             const data = await res.json();
             if (res.ok) {
-              activeLead.outreachStatus = data.outreachStatus || "contacted";
-              syncPipelineStatusPills(activeLead.outreachStatus);
+              const nextStatus = data.outreachStatus || "contacted";
+              updateLeadPipelineStatus(activeLead.id, nextStatus, { persist: false });
               updateEmailStatsUI(data.stats);
-              if (data.sentVia === "resend") {
-                if (outreachFeedback) outreachFeedback.textContent = "Sent via Resend & logged";
+              if (data.sentVia === "gmail" || data.sentVia === "resend") {
+                if (outreachFeedback) {
+                  outreachFeedback.textContent = `Sent to ${to} via ${data.sentVia === "gmail" ? "Gmail" : "Resend"}`;
+                }
               } else if (activeChannel === "whatsapp") {
                 const digits = (activeLead.phone || "").replace(/\D/g, "");
                 if (digits) {
                   window.open(`https://wa.me/${digits}?text=${encodeURIComponent(body)}`, "_blank", "noopener,noreferrer");
                 }
                 if (outreachFeedback) outreachFeedback.textContent = "Logged & opened WhatsApp";
-              } else {
-                if (activeLead.email) {
-                  window.location.href = `mailto:${encodeURIComponent(activeLead.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-                }
-                if (outreachFeedback) outreachFeedback.textContent = "Logged & opened Mail";
               }
             } else if (outreachFeedback) {
-              outreachFeedback.textContent = data.error || "Failed";
+              outreachFeedback.textContent = data.error || "Failed to send";
             }
           } catch {
             if (outreachFeedback) outreachFeedback.textContent = "Network error";
@@ -2510,7 +3802,7 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
   }
 
   .leads-table thead th {
-    padding: 0.78rem 0.58rem;
+    padding: 0.78rem 0.48rem;
     font-size: 0.71rem;
     font-weight: 600;
     text-transform: uppercase;
@@ -2538,10 +3830,37 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     display: none;
   }
 
+  @keyframes leadsRowCascadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .leads-row.is-cascade-in {
+    animation: leadsRowCascadeIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--row-delay, 0ms);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .leads-row.is-cascade-in {
+      animation: none;
+    }
+  }
+
   .leads-table td {
-    padding: 0.34rem 0.58rem;
+    padding: 0.34rem 0.48rem;
     vertical-align: middle;
     font-size: 0.85rem;
+  }
+
+  .leads-table th:first-child:not(.col-check),
+  .leads-table td:first-child:not(.col-check) {
+    padding-left: 1rem;
   }
 
   .lead-source-pill {
@@ -2631,34 +3950,38 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
 
   .company-favicon-wrap {
     position: relative;
-    width: 30px;
-    height: 30px;
-    border-radius: 9px;
-    border: var(--border-hairline);
-    background: rgba(255, 255, 255, 0.045);
+    width: 20px;
+    height: 20px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    overflow: hidden;
   }
 
   .company-favicon-fallback {
-    font-size: 0.76rem;
-    font-weight: 700;
-    color: var(--color-brand-cyan);
-    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    color: var(--color-text-secondary);
+  }
+
+  .company-favicon-fallback svg {
+    width: 18px;
+    height: 18px;
+    display: block;
   }
 
   .company-favicon-img {
     position: absolute;
     inset: 0;
     margin: auto;
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     object-fit: contain;
     border-radius: 4px;
-    background: rgba(4, 9, 26, 0.9);
+    background: transparent;
   }
 
   .lead-company-title {
@@ -2748,7 +4071,7 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     display: flex;
     flex-wrap: nowrap;
     gap: 0.35rem;
-    max-width: 235px;
+    max-width: 205px;
     overflow: hidden;
   }
 
@@ -2763,11 +4086,45 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     white-space: nowrap;
   }
 
+  .email-dot-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    margin: -4px;
+    border-radius: 50%;
+    cursor: help;
+    flex-shrink: 0;
+  }
+
+  .email-dot-trigger:focus-visible {
+    outline: 1px solid rgba(72, 200, 255, 0.65);
+    outline-offset: 1px;
+  }
+
   .email-dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
     flex-shrink: 0;
+  }
+
+  :global(.acd-tip-box.email-dot-tooltip) {
+    position: fixed;
+    bottom: auto;
+    left: 0;
+    top: 0;
+    width: max-content;
+    max-width: 245px;
+    padding: 7px 11px;
+    transform: translate(-50%, calc(-100% - 8px)) translateY(4px);
+    z-index: 10050;
+  }
+
+  :global(.acd-tip-box.email-dot-tooltip.is-visible) {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, calc(-100% - 8px)) translateY(0);
   }
 
   .email-dot--verified {
@@ -2786,7 +4143,7 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
   .lead-email-text {
     color: var(--color-text-primary);
     font-size: 0.81rem;
-    max-width: 155px;
+    max-width: 140px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2802,6 +4159,30 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     vertical-align: middle;
   }
 
+  .lead-location-link {
+    color: inherit;
+    text-decoration: none;
+    transition: color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .lead-location-link:hover {
+    color: var(--color-brand-cyan);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .leads-neon-link {
+    color: inherit;
+    text-decoration: none;
+    transition: color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-neon-link:hover {
+    color: var(--color-brand-cyan);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
   .lead-size-pill {
     display: inline-flex;
     align-items: center;
@@ -2814,6 +4195,80 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     font-size: 0.76rem;
     color: var(--color-text-secondary);
     white-space: nowrap;
+  }
+
+  .row-status-dropdown {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .row-status-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.22rem 0.6rem;
+    border-radius: var(--radius-pill);
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--color-text-secondary);
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .row-status-chevron {
+    width: 11px;
+    height: 11px;
+    opacity: 0.78;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .row-status-dropdown.is-open .row-status-chevron {
+    transform: rotate(180deg);
+    opacity: 1;
+  }
+
+  .row-status-trigger--new {
+    border-color: rgba(148, 163, 184, 0.24);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--color-text-secondary);
+  }
+
+  .row-status-trigger--contacted {
+    border-color: rgba(72, 200, 255, 0.36);
+    background: rgba(72, 200, 255, 0.12);
+    color: var(--color-brand-cyan);
+  }
+
+  .row-status-trigger--replied {
+    border-color: rgba(52, 211, 153, 0.38);
+    background: rgba(52, 211, 153, 0.12);
+    color: #34d399;
+  }
+
+  .row-status-trigger--interested {
+    border-color: rgba(129, 140, 248, 0.42);
+    background: rgba(129, 140, 248, 0.15);
+    color: #a5b4fc;
+  }
+
+  .row-status-trigger--bounced {
+    border-color: rgba(248, 113, 113, 0.38);
+    background: rgba(248, 113, 113, 0.12);
+    color: #fca5a5;
+  }
+
+  .row-status-trigger:hover {
+    filter: brightness(1.12);
+  }
+
+  :global(.row-status-menu) {
+    min-width: 138px;
   }
 
   .lead-actions-row {
@@ -2865,20 +4320,28 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
   }
 
   .leads-table-footer {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
     gap: 1rem;
-    flex-wrap: wrap;
     padding: 0.85rem 1rem;
     border-top: var(--border-hairline);
     font-size: 0.78rem;
     color: var(--color-text-muted);
   }
 
+  .leads-table-footer > :first-child {
+    justify-self: start;
+  }
+
+  .leads-table-footer > :last-child {
+    justify-self: end;
+  }
+
   .leads-pagination {
     display: inline-flex;
     align-items: center;
+    justify-self: center;
     gap: 0.55rem;
   }
 
@@ -2891,6 +4354,21 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     font-size: 0.78rem;
     color: var(--color-text-secondary);
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    min-width: 72px;
+    text-align: center;
+  }
+
+  @media (max-width: 720px) {
+    .leads-table-footer {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+
+    .leads-table-footer > :first-child,
+    .leads-table-footer > :last-child {
+      justify-self: center;
+    }
   }
 
   .leads-stats-section {
@@ -2904,6 +4382,65 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     align-items: flex-end;
     justify-content: space-between;
     gap: 1rem;
+    flex-wrap: wrap;
+  }
+
+  .leads-stats-period-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .stats-period-dropdown {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .stats-period-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.36rem 0.72rem;
+    border-radius: var(--radius-pill);
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--color-text-secondary);
+    font-size: 0.76rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .stats-period-trigger:hover,
+  .stats-period-dropdown.is-open .stats-period-trigger {
+    color: var(--color-brand-cyan);
+    border-color: rgba(72, 200, 255, 0.38);
+    background: rgba(72, 200, 255, 0.08);
+  }
+
+  .stats-period-dropdown.is-open .outreach-dropdown-chevron {
+    transform: rotate(180deg);
+  }
+
+  .stats-period-dropdown .stats-period-menu {
+    top: auto;
+    bottom: calc(100% + 8px);
+    left: auto;
+    right: 0;
+    min-width: 148px;
+    max-height: 290px;
+    overflow-y: auto;
+    transform-origin: bottom right;
+  }
+
+  .stats-period-dropdown .outreach-dropdown-option {
+    flex-shrink: 0;
   }
 
   .leads-stats-sub {
@@ -3029,15 +4566,288 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
   .leads-drawer {
     width: min(100%, 500px);
     height: 100%;
-    padding: 1.75rem;
+    padding: 0;
     border-radius: 0;
+    border-top: none;
+    border-right: none;
+    border-bottom: none;
     border-left: var(--border-subtle);
     display: flex;
     flex-direction: column;
-    gap: 1.35rem;
-    overflow-y: auto;
+    gap: 0;
+    overflow: hidden;
     transform: translate3d(100%, 0, 0);
-    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition:
+      transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-drawer::before {
+    display: none;
+  }
+
+  .leads-drawer .leads-drawer-head {
+    flex-shrink: 0;
+    padding: 1.35rem 1.75rem 1.1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(4, 9, 26, 0.92);
+    backdrop-filter: blur(16px);
+    z-index: 20;
+  }
+
+  .leads-drawer-head-right {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+
+  .outreach-status-block--head {
+    align-items: flex-end;
+  }
+
+  .outreach-controls-row--compact {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+
+  .outreach-controls-row--compact .outreach-template-select-wrap {
+    flex: 1;
+    min-width: 220px;
+  }
+
+  .drawer-meta-cell--full {
+    grid-column: 1 / -1;
+  }
+
+  .outreach-actions-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 15;
+    padding: 0.85rem 0 1.25rem;
+    margin-top: auto;
+    background: linear-gradient(180deg, rgba(4, 9, 26, 0.72) 0%, rgba(4, 9, 26, 0.98) 32%);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  @media (max-width: 920px) {
+    .leads-drawer .leads-drawer-head {
+      padding: 1.15rem 1.25rem 0.95rem;
+    }
+
+    .leads-drawer-head-right {
+      width: 100%;
+      justify-content: space-between;
+      margin-left: 0;
+    }
+
+    .outreach-status-block--head {
+      align-items: flex-start;
+    }
+  }
+
+  .leads-drawer.leads-drawer--wide {
+    width: min(96vw, 1140px);
+  }
+
+  .drawer-mobile-tabs {
+    display: none;
+  }
+
+  .leads-drawer-columns {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.92fr);
+    gap: 0;
+    align-items: stretch;
+  }
+
+  .leads-drawer-columns .drawer-tab-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(72, 200, 255, 0.28) transparent;
+  }
+
+  .leads-drawer-columns .drawer-tab-panel::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .leads-drawer-columns .drawer-tab-panel::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .leads-drawer-columns .drawer-tab-panel::-webkit-scrollbar-thumb {
+    background: rgba(72, 200, 255, 0.28);
+    border-radius: 999px;
+  }
+
+  .leads-drawer-columns #drawer-tab-outreach {
+    padding: 1.1rem 1.5rem 0;
+    gap: 0.85rem;
+  }
+
+  @media (min-width: 921px) {
+    .leads-drawer-columns #drawer-tab-outreach {
+      overflow: hidden;
+    }
+
+    .leads-drawer-columns #drawer-tab-outreach .outreach-email-unified {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .leads-drawer-columns #drawer-tab-outreach .outreach-email-unified[hidden],
+    .leads-drawer-columns #drawer-tab-outreach #outreach-whatsapp-wrap[hidden] {
+      display: none !important;
+    }
+
+    .leads-drawer-columns #drawer-tab-outreach #outreach-whatsapp-wrap:not([hidden]) {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .leads-drawer-columns #drawer-tab-outreach #outreach-whatsapp-wrap .outreach-textarea {
+      flex: 1;
+      min-height: 180px;
+    }
+
+    .leads-drawer-columns #drawer-tab-outreach .outreach-inbox-frame {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .leads-drawer-columns #drawer-tab-outreach .outreach-email-canvas {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 0.95rem 1rem;
+    }
+
+    .leads-drawer-columns #drawer-tab-outreach .outreach-email-card {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .leads-drawer-columns #drawer-tab-outreach .outreach-email-card-head,
+    .leads-drawer-columns #drawer-tab-outreach .outreach-email-card-cta-wrap,
+    .leads-drawer-columns #drawer-tab-outreach .outreach-email-sig-wrap {
+      flex-shrink: 0;
+    }
+
+    .leads-drawer-columns #drawer-tab-outreach .outreach-email-card-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 0.85rem 1.35rem 0.35rem;
+    }
+
+    .leads-drawer-columns #drawer-tab-outreach .outreach-email-card-body :global(.rt-wrap) {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .leads-drawer-columns #drawer-tab-outreach .outreach-email-card-body :global(.rt-editor) {
+      flex: 1;
+      min-height: 90px;
+      max-height: none;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(72, 200, 255, 0.28) rgba(255, 255, 255, 0.04);
+    }
+  }
+
+  .outreach-email-card-body :global(.rt-editor)::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .outreach-email-card-body :global(.rt-editor)::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 999px;
+  }
+
+  .outreach-email-card-body :global(.rt-editor)::-webkit-scrollbar-thumb {
+    background: rgba(72, 200, 255, 0.28);
+    border-radius: 999px;
+  }
+
+  .leads-drawer-columns #drawer-tab-sheet {
+    padding: 1.25rem 1.65rem 1.5rem 1.45rem;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  @media (min-width: 921px) {
+    .leads-drawer-columns .drawer-tab-panel[hidden] {
+      display: flex !important;
+    }
+  }
+
+  @media (max-width: 920px) {
+    .leads-drawer.leads-drawer--wide {
+      width: min(100%, 640px);
+    }
+
+    .drawer-mobile-tabs {
+      display: inline-flex;
+      width: calc(100% - 2.5rem);
+      margin: 0.85rem 1.25rem 0;
+      flex-shrink: 0;
+    }
+
+    .drawer-mobile-tabs .cms-tab-btn {
+      flex: 1;
+      justify-content: center;
+    }
+
+    .leads-drawer-columns {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    .leads-drawer-columns .drawer-tab-panel {
+      height: auto;
+      overflow: visible;
+    }
+
+    .leads-drawer-columns #drawer-tab-outreach {
+      padding: 1rem 1.25rem 0;
+    }
+
+    .leads-drawer-columns #drawer-tab-sheet {
+      padding: 1rem 1.25rem 1.5rem;
+      border-left: none;
+    }
   }
 
   .leads-drawer-backdrop.is-open .leads-drawer {
@@ -3456,6 +5266,21 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     position: relative;
   }
 
+  .outreach-controls-row.outreach-controls-row--compact {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: nowrap;
+  }
+
+  .outreach-controls-row.outreach-controls-row--compact .outreach-template-select-wrap {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+  }
+
   .col-filter-dropdown {
     position: relative;
     display: inline-flex;
@@ -3517,6 +5342,12 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
 
   :global(.col-filter-menu[hidden]) {
     display: none;
+  }
+
+  :global(.col-filter-menu.outreach-dropdown-menu.is-open) {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
   }
 
   :global(.col-filter-menu .outreach-dropdown-option) {
@@ -3604,13 +5435,26 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     background: rgba(6, 12, 28, 0.97);
     box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
     backdrop-filter: blur(16px);
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+    transform-origin: top center;
+    pointer-events: none;
+    transition:
+      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-dropdown-menu.is-open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
   }
 
   .outreach-dropdown-menu[hidden] {
     display: none;
   }
 
-  .outreach-dropdown-option {
+  .outreach-dropdown-menu :global(.outreach-dropdown-option) {
     width: 100%;
     text-align: left;
     padding: 0.45rem 0.65rem;
@@ -3626,12 +5470,12 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .outreach-dropdown-option:hover {
+  .outreach-dropdown-menu :global(.outreach-dropdown-option:hover) {
     background: rgba(255, 255, 255, 0.05);
     color: var(--color-text-primary);
   }
 
-  .outreach-dropdown-option.is-selected {
+  .outreach-dropdown-menu :global(.outreach-dropdown-option.is-selected) {
     background: rgba(72, 200, 255, 0.14);
     border-color: rgba(72, 200, 255, 0.3);
     color: var(--color-brand-cyan);
@@ -3675,6 +5519,10 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     gap: 0.35rem;
   }
 
+  .outreach-field[hidden] {
+    display: none;
+  }
+
   .outreach-input,
   .outreach-textarea {
     width: 100%;
@@ -3697,6 +5545,10 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
     scrollbar-color: rgba(72, 200, 255, 0.3) rgba(255, 255, 255, 0.04);
   }
 
+  .outreach-textarea[hidden] {
+    display: none;
+  }
+
   .outreach-textarea::-webkit-scrollbar,
   .leads-drawer::-webkit-scrollbar {
     width: 6px;
@@ -3717,6 +5569,838 @@ function getScoreTier(score: number): "high" | "mid" | "low" {
   .outreach-input:focus,
   .outreach-textarea:focus {
     border-color: rgba(72, 200, 255, 0.45);
+  }
+
+  .outreach-email-unified {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .outreach-email-unified[hidden] {
+    display: none;
+  }
+
+  .outreach-inbox-chrome-hint {
+    font-size: 0.68rem;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  .outreach-inbox-inline-input {
+    width: 100%;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font-family: inherit;
+    font-size: 0.9rem;
+    padding: 0.22rem 0.48rem;
+    margin: -0.22rem -0.48rem;
+    outline: none;
+    transition:
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      background 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-inbox-inline-input:hover {
+    background: rgba(255, 255, 255, 0.035);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .outreach-inbox-inline-input:focus {
+    background: rgba(5, 11, 26, 0.88);
+    border-color: rgba(72, 200, 255, 0.45);
+    color: var(--color-text-primary);
+  }
+
+  .outreach-inbox-inline-subject {
+    color: var(--color-text-primary);
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+
+  .outreach-email-canvas {
+    background: #071124;
+    padding: 1.35rem 1rem 1.35rem;
+  }
+
+  .outreach-email-card {
+    max-width: 560px;
+    margin: 0 auto;
+    background: #04091a;
+    border: 1px solid rgba(72, 200, 255, 0.24);
+    border-radius: 18px;
+    overflow: hidden;
+  }
+
+  .outreach-email-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.2rem 1.5rem 0.95rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .outreach-email-card-signal {
+    display: inline-block;
+    padding: 0.24rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(72, 200, 255, 0.12);
+    border: 1px solid rgba(72, 200, 255, 0.32);
+    color: #48C8FF;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    outline: none;
+    cursor: text;
+    transition: background 150ms ease, border-color 150ms ease;
+  }
+
+  .outreach-email-card-signal:hover,
+  .outreach-email-card-signal:focus {
+    background: rgba(72, 200, 255, 0.2);
+    border-color: rgba(72, 200, 255, 0.55);
+  }
+
+  .outreach-email-card-logo {
+    display: block;
+    width: 94px;
+    height: auto;
+  }
+
+  .outreach-email-card-body {
+    padding: 1.15rem 1.5rem 0.45rem;
+  }
+
+  .outreach-email-card-body :global(.rt-wrap) {
+    border: 1px solid transparent !important;
+    border-radius: 10px;
+    background: transparent !important;
+    transition:
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      background 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-email-card-body :global(.rt-wrap:hover) {
+    border-color: rgba(72, 200, 255, 0.18) !important;
+    background: rgba(255, 255, 255, 0.015) !important;
+  }
+
+  .outreach-email-card-body :global(.rt-wrap:focus-within) {
+    border-color: rgba(72, 200, 255, 0.38) !important;
+    background: rgba(255, 255, 255, 0.02) !important;
+  }
+
+  .outreach-email-card-body :global(.rt-editor) {
+    min-height: 180px;
+    padding: 0.45rem 0.55rem;
+    font-size: 0.92rem;
+    line-height: 1.65;
+    color: #e2e8f0 !important;
+    background: transparent !important;
+  }
+
+  .outreach-email-card-body :global(.rt-editor b),
+  .outreach-email-card-body :global(.rt-editor strong) {
+    color: #ffffff !important;
+  }
+
+  .outreach-email-card-body :global(.rt-editor a) {
+    color: #48C8FF !important;
+  }
+
+  .outreach-email-card-cta-wrap {
+    margin: 1.15rem 0 0.5rem;
+  }
+
+  .outreach-email-card-cta-wrap[hidden] {
+    display: none;
+  }
+
+  .outreach-email-card-cta {
+    display: inline-block;
+    border: none;
+    background: #48C8FF;
+    color: #02050e;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 0.86rem;
+    line-height: 1;
+    text-decoration: none;
+    padding: 0.78rem 1.45rem;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1), filter 170ms cubic-bezier(0.22, 1, 0.36, 1), opacity 170ms ease;
+  }
+
+  .outreach-email-card-cta.is-disabled-cta {
+    opacity: 0.45;
+  }
+
+  .outreach-cta-popover {
+    margin-top: 0.75rem;
+    padding: 0.8rem;
+    border-radius: 12px;
+    border: 1px solid rgba(72, 200, 255, 0.28);
+    background: rgba(6, 12, 28, 0.96);
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .outreach-cta-popover[hidden] {
+    display: none;
+  }
+
+  .outreach-cta-popover-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    gap: 0.55rem;
+  }
+
+  .outreach-cta-popover-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+
+  .outreach-cta-done-btn {
+    padding: 0.36rem 0.75rem;
+    font-size: 0.74rem;
+    white-space: nowrap;
+  }
+
+  .outreach-email-card-cta:hover {
+    filter: brightness(1.06);
+  }
+
+  .outreach-email-sig-wrap {
+    padding: 1rem 1.35rem 1.4rem;
+  }
+
+  .outreach-sig-editable {
+    border-radius: 6px;
+    outline: none;
+    cursor: text;
+    transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-sig-editable:hover {
+    background: rgba(72, 200, 255, 0.09);
+  }
+
+  .outreach-sig-editable:focus {
+    background: rgba(72, 200, 255, 0.14);
+    box-shadow: 0 0 0 1px rgba(72, 200, 255, 0.42);
+    padding-inline: 4px;
+  }
+
+  .outreach-sig-social-btn {
+    border: 1px solid transparent;
+    background: transparent;
+    padding: 4px;
+    margin: -4px;
+    border-radius: 7px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-sig-social-btn:hover,
+  .outreach-sig-social-btn.is-active {
+    background: rgba(72, 200, 255, 0.16);
+    border-color: rgba(72, 200, 255, 0.4);
+  }
+
+  .outreach-sig-social-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-top: 0.65rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: 10px;
+    border: 1px solid rgba(72, 200, 255, 0.3);
+    background: rgba(4, 9, 26, 0.92);
+  }
+
+  .outreach-sig-social-bar[hidden] {
+    display: none;
+  }
+
+  .outreach-sig-social-label {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--color-brand-cyan);
+    white-space: nowrap;
+  }
+
+  .outreach-sig-social-input {
+    padding: 0.34rem 0.55rem;
+    font-size: 0.76rem;
+  }
+
+  .outreach-sig-social-save,
+  .outreach-sig-social-close {
+    padding: 0.34rem 0.6rem;
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+
+  /* Connected Mailboxes Dropdown & Modal */
+  .from-mailbox-dropdown {
+    position: relative;
+    width: 100%;
+  }
+
+  .from-mailbox-trigger {
+    padding: 0.24rem 0.55rem;
+    margin: -0.24rem -0.55rem;
+    border-color: transparent;
+    background: transparent;
+    font-size: 0.9rem;
+    min-height: 0;
+  }
+
+  .from-mailbox-trigger:hover,
+  .from-mailbox-dropdown.is-open .from-mailbox-trigger {
+    background: rgba(72, 200, 255, 0.08);
+    border-color: rgba(72, 200, 255, 0.3);
+  }
+
+  .from-mailbox-menu {
+    left: -0.55rem;
+    right: -0.55rem;
+    background: #060c1c;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-option) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    width: 100%;
+    padding: 0.48rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-option:hover) {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--color-text-primary);
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-option.is-selected) {
+    background: rgba(72, 200, 255, 0.14);
+    border-color: rgba(72, 200, 255, 0.3);
+    color: var(--color-brand-cyan);
+    font-weight: 600;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-option-main) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-option-badge) {
+    font-size: 0.66rem;
+    padding: 0.14rem 0.45rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-divider) {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.08);
+    margin: 0.2rem 0.25rem;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-add-btn) {
+    width: 100%;
+    padding: 0.48rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    color: var(--color-brand-cyan);
+    font-weight: 600;
+    font-size: 0.82rem;
+    background: rgba(72, 200, 255, 0.08);
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    cursor: pointer;
+    transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-add-btn:hover) {
+    background: rgba(72, 200, 255, 0.18);
+  }
+
+  .mailbox-modal {
+    width: min(94vw, 520px);
+    display: flex;
+    flex-direction: column;
+    gap: 0.95rem;
+  }
+
+  .mailbox-cms-tabs {
+    width: 100%;
+    display: flex;
+  }
+
+  .mailbox-cms-tabs .cms-tab-btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .mailbox-animated-section {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .mailbox-animated-section[data-open="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  .mailbox-animated-inner {
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  :global(.adaptif-global-tooltip) {
+    z-index: 10050;
+  }
+
+  .outreach-inbox-meta {
+    gap: 0.74rem;
+    padding: 0.95rem 1.05rem;
+    font-size: 0.9rem;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-row) {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-row-actions) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    flex-shrink: 0;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-icon-btn) {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--color-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-icon-btn svg) {
+    width: 13px;
+    height: 13px;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-icon-btn:hover) {
+    background: rgba(72, 200, 255, 0.14);
+    border-color: rgba(72, 200, 255, 0.28);
+    color: var(--color-text-primary);
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-icon-btn.is-danger:hover) {
+    background: rgba(248, 113, 113, 0.14);
+    border-color: rgba(248, 113, 113, 0.35);
+    color: #f87171;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-edit-row) {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-edit-input) {
+    padding: 0.34rem 0.55rem;
+    font-size: 0.78rem;
+  }
+
+  .from-mailbox-menu :global(.from-mailbox-edit-save),
+  .from-mailbox-menu :global(.from-mailbox-edit-cancel) {
+    padding: 0.32rem 0.55rem;
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+
+  .outreach-label-with-tip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+  }
+
+  .outreach-inbox-meta-row {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+
+  .outreach-inbox-meta-key {
+    font-size: 0.72rem;
+  }
+
+  .mailbox-guide-card {
+    padding: 0.85rem 1rem;
+    border-radius: 12px;
+    border: 1px solid rgba(72, 200, 255, 0.2);
+    background: rgba(72, 200, 255, 0.05);
+  }
+
+  .mailbox-guide-card[hidden] {
+    display: none;
+  }
+
+  .mailbox-guide-title {
+    margin: 0 0 0.45rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--color-text-primary);
+  }
+
+  .mailbox-guide-steps {
+    margin: 0;
+    padding-left: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.76rem;
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+  }
+
+  .mailbox-guide-link {
+    color: var(--color-brand-cyan);
+    text-decoration: underline;
+    font-weight: 600;
+  }
+
+  .mailbox-form-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .mailbox-modal-foot {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .outreach-email-sig-card {
+    max-width: 460px;
+    display: grid;
+    grid-template-columns: 44% 56%;
+    align-items: center;
+    border-radius: 16px;
+    border: 1px solid rgba(72, 200, 255, 0.58);
+    background-color: #091e33;
+    background-image:
+      radial-gradient(circle at 22% 28%, rgba(72, 200, 255, 0.16) 0%, transparent 48%),
+      radial-gradient(circle at 78% 22%, rgba(72, 200, 255, 0.12) 0%, transparent 42%),
+      radial-gradient(1px 1px at 14% 22%, rgba(255, 255, 255, 0.45) 50%, transparent 100%),
+      radial-gradient(1px 1px at 38% 72%, rgba(255, 255, 255, 0.35) 50%, transparent 100%),
+      radial-gradient(1px 1px at 66% 64%, rgba(255, 255, 255, 0.35) 50%, transparent 100%),
+      radial-gradient(1px 1px at 86% 36%, rgba(255, 255, 255, 0.45) 50%, transparent 100%),
+      linear-gradient(135deg, #0b233b 0%, #07192c 55%, #0c2238 100%);
+    box-shadow: 0 0 18px rgba(72, 200, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .outreach-email-sig-left {
+    padding: 1.15rem 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .outreach-email-sig-logo {
+    display: block;
+    width: 136px;
+    max-width: 100%;
+    height: auto;
+  }
+
+  .outreach-email-sig-right {
+    padding: 1rem 1.15rem 1rem 1.25rem;
+    border-left: 1.5px dotted rgba(72, 200, 255, 0.75);
+  }
+
+  .outreach-email-sig-name {
+    margin: 0 0 0.2rem;
+    font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+    font-size: 1.72rem;
+    line-height: 1.06;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .outreach-email-sig-first {
+    color: #48C8FF;
+    font-style: italic;
+    text-shadow: 0 0 14px rgba(72, 200, 255, 0.45);
+  }
+
+  .outreach-email-sig-last {
+    color: #f8fafc;
+  }
+
+  .outreach-email-sig-site {
+    margin: 0 0 0.12rem;
+    font-size: 0.78rem;
+    color: #cbd5e1;
+  }
+
+  .outreach-email-sig-role {
+    margin: 0 0 0.55rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: 0.02em;
+  }
+
+  .outreach-email-sig-socials {
+    display: flex;
+    align-items: center;
+    gap: 0.72rem;
+  }
+
+  .outreach-email-sig-socials img {
+    display: block;
+  }
+
+  .outreach-email-canvas-footer {
+    margin: 0.85rem 0 0;
+    text-align: center;
+    font-size: 0.68rem;
+    color: #475569;
+  }
+
+  @media (max-width: 480px) {
+    .outreach-inbox-chrome-hint {
+      display: none;
+    }
+
+    .outreach-email-canvas {
+      padding: 1rem 0.85rem 1.2rem;
+    }
+
+    .outreach-email-sig-left {
+      padding: 0.9rem 0.65rem;
+    }
+
+    .outreach-email-sig-logo {
+      width: 104px;
+    }
+
+    .outreach-email-sig-right {
+      padding: 0.85rem 0.85rem 0.85rem 0.95rem;
+    }
+
+    .outreach-email-sig-name {
+      font-size: 1.38rem;
+      white-space: normal;
+    }
+  }
+
+  .outreach-cta-config {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.75rem;
+    border-radius: 12px;
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .outreach-cta-config[hidden] {
+    display: none;
+  }
+
+  .outreach-cta-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .outreach-custom-check {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+  }
+
+  .outreach-custom-check-box {
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(5, 11, 26, 0.8);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #02050e;
+    transition:
+      background 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-custom-check-box svg {
+    width: 11px;
+    height: 11px;
+    opacity: 0;
+    transform: scale(0.75);
+    transition:
+      opacity 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-custom-check:checked + .outreach-custom-check-box {
+    background: var(--color-brand-cyan);
+    border-color: var(--color-brand-cyan);
+  }
+
+  .outreach-custom-check:checked + .outreach-custom-check-box svg {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .outreach-cta-inputs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 0.5rem;
+  }
+
+  .outreach-cta-inputs[hidden] {
+    display: none;
+  }
+
+  .outreach-inbox-frame {
+    border-radius: 14px;
+    border: 1px solid rgba(72, 200, 255, 0.22);
+    background: #02050e;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .outreach-inbox-chrome {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.55rem 0.85rem;
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .outreach-inbox-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+  }
+
+  .outreach-inbox-dots span {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  .outreach-inbox-chrome-title {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .outreach-inbox-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0.7rem 0.9rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(4, 9, 26, 0.65);
+    font-size: 0.76rem;
+  }
+
+  .outreach-inbox-meta-row {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr);
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .outreach-inbox-meta-key {
+    color: var(--color-text-muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: 0.66rem;
+  }
+
+  .outreach-inbox-meta-val {
+    color: var(--color-text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .outreach-inbox-meta-subject {
+    color: var(--color-text-primary);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .outreach-email-preview-frame {
+    width: 100%;
+    height: 460px;
+    border: none;
+    background: #010307;
+    display: block;
   }
 
   .outreach-actions-bar {

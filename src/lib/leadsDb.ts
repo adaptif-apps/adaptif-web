@@ -569,11 +569,7 @@ export const DEFAULT_OUTREACH_TEMPLATES: OutreachTemplate[] = [
 
 At Adaptif, we embed directly with teams like {{company}} as a senior design & conversion partner, shipping high-impact landing pages, product visuals, and brand systems in days without full-time hiring overhead.
 
-Worth sending over 2 quick visual ideas we spotted on {{domain}}?
-
-Best,
-Nestor
-Adaptif Studio`,
+Worth sending over 2 quick visual ideas we spotted on {{domain}}?`,
   },
   {
     id: "tpl-exec-direct",
@@ -584,10 +580,7 @@ Adaptif Studio`,
 
 Saw {{company}} is navigating {{signal}} right now. {{signal_hook}}
 
-We help {{role}}s turn brand and landing UX into measurable pipeline fast, without agency bloat. Open to a 10-minute look at what we'd prioritize first?
-
-Best,
-Nestor`,
+We help {{role}}s turn brand and landing UX into measurable pipeline fast, without agency bloat. Open to a 10-minute look at what we'd prioritize first?`,
   },
   {
     id: "tpl-wa-signal",
@@ -639,6 +632,220 @@ export async function saveOutreachTemplates(templates: OutreachTemplate[]): Prom
   return clean;
 }
 
+export interface OutreachSignature {
+  name: string;
+  website: string;
+  role: string;
+  instagramUrl: string;
+  facebookUrl: string;
+  xUrl: string;
+  behanceUrl: string;
+}
+
+export const DEFAULT_OUTREACH_SIGNATURE: OutreachSignature = {
+  name: "Valentina Lugo",
+  website: "adaptif-lab.com",
+  role: "CEO",
+  instagramUrl: "https://www.instagram.com/adaptif.lab/",
+  facebookUrl: "https://www.facebook.com/adaptif.lab/",
+  xUrl: "https://x.com/adaptif_lab",
+  behanceUrl: "https://www.behance.net/adaptif-lab",
+};
+
+const SIGNATURE_KEY = "adaptif_leads_outreach_signature";
+
+export async function getOutreachSignature(): Promise<OutreachSignature> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT value FROM site_settings WHERE key = ${SIGNATURE_KEY} LIMIT 1
+  `;
+  const val = rows[0]?.value as Partial<OutreachSignature> | undefined;
+  if (val && typeof val === "object") {
+    return {
+      name: String(val.name || DEFAULT_OUTREACH_SIGNATURE.name).trim() || DEFAULT_OUTREACH_SIGNATURE.name,
+      website: String(val.website || DEFAULT_OUTREACH_SIGNATURE.website).trim() || DEFAULT_OUTREACH_SIGNATURE.website,
+      role: String(val.role || DEFAULT_OUTREACH_SIGNATURE.role).trim() || DEFAULT_OUTREACH_SIGNATURE.role,
+      instagramUrl: String(val.instagramUrl ?? DEFAULT_OUTREACH_SIGNATURE.instagramUrl).trim(),
+      facebookUrl: String(val.facebookUrl ?? DEFAULT_OUTREACH_SIGNATURE.facebookUrl).trim(),
+      xUrl: String(val.xUrl ?? DEFAULT_OUTREACH_SIGNATURE.xUrl).trim(),
+      behanceUrl: String(val.behanceUrl ?? DEFAULT_OUTREACH_SIGNATURE.behanceUrl).trim(),
+    };
+  }
+  return { ...DEFAULT_OUTREACH_SIGNATURE };
+}
+
+export async function saveOutreachSignature(sig: Partial<OutreachSignature>): Promise<OutreachSignature> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const current = await getOutreachSignature();
+  const clean: OutreachSignature = {
+    name: String(sig.name ?? current.name).trim() || DEFAULT_OUTREACH_SIGNATURE.name,
+    website: String(sig.website ?? current.website).trim() || DEFAULT_OUTREACH_SIGNATURE.website,
+    role: String(sig.role ?? current.role).trim() || DEFAULT_OUTREACH_SIGNATURE.role,
+    instagramUrl: String(sig.instagramUrl ?? current.instagramUrl).trim(),
+    facebookUrl: String(sig.facebookUrl ?? current.facebookUrl).trim(),
+    xUrl: String(sig.xUrl ?? current.xUrl).trim(),
+    behanceUrl: String(sig.behanceUrl ?? current.behanceUrl).trim(),
+  };
+
+  await sql`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES (${SIGNATURE_KEY}, ${JSON.stringify(clean)}::jsonb, NOW())
+    ON CONFLICT (key)
+    DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+  `;
+  return clean;
+}
+
+export interface OutreachMailbox {
+  id: string;
+  displayName: string;
+  email: string;
+  provider: "gmail" | "resend";
+  appPassword?: string;
+  resendApiKey?: string;
+  createdAt: string;
+}
+
+export interface OutreachMailboxPublic {
+  id: string;
+  displayName: string;
+  email: string;
+  provider: "gmail" | "resend";
+  createdAt: string;
+}
+
+const MAILBOXES_KEY = "adaptif_leads_outreach_mailboxes";
+
+function toPublicMailbox(m: OutreachMailbox): OutreachMailboxPublic {
+  return {
+    id: m.id,
+    displayName: m.displayName,
+    email: m.email,
+    provider: m.provider,
+    createdAt: m.createdAt,
+  };
+}
+
+export async function getOutreachMailboxesWithSecrets(): Promise<OutreachMailbox[]> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT value FROM site_settings WHERE key = ${MAILBOXES_KEY} LIMIT 1
+  `;
+  const val = rows[0]?.value;
+  if (Array.isArray(val) && val.length > 0) {
+    return val.map((m: any, idx: number) => ({
+      id: String(m?.id || `mb-${idx}`),
+      displayName: String(m?.displayName || "Valentina Lugo").trim() || "Valentina Lugo",
+      email: String(m?.email || "").trim(),
+      provider: m?.provider === "resend" ? "resend" : "gmail",
+      appPassword: m?.appPassword ? String(m.appPassword) : undefined,
+      resendApiKey: m?.resendApiKey ? String(m.resendApiKey) : undefined,
+      createdAt: String(m?.createdAt || new Date().toISOString()),
+    }));
+  }
+
+  // Auto-seed from env if configured so existing setups work immediately
+  const envGmailUser = String(process.env.GMAIL_USER || import.meta.env.GMAIL_USER || "").trim();
+  const envGmailPass = String(process.env.GMAIL_APP_PASSWORD || import.meta.env.GMAIL_APP_PASSWORD || "").trim();
+  const envResendKey = String(process.env.RESEND_API_KEY || import.meta.env.RESEND_API_KEY || "").trim();
+  const seeded: OutreachMailbox[] = [];
+  if (envGmailUser && envGmailPass) {
+    seeded.push({
+      id: "mb-env-gmail",
+      displayName: "Valentina Lugo",
+      email: envGmailUser,
+      provider: "gmail",
+      appPassword: envGmailPass,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  if (envResendKey) {
+    seeded.push({
+      id: "mb-env-resend",
+      displayName: "Valentina Lugo",
+      email: "hello@adaptif-lab.com",
+      provider: "resend",
+      resendApiKey: envResendKey,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  return seeded;
+}
+
+export async function getOutreachMailboxes(): Promise<OutreachMailboxPublic[]> {
+  const list = await getOutreachMailboxesWithSecrets();
+  return list.map(toPublicMailbox);
+}
+
+export async function saveOutreachMailbox(input: {
+  displayName: string;
+  email: string;
+  provider: "gmail" | "resend";
+  appPassword?: string;
+  resendApiKey?: string;
+}): Promise<OutreachMailboxPublic[]> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const existing = await getOutreachMailboxesWithSecrets();
+  const email = String(input.email || "").trim().toLowerCase();
+  const displayName = String(input.displayName || "").trim() || "Valentina Lugo";
+  const provider = input.provider === "resend" ? "resend" : "gmail";
+
+  const withoutDup = existing.filter((m) => m.email.toLowerCase() !== email);
+  const nextItem: OutreachMailbox = {
+    id: `mb-${Date.now().toString(36)}`,
+    displayName,
+    email,
+    provider,
+    appPassword: provider === "gmail" ? String(input.appPassword || "").replace(/\s+/g, "") : undefined,
+    resendApiKey: provider === "resend" ? String(input.resendApiKey || "").trim() : undefined,
+    createdAt: new Date().toISOString(),
+  };
+
+  const updated = [nextItem, ...withoutDup].slice(0, 20);
+  await sql`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES (${MAILBOXES_KEY}, ${JSON.stringify(updated)}::jsonb, NOW())
+    ON CONFLICT (key)
+    DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+  `;
+  return updated.map(toPublicMailbox);
+}
+
+export async function updateOutreachMailboxName(id: string, displayName: string): Promise<OutreachMailboxPublic[]> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const existing = await getOutreachMailboxesWithSecrets();
+  const cleanName = String(displayName || "").trim();
+  if (!cleanName) return existing.map(toPublicMailbox);
+
+  const updated = existing.map((m) => (m.id === id ? { ...m, displayName: cleanName } : m));
+  await sql`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES (${MAILBOXES_KEY}, ${JSON.stringify(updated)}::jsonb, NOW())
+    ON CONFLICT (key)
+    DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+  `;
+  return updated.map(toPublicMailbox);
+}
+
+export async function deleteOutreachMailbox(id: string): Promise<OutreachMailboxPublic[]> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const existing = await getOutreachMailboxesWithSecrets();
+  const updated = existing.filter((m) => m.id !== id);
+  await sql`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES (${MAILBOXES_KEY}, ${JSON.stringify(updated)}::jsonb, NOW())
+    ON CONFLICT (key)
+    DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+  `;
+  return updated.map(toPublicMailbox);
+}
+
 export interface OutreachStats {
   sent: number;
   delivered: number;
@@ -648,24 +855,52 @@ export interface OutreachStats {
   bounced: number;
 }
 
-export async function getOutreachStats(): Promise<OutreachStats> {
+export async function getOutreachStats(options?: {
+  year?: number;
+  month?: number;
+}): Promise<OutreachStats> {
   await ensureLeadsSchema();
   const sql = getSql();
+  const now = new Date();
+  const currentYear = now.getUTCFullYear();
+  const currentMonth = now.getUTCMonth() + 1;
+  const year =
+    options?.year && Number.isInteger(options.year) && options.year >= 2020 && options.year <= 2100
+      ? options.year
+      : currentYear;
+  const month =
+    options?.month && Number.isInteger(options.month) && options.month >= 1 && options.month <= 12
+      ? options.month
+      : currentMonth;
+  const isCurrentMonth = year === currentYear && month === currentMonth;
+  const startIso = new Date(Date.UTC(year, month - 1, 1)).toISOString();
+  const endIso = new Date(Date.UTC(year, month, 1)).toISOString();
+
   const logRows = await sql`
     SELECT
       COUNT(*) FILTER (WHERE channel = 'email')::int AS email_sent,
       COUNT(*) FILTER (WHERE channel = 'email' AND status != 'bounced')::int AS email_delivered
     FROM adaptif_outreach_logs
-    WHERE created_at >= date_trunc('month', NOW())
+    WHERE created_at >= ${startIso}::timestamptz AND created_at < ${endIso}::timestamptz
   `;
-  const leadRows = await sql`
-    SELECT
-      COUNT(*) FILTER (WHERE outreach_status IN ('contacted', 'replied', 'interested'))::int AS contacted_total,
-      COUNT(*) FILTER (WHERE outreach_status IN ('replied', 'interested'))::int AS replied_total,
-      COUNT(*) FILTER (WHERE outreach_status = 'interested')::int AS interested_total,
-      COUNT(*) FILTER (WHERE outreach_status = 'bounced')::int AS bounced_total
-    FROM adaptif_leads
-  `;
+  const leadRows = isCurrentMonth
+    ? await sql`
+        SELECT
+          COUNT(*) FILTER (WHERE outreach_status IN ('contacted', 'replied', 'interested'))::int AS contacted_total,
+          COUNT(*) FILTER (WHERE outreach_status IN ('replied', 'interested'))::int AS replied_total,
+          COUNT(*) FILTER (WHERE outreach_status = 'interested')::int AS interested_total,
+          COUNT(*) FILTER (WHERE outreach_status = 'bounced')::int AS bounced_total
+        FROM adaptif_leads
+      `
+    : await sql`
+        SELECT
+          COUNT(*) FILTER (WHERE outreach_status IN ('contacted', 'replied', 'interested'))::int AS contacted_total,
+          COUNT(*) FILTER (WHERE outreach_status IN ('replied', 'interested'))::int AS replied_total,
+          COUNT(*) FILTER (WHERE outreach_status = 'interested')::int AS interested_total,
+          COUNT(*) FILTER (WHERE outreach_status = 'bounced')::int AS bounced_total
+        FROM adaptif_leads
+        WHERE updated_at >= ${startIso}::timestamptz AND updated_at < ${endIso}::timestamptz
+      `;
 
   const sent = Math.max(
     Number(logRows[0]?.email_sent ?? 0),

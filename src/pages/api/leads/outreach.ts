@@ -1,6 +1,42 @@
 import type { APIRoute } from "astro";
+import fs from "node:fs";
+import path from "node:path";
+import nodemailer from "nodemailer";
 import type { LeadOutreachStatus } from "../../../data/leadsSample";
-import { recordOutreachEvent, updateLeadOutreachStatus } from "../../../lib/leadsDb";
+import {
+  getOutreachMailboxesWithSecrets,
+  getOutreachSignature,
+  recordOutreachEvent,
+  updateLeadOutreachStatus,
+} from "../../../lib/leadsDb";
+import { buildOutreachEmailHtml, plainTextToRichHtml } from "../../../lib/leadsEmailTemplate";
+import { renderSignatureNamePng } from "../../../lib/renderSignatureNamePng";
+
+function getEmailCidAttachments() {
+  const files = [
+    { file: "adaptif-logo.png", cid: "adaptif-logo" },
+    { file: "icon-ig.png", cid: "adaptif-icon-ig" },
+    { file: "icon-fb.png", cid: "adaptif-icon-fb" },
+    { file: "icon-x.png", cid: "adaptif-icon-x" },
+    { file: "icon-be.png", cid: "adaptif-icon-be" },
+  ];
+  const attachments: Array<{ filename: string; buffer: Buffer; base64: string; cid: string }> = [];
+  for (const item of files) {
+    try {
+      const fullPath = path.join(process.cwd(), "public", "email", item.file);
+      const buffer = fs.readFileSync(fullPath);
+      attachments.push({
+        filename: item.file,
+        buffer,
+        base64: buffer.toString("base64"),
+        cid: item.cid,
+      });
+    } catch {
+      // Skip missing asset
+    }
+  }
+  return attachments;
+}
 
 export const prerender = false;
 
@@ -37,34 +73,173 @@ export const POST: APIRoute = async ({ request }) => {
 
     const channel = payload?.channel === "whatsapp" ? "whatsapp" : "email";
     const templateId = String(payload?.templateId || "");
+    const mailboxId = String(payload?.mailboxId || "").trim();
+    const fromOverride = String(payload?.from || "").trim();
     const to = String(payload?.to || "").trim();
     const subject = String(payload?.subject || "").trim();
     const body = String(payload?.body || "").trim();
+    const bodyHtmlRaw = String(payload?.bodyHtml || "").trim();
+    const signal = String(payload?.signal || "").trim();
+    const ctaLabel = String(payload?.ctaLabel || "").trim();
+    const ctaUrl = String(payload?.ctaUrl || "").trim();
 
-    let sentVia: "resend" | "mailto" | "whatsapp" = channel === "whatsapp" ? "whatsapp" : "mailto";
-    const resendKey = process.env.RESEND_API_KEY || import.meta.env.RESEND_API_KEY;
-    const resendFrom = process.env.RESEND_FROM_EMAIL || import.meta.env.RESEND_FROM_EMAIL || "Nestor <hello@adaptif.studio>";
+    let sentVia: "gmail" | "resend" | "whatsapp" = "whatsapp";
 
-    if (channel === "email" && resendKey && to && subject && body) {
-      try {
-        const res = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: resendFrom,
-            to: [to],
+    if (channel === "email") {
+      if (!to || !subject || !(body || bodyHtmlRaw)) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: "Recipient, subject, and message body are required",
+          }),
+          { status: 400, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      const mailboxes = await getOutreachMailboxesWithSecrets();
+      const selectedMailbox =
+        (mailboxId ? mailboxes.find((m) => m.id === mailboxId) : undefined) ||
+        mailboxes[0];
+
+      const gmailUser =
+        selectedMailbox?.provider === "gmail"
+          ? selectedMailbox.email
+          : String(process.env.GMAIL_USER || import.meta.env.GMAIL_USER || "").trim();
+      const gmailPass =
+        selectedMailbox?.provider === "gmail"
+          ? selectedMailbox.appPassword || ""
+          : String(process.env.GMAIL_APP_PASSWORD || import.meta.env.GMAIL_APP_PASSWORD || "").trim();
+      const resendKey =
+        selectedMailbox?.provider === "resend"
+          ? selectedMailbox.resendApiKey || ""
+          : String(process.env.RESEND_API_KEY || import.meta.env.RESEND_API_KEY || "").trim();
+
+      const effectiveFrom = selectedMailbox
+        ? `${selectedMailbox.displayName} <${selectedMailbox.email}>`
+        : fromOverride || (gmailUser ? `Valentina Lugo <${gmailUser}>` : "Valentina Lugo <hello@adaptif-lab.com>");
+
+      const wantsGmail = selectedMailbox
+        ? selectedMailbox.provider === "gmail"
+        : /@gmail\.com/i.test(effectiveFrom) || Boolean(gmailUser && gmailPass && !resendKey);
+
+      const attachments = getEmailCidAttachments();
+      const savedSignature = await getOutreachSignature();
+      const namePng = await renderSignatureNamePng(savedSignature.name);
+      if (namePng) {
+        attachments.push({
+          filename: "adaptif-sig-name.png",
+          buffer: namePng.buffer,
+          base64: namePng.buffer.toString("base64"),
+          cid: "adaptif-sig-name",
+        });
+      }
+
+      const html = buildOutreachEmailHtml({
+        bodyHtml: bodyHtmlRaw || plainTextToRichHtml(body),
+        subject,
+        signal,
+        useCid: attachments.length > 0,
+        useNameCid: Boolean(namePng),
+        nameDisplayWidth: namePng?.displayWidth,
+        ctaLabel,
+        ctaUrl,
+        signature: savedSignature,
+      });
+
+      if (wantsGmail) {
+        if (!gmailUser || !gmailPass) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Add GMAIL_USER and GMAIL_APP_PASSWORD to .env.local to send via Gmail",
+            }),
+            { status: 400, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        try {
+          const transporter = nodemailer.createTransport({
+            service: "gmail",
+            auth: {
+              user: gmailUser,
+              pass: gmailPass,
+            },
+          });
+          await transporter.sendMail({
+            from: effectiveFrom,
+            to,
             subject,
             text: body,
-          }),
-        });
-        if (res.ok) {
-          sentVia = "resend";
+            html,
+            attachments: attachments.map((a) => ({
+              filename: a.filename,
+              content: a.buffer,
+              cid: a.cid,
+            })),
+          });
+          sentVia = "gmail";
+        } catch (e: any) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: `Gmail SMTP error: ${e?.message || "Failed to send"}`,
+            }),
+            { status: 502, headers: { "Content-Type": "application/json" } }
+          );
         }
-      } catch {
-        sentVia = "mailto";
+      } else {
+        if (!resendKey) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: "Add GMAIL_USER + GMAIL_APP_PASSWORD (Gmail) or RESEND_API_KEY (custom domain) in .env.local",
+            }),
+            { status: 400, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        try {
+          const res = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${resendKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              from: effectiveFrom,
+              to: [to],
+              subject,
+              text: body,
+              html,
+              attachments:
+                attachments.length > 0
+                  ? attachments.map((a) => ({
+                      filename: a.filename,
+                      content: a.base64,
+                      content_id: a.cid,
+                    }))
+                  : undefined,
+            }),
+          });
+          if (res.ok) {
+            sentVia = "resend";
+          } else {
+            const resendError = await res.text().catch(() => `HTTP ${res.status}`);
+            return new Response(
+              JSON.stringify({
+                ok: false,
+                error: `Resend error: ${resendError}`,
+              }),
+              { status: 502, headers: { "Content-Type": "application/json" } }
+            );
+          }
+        } catch (e: any) {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: e?.message || "Resend request failed",
+            }),
+            { status: 502, headers: { "Content-Type": "application/json" } }
+          );
+        }
       }
     }
 

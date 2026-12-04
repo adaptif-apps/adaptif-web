@@ -31,11 +31,15 @@ export interface LeadItem {
 
 export interface CompanyItem {
   id: string;
+  primaryLeadId?: string;
   name: string;
   domain: string;
   industry: string;
   fitScore: number;
   reasons: string[];
+  adPixels?: string[];
+  techStack?: string[];
+  uxGaps?: string[];
   location: string;
   employees: number;
   decisionMakersCount: number;

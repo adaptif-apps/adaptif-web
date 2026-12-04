@@ -1,5 +1,5 @@
 import { resolveMx } from "node:dns/promises";
-import type { LeadEmailStatus, LeadSource } from "../data/leadsSample";
+import type { LeadEmailStatus, LeadItem, LeadSource } from "../data/leadsSample";
 import {
   computeAdaptifFit,
   getScrapeSettings,
@@ -98,28 +98,37 @@ async function fetchTextWithTimeout(url: string, timeoutMs = 6000): Promise<stri
   }
 }
 
-async function crawlCompanyWebsite(domain: string): Promise<{
-  emails: string[];
-  title: string;
-  hasViewport: boolean;
-  linkedinUrl: string;
-}> {
-  if (!domain) {
-    return { emails: [], title: "", hasViewport: true, linkedinUrl: "" };
-  }
+const GENERIC_EMAIL_PREFIXES = new Set([
+  "hello",
+  "hi",
+  "info",
+  "contact",
+  "support",
+  "help",
+  "sales",
+  "team",
+  "jobs",
+  "careers",
+  "hr",
+  "privacy",
+  "legal",
+  "noreply",
+  "no-reply",
+  "admin",
+  "office",
+  "press",
+  "media",
+]);
 
-  const html = await fetchTextWithTimeout(`https://${domain}`, 5500);
-  if (!html) {
-    return { emails: [], title: "", hasViewport: true, linkedinUrl: "" };
-  }
+function isGenericEmail(email: string): boolean {
+  const local = email.split("@")[0]?.toLowerCase() || "";
+  return GENERIC_EMAIL_PREFIXES.has(local);
+}
 
-  const titleMatch = html.match(/<title[^>]*>([^<]{1,160})<\/title>/i);
-  const title = titleMatch ? titleMatch[1].replace(/\s+/g, " ").trim() : "";
-  const hasViewport = /<meta[^>]+name=["']viewport["']/i.test(html);
-
+function extractEmailsFromHtml(html: string): string[] {
   const emailMatches =
     html.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
-  const filteredEmails = Array.from(
+  return Array.from(
     new Set(
       emailMatches
         .map((e) => e.toLowerCase())
@@ -127,19 +136,255 @@ async function crawlCompanyWebsite(domain: string): Promise<{
           (e) =>
             !e.endsWith(".png") &&
             !e.endsWith(".jpg") &&
+            !e.endsWith(".jpeg") &&
+            !e.endsWith(".webp") &&
             !e.endsWith(".svg") &&
             !e.includes("example.com") &&
             !e.includes("company.com") &&
             !e.includes("domain.com") &&
-            !e.includes("sentry.io")
+            !e.includes("sentry.io") &&
+            !e.includes("wixpress.com")
         )
     )
   );
+}
 
-  const liMatch = html.match(/https?:\/\/(?:www\.)?linkedin\.com\/company\/[a-zA-Z0-9_-]+/i);
-  const linkedinUrl = liMatch ? liMatch[0] : "";
+function pickBestEmail(emails: string[]): { email: string; isPersonal: boolean } {
+  if (!emails.length) return { email: "", isPersonal: false };
+  const personal = emails.find((e) => !isGenericEmail(e));
+  if (personal) return { email: personal, isPersonal: true };
+  return { email: emails[0], isPersonal: false };
+}
 
-  return { emails: filteredEmails, title, hasViewport, linkedinUrl };
+interface ExtractedDecisionMaker {
+  name: string;
+  role: string;
+  email: string;
+  linkedinUrl: string;
+}
+
+const DECISION_MAKER_TITLE_RE =
+  /founder|co-founder|ceo|cmo|vp|head|director|chief|growth|marketing|brand|product/i;
+
+function extractJsonLdDecisionMaker(html: string): ExtractedDecisionMaker | null {
+  const blocks = html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) || [];
+  const candidates: ExtractedDecisionMaker[] = [];
+
+  const inspectNode = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach(inspectNode);
+      return;
+    }
+    const obj = node as Record<string, unknown>;
+    const typeVal = String(obj["@type"] || "").toLowerCase();
+    if (typeVal === "person" && typeof obj.name === "string" && obj.name.trim().length > 2) {
+      const sameAsList = Array.isArray(obj.sameAs) ? obj.sameAs : [obj.sameAs];
+      const linkedin = sameAsList
+        .map((v) => String(v || ""))
+        .find((v) => /linkedin\.com\/in\//i.test(v)) || "";
+      candidates.push({
+        name: obj.name.trim().slice(0, 60),
+        role: typeof obj.jobTitle === "string" ? obj.jobTitle.trim().slice(0, 60) : "Decision Maker",
+        email: typeof obj.email === "string" ? obj.email.replace(/^mailto:/i, "").trim().toLowerCase() : "",
+        linkedinUrl: linkedin,
+      });
+    }
+    for (const key of ["founder", "founders", "author", "member", "employees", "@graph"]) {
+      if (obj[key]) inspectNode(obj[key]);
+    }
+  };
+
+  for (const block of blocks) {
+    const inner = block.replace(/^<script[^>]*>/i, "").replace(/<\/script>$/i, "").trim();
+    if (!inner) continue;
+    try {
+      inspectNode(JSON.parse(inner));
+    } catch {
+      // Ignore malformed JSON-LD blocks
+    }
+  }
+
+  if (!candidates.length) return null;
+  return (
+    candidates.find((c) => DECISION_MAKER_TITLE_RE.test(c.role)) || candidates[0]
+  );
+}
+
+function extractPainSignals(html: string): {
+  adPixels: string[];
+  techStack: string[];
+  uxGaps: string[];
+} {
+  const adPixels: string[] = [];
+  if (/connect\.facebook\.net|fbq\s*\(/i.test(html)) adPixels.push("Meta Ads");
+  if (/googletagmanager\.com\/gtag|googleadservices\.com|AW-[0-9]{6,}/i.test(html)) adPixels.push("Google Ads");
+  if (/snap\.licdn\.com|_linkedin_partner_id/i.test(html)) adPixels.push("LinkedIn Ads");
+  if (/analytics\.tiktok\.com|ttq\.load/i.test(html)) adPixels.push("TikTok Ads");
+
+  const techStack: string[] = [];
+  if (/webflow\.com|w-mod-js|data-wf-site/i.test(html)) techStack.push("Webflow");
+  else if (/framer\.com|framerusercontent\.com|__framer/i.test(html)) techStack.push("Framer");
+  else if (/cdn\.shopify\.com|Shopify\.theme/i.test(html)) techStack.push("Shopify");
+  else if (/wp-content\/|wp-includes\//i.test(html)) techStack.push("WordPress");
+  else if (/_next\/static|__NEXT_DATA__/i.test(html)) techStack.push("Next.js");
+  if (/js\.hs-scripts\.com|hsforms\.net/i.test(html)) techStack.push("HubSpot");
+
+  const uxGaps: string[] = [];
+  if (!/<meta[^>]+name=["']viewport["']/i.test(html)) uxGaps.push("Missing mobile viewport");
+  if (!/<meta[^>]+property=["']og:image["']/i.test(html)) uxGaps.push("Missing og:image");
+  if (
+    !/<meta[^>]+name=["']twitter:card["']/i.test(html) ||
+    !/<meta[^>]+property=["']og:title["']/i.test(html)
+  ) {
+    uxGaps.push("Incomplete social preview tags");
+  }
+  if (!/<meta[^>]+name=["']description["']/i.test(html)) uxGaps.push("Missing meta description");
+  if (!/\/pricing|book\s+a\s+demo|schedule\s+a\s+call|get\s+started/i.test(html)) {
+    uxGaps.push("No clear pricing/demo CTA");
+  }
+  if (!/case[\s_-]*stud|portfolio|testimonials|trusted\s+by|customers|our\s+work/i.test(html)) {
+    uxGaps.push("No visible case studies or social proof");
+  }
+
+  const legacyImgs = html.match(/<img[^>]+src=["'][^"']+\.(?:png|jpe?g)(?:\?[^"']*)?["']/gi) || [];
+  const modernImgs = html.match(/\.(?:webp|avif)(?:\?|"|')|<picture/i) || [];
+  if (legacyImgs.length >= 3 && modernImgs.length === 0) {
+    uxGaps.push("Unoptimized raster images (no WebP/AVIF)");
+  }
+
+  return { adPixels, techStack, uxGaps };
+}
+
+async function checkHeroImageWeight(html: string, domain: string): Promise<string> {
+  const imgMatches = Array.from(
+    html.matchAll(/<img[^>]+src=["']([^"']+)["'][^>]*>/gi)
+  ).map((m) => m[1]);
+  const ogImgMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i);
+  const candidateSrc =
+    imgMatches.find((src) => !/favicon|logo|icon|\.svg/i.test(src) && !src.startsWith("data:")) ||
+    ogImgMatch?.[1] ||
+    "";
+
+  if (!candidateSrc) return "";
+  let targetUrl = "";
+  try {
+    targetUrl = new URL(candidateSrc, `https://${domain}`).toString();
+  } catch {
+    return "";
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1500);
+  try {
+    const res = await fetch(targetUrl, {
+      method: "HEAD",
+      signal: controller.signal,
+      headers: { "User-Agent": USER_AGENT },
+    });
+    if (!res.ok) return "";
+    const len = Number(res.headers.get("content-length") || 0);
+    if (len >= 500_000) {
+      const label = len >= 1_000_000 ? `${(len / 1_000_000).toFixed(1)} MB` : `${Math.round(len / 1000)} KB`;
+      return `Heavy hero image (${label})`;
+    }
+    return "";
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+interface CompanyCrawlResult {
+  emails: string[];
+  bestEmail: string;
+  hasPersonalEmail: boolean;
+  title: string;
+  hasViewport: boolean;
+  linkedinUrl: string;
+  decisionMaker: ExtractedDecisionMaker | null;
+  adPixels: string[];
+  techStack: string[];
+  uxGaps: string[];
+}
+
+async function crawlCompanyWebsite(domain: string): Promise<CompanyCrawlResult> {
+  const empty: CompanyCrawlResult = {
+    emails: [],
+    bestEmail: "",
+    hasPersonalEmail: false,
+    title: "",
+    hasViewport: true,
+    linkedinUrl: "",
+    decisionMaker: null,
+    adPixels: [],
+    techStack: [],
+    uxGaps: [],
+  };
+  if (!domain) return empty;
+
+  const html = await fetchTextWithTimeout(`https://${domain}`, 5500);
+  if (!html) return empty;
+
+  const titleMatch = html.match(/<title[^>]*>([^<]{1,160})<\/title>/i);
+  const title = titleMatch ? titleMatch[1].replace(/\s+/g, " ").trim() : "";
+  const hasViewport = /<meta[^>]+name=["']viewport["']/i.test(html);
+  const signals = extractPainSignals(html);
+
+  let allEmails = extractEmailsFromHtml(html);
+  let decisionMaker = extractJsonLdDecisionMaker(html);
+  const companyLiMatch = html.match(/https?:\/\/(?:www\.)?linkedin\.com\/company\/[a-zA-Z0-9_-]+/i);
+  const personLiMatch = html.match(/https?:\/\/(?:www\.)?linkedin\.com\/in\/[a-zA-Z0-9_-]+/i);
+  let linkedinUrl = decisionMaker?.linkedinUrl || personLiMatch?.[0] || companyLiMatch?.[0] || "";
+
+  // Multi-page discovery + hero image weight check in parallel
+  const initialBest = pickBestEmail(allEmails);
+  const needsSubPages = !initialBest.isPersonal || !decisionMaker;
+  const [heroWeightGap, subPages] = await Promise.all([
+    checkHeroImageWeight(html, domain),
+    needsSubPages
+      ? Promise.all([
+          fetchTextWithTimeout(`https://${domain}/about`, 3500),
+          fetchTextWithTimeout(`https://${domain}/team`, 3500),
+          fetchTextWithTimeout(`https://${domain}/contact`, 3500),
+        ])
+      : Promise.resolve([] as string[]),
+  ]);
+
+  if (heroWeightGap) {
+    signals.uxGaps.unshift(heroWeightGap);
+  }
+
+  for (const subHtml of subPages) {
+    if (!subHtml) continue;
+    allEmails = Array.from(new Set([...allEmails, ...extractEmailsFromHtml(subHtml)]));
+    if (!decisionMaker) {
+      decisionMaker = extractJsonLdDecisionMaker(subHtml);
+    }
+    if (!linkedinUrl) {
+      const subPersonLi = subHtml.match(/https?:\/\/(?:www\.)?linkedin\.com\/in\/[a-zA-Z0-9_-]+/i);
+      if (subPersonLi) linkedinUrl = subPersonLi[0];
+    }
+  }
+
+  if (decisionMaker?.email && !allEmails.includes(decisionMaker.email)) {
+    allEmails.unshift(decisionMaker.email);
+  }
+  const best = pickBestEmail(allEmails);
+
+  return {
+    emails: allEmails,
+    bestEmail: best.email,
+    hasPersonalEmail: best.isPersonal,
+    title,
+    hasViewport,
+    linkedinUrl,
+    decisionMaker,
+    adPixels: signals.adPixels,
+    techStack: signals.techStack,
+    uxGaps: signals.uxGaps,
+  };
 }
 
 interface RawCandidate {
@@ -395,6 +640,167 @@ function discoverFromDomainList(query: string, limit: number): RawCandidate[] {
   });
 }
 
+function stripAutoSignalNotes(note: string): string {
+  return String(note || "")
+    .replace(/Active ads:\s*[^.]+\./gi, "")
+    .replace(/Stack:\s*[^.]+\./gi, "")
+    .replace(/UX gaps:\s*[^.]+\./gi, "")
+    .replace(/Decision maker found:\s*[^.]+\./gi, "")
+    .replace(/Site title:\s*"[^"]*"\./gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+async function enrichLeadWithCrawl(
+  base: {
+    name: string;
+    role: string;
+    company: string;
+    domain: string;
+    email?: string;
+    emailStatus?: LeadEmailStatus;
+    linkedinUrl?: string;
+    employees?: number;
+    reasons: string[];
+    keywords: string[];
+    signalNote: string;
+  },
+  settings: ScrapeSettings
+) {
+  const [crawl, hasMx] = await Promise.all([
+    crawlCompanyWebsite(base.domain),
+    checkDomainMx(base.domain),
+  ]);
+
+  const existingEmail = (base.email || "").trim().toLowerCase();
+  const shouldKeepExisting =
+    existingEmail &&
+    base.emailStatus === "verified" &&
+    (!isGenericEmail(existingEmail) || !crawl.hasPersonalEmail);
+
+  const email = shouldKeepExisting
+    ? existingEmail
+    : crawl.bestEmail || existingEmail || (hasMx ? `hello@${base.domain}` : "");
+  const emailStatus: LeadEmailStatus = shouldKeepExisting
+    ? "verified"
+    : crawl.bestEmail
+    ? "verified"
+    : base.emailStatus === "verified" || base.emailStatus === "inferred"
+    ? base.emailStatus
+    : hasMx
+    ? "inferred"
+    : "pending";
+
+  const isPlaceholderName =
+    base.name.startsWith("Hiring Lead (") || base.name.startsWith("Team (");
+  const resolvedName =
+    isPlaceholderName && crawl.decisionMaker?.name ? crawl.decisionMaker.name : base.name;
+  const resolvedRole =
+    isPlaceholderName && crawl.decisionMaker?.role ? crawl.decisionMaker.role : base.role;
+
+  const signalParts: string[] = [];
+  if (crawl.adPixels.length) {
+    signalParts.push(`Active ads: ${crawl.adPixels.join(", ")}.`);
+  }
+  if (crawl.techStack.length) {
+    signalParts.push(`Stack: ${crawl.techStack.join(", ")}.`);
+  }
+  if (crawl.uxGaps.length) {
+    signalParts.push(`UX gaps: ${crawl.uxGaps.slice(0, 2).join(", ")}.`);
+  }
+  if (crawl.decisionMaker?.name) {
+    signalParts.push(`Decision maker found: ${crawl.decisionMaker.name} (${crawl.decisionMaker.role}).`);
+  } else if (crawl.title) {
+    signalParts.push(`Site title: "${crawl.title.slice(0, 60)}".`);
+  }
+
+  const cleanBaseNote = stripAutoSignalNotes(base.signalNote);
+  const webSignalNote = [cleanBaseNote, ...signalParts].filter(Boolean).join(" ").trim();
+
+  const mergedKeywords = Array.from(
+    new Set([...base.keywords, ...crawl.adPixels, ...crawl.techStack])
+  ).slice(0, 6);
+
+  const fit = computeAdaptifFit(
+    {
+      name: resolvedName,
+      role: resolvedRole,
+      company: base.company,
+      domain: base.domain,
+      email,
+      employees: base.employees || 30,
+      keywords: mergedKeywords,
+      signalNote: cleanBaseNote || webSignalNote,
+    },
+    settings,
+    {
+      adPixels: crawl.adPixels,
+      techStack: crawl.techStack,
+      uxGaps: crawl.uxGaps,
+      hasPersonalEmail: crawl.hasPersonalEmail || (Boolean(email) && !isGenericEmail(email)),
+    }
+  );
+
+  const enrichedReasons = Array.from(
+    new Set([
+      ...(crawl.adPixels.length ? [`${crawl.adPixels[0]} Active`] : []),
+      ...(crawl.uxGaps.length ? ["UX / Conversion Gap"] : []),
+      ...(crawl.decisionMaker ? ["Named Decision Maker"] : []),
+      ...base.reasons,
+    ])
+  ).slice(0, 3);
+
+  const linkedinUrl =
+    crawl.decisionMaker?.linkedinUrl ||
+    crawl.linkedinUrl ||
+    base.linkedinUrl ||
+    `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(
+      `${resolvedName !== base.name ? resolvedName : base.company} ${base.company}`
+    )}`;
+
+  return {
+    name: resolvedName,
+    role: resolvedRole,
+    domain: base.domain,
+    fitScore: fit.fitScore,
+    fitCompany: fit.companyFit,
+    fitSignal: fit.painSignal,
+    fitReachability: fit.reachability,
+    reasons: enrichedReasons,
+    email,
+    emailStatus,
+    linkedinUrl,
+    keywords: mergedKeywords,
+    webSignalNote,
+  };
+}
+
+export async function scanLeadWebsite(lead: LeadItem) {
+  const rawDomain =
+    lead.domain || (lead.email && lead.email.includes("@") ? lead.email.split("@")[1] : "");
+  const domain = extractDomain(rawDomain);
+  if (!domain) {
+    throw new Error("Lead has no domain to scan.");
+  }
+  const settings = await getScrapeSettings();
+  return enrichLeadWithCrawl(
+    {
+      name: lead.name,
+      role: lead.role,
+      company: lead.company,
+      domain,
+      email: lead.email,
+      emailStatus: lead.emailStatus,
+      linkedinUrl: lead.linkedinUrl,
+      employees: lead.employees,
+      reasons: lead.reasons || [],
+      keywords: lead.keywords || [],
+      signalNote: lead.webSignalNote || "",
+    },
+    settings
+  );
+}
+
 export async function runLiveScrape(params: {
   technique: ScrapeTechnique;
   query: string;
@@ -434,67 +840,45 @@ export async function runLiveScrape(params: {
       await sleep(getHumanDelayMs(settings.pace));
     }
 
-    const [crawl, hasMx] = await Promise.all([
-      crawlCompanyWebsite(c.domain),
-      checkDomainMx(c.domain),
-    ]);
-
-    const email = crawl.emails[0] || (hasMx ? `hello@${c.domain}` : "");
-    const emailStatus: LeadEmailStatus = crawl.emails[0]
-      ? "verified"
-      : hasMx
-      ? "inferred"
-      : "pending";
-
-    const extraNote = !crawl.hasViewport
-      ? " Missing mobile viewport meta tag."
-      : crawl.title
-      ? ` Site title: "${crawl.title.slice(0, 60)}".`
-      : "";
-
-    const fit = computeAdaptifFit(
+    const result = await enrichLeadWithCrawl(
       {
         name: c.name,
         role: c.role,
         company: c.company,
         domain: c.domain,
-        email,
-        employees: 30,
+        reasons: c.reasons,
         keywords: c.keywords,
         signalNote: c.signalNote,
+        employees: 30,
       },
       settings
     );
 
-    if (fit.fitScore < minFit) {
+    if (result.fitScore < minFit) {
       filteredNoise += 1;
       continue;
     }
 
     enriched.push({
-      name: c.name,
-      role: c.role,
+      name: result.name,
+      role: result.role,
       company: c.company,
-      domain: c.domain,
-      fitScore: fit.fitScore,
-      fitCompany: fit.companyFit,
-      fitSignal: fit.painSignal,
-      fitReachability: fit.reachability,
-      reasons: c.reasons,
-      email,
-      emailStatus,
+      domain: result.domain,
+      fitScore: result.fitScore,
+      fitCompany: result.fitCompany,
+      fitSignal: result.fitSignal,
+      fitReachability: result.fitReachability,
+      reasons: result.reasons,
+      email: result.email,
+      emailStatus: result.emailStatus,
       phone: "",
-      linkedinUrl:
-        crawl.linkedinUrl ||
-        `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(
-          `${c.company} Marketing`
-        )}`,
+      linkedinUrl: result.linkedinUrl,
       location: c.location,
       department: "Marketing",
       employees: 30,
-      keywords: c.keywords,
+      keywords: result.keywords,
       source: c.source,
-      webSignalNote: `${c.signalNote}${extraNote}`,
+      webSignalNote: result.webSignalNote,
     });
   }
 

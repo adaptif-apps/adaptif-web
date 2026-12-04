@@ -146,7 +146,7 @@ function getPipelineStatusLabel(status?: string): string {
                 <circle cx="12" cy="12" r="3" />
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
               </svg>
-              <span>Scrape Settings</span>
+              <span>Settings</span>
             </button>
             <button type="button" class="adaptif-btn adaptif-btn--dark adaptif-btn--sm" id="open-csv-modal-btn">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -191,7 +191,8 @@ function getPipelineStatusLabel(status?: string): string {
             <div class="leads-toolbar-right">
               <div class="leads-bulk-bar" id="leads-bulk-bar" hidden>
                 <span class="leads-bulk-count" id="leads-bulk-count">0 selected</span>
-                <button type="button" class="cms-btn" id="bulk-export-btn">Export CSV</button>
+                <button type="button" class="cms-btn cms-btn--save" id="bulk-scan-btn" style="white-space: nowrap;">Scan Selected</button>
+                <button type="button" class="cms-btn" id="bulk-export-btn" style="white-space: nowrap;">Export CSV</button>
               </div>
 
               <div class="cms-tabs-bar" role="tablist" aria-label="Entity view">
@@ -591,7 +592,23 @@ function getPipelineStatusLabel(status?: string): string {
                       </div>
                     </div>
                   </th>
-                  <th>Signal / Reason</th>
+                  <th>
+                    <div class="col-filter-dropdown" data-col-filter="co-signal">
+                      <input type="hidden" id="filter-co-signal" value="all" />
+                      <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="col-filter-label" data-base-label="Signal / Stack">Signal / Stack</span>
+                        <svg class="outreach-dropdown-chevron col-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+                      <div class="outreach-dropdown-menu col-filter-menu" role="listbox" hidden>
+                        <button type="button" class="outreach-dropdown-option is-selected" data-filter-val="all" data-filter-short="" role="option">All signals</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="ads" data-filter-short="Paid Ads" role="option">Running Paid Ads</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="ux" data-filter-short="UX Gaps" role="option">UX / Conversion Gaps</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="cms" data-filter-short="Modern CMS" role="option">Webflow / Framer / Shopify</button>
+                      </div>
+                    </div>
+                  </th>
                   <th>
                     <div class="col-filter-dropdown" data-col-filter="co-source">
                       <input type="hidden" id="filter-co-source" value="all" />
@@ -631,18 +648,30 @@ function getPipelineStatusLabel(status?: string): string {
                   <th>Location</th>
                   <th>Size</th>
                   <th>Contacts</th>
+                  <th class="col-actions">Actions</th>
                 </tr>
               </thead>
               <tbody id="companies-tbody">
                 {companies.map((co) => {
                   const tier = getScoreTier(co.fitScore);
+                  const signalFlags = [
+                    (co.adPixels && co.adPixels.length > 0) ? "ads" : "",
+                    (co.uxGaps && co.uxGaps.length > 0) || co.reasons.some((r) => /ux|gap|conversion/i.test(r)) ? "ux" : "",
+                    (co.techStack && co.techStack.some((s) => /webflow|framer|shopify/i.test(s))) ? "cms" : "",
+                  ].filter(Boolean).join(" ");
+                  const signalBadges = Array.from(
+                    new Set([...(co.adPixels || []), ...(co.techStack || []), ...(co.reasons || [])])
+                  ).slice(0, 3);
                   return (
                     <tr
                       class="leads-row"
+                      data-company-id={co.id}
+                      data-primary-lead-id={co.primaryLeadId || ""}
                       data-fit={co.fitScore}
                       data-source={co.source}
                       data-industry={co.industry}
-                      data-search={`${co.name} ${co.domain} ${co.industry} ${co.reasons.join(" ")} ${co.location}`.toLowerCase()}
+                      data-signals={signalFlags}
+                      data-search={`${co.name} ${co.domain} ${co.industry} ${signalBadges.join(" ")} ${co.location}`.toLowerCase()}
                     >
                       <td>
                         <div class="company-identity-row">
@@ -668,24 +697,44 @@ function getPipelineStatusLabel(status?: string): string {
                             )}
                           </span>
                           <div class="lead-identity">
-                            <span class="lead-company-title">{co.name}</span>
+                            {co.primaryLeadId ? (
+                              <button type="button" class="lead-name-btn" data-open-drawer={co.primaryLeadId}>
+                                {co.name}
+                              </button>
+                            ) : (
+                              <span class="lead-company-title">{co.name}</span>
+                            )}
                             <span class="lead-role-line">{co.domain}</span>
                           </div>
                         </div>
                       </td>
                       <td>
-                        <span class={`fit-score-pill fit-score-pill--${tier}`}>
-                          <span class="fit-score-bar" aria-hidden="true">
-                            <span class="fit-score-fill" style={`width: ${co.fitScore}%`}></span>
+                        {co.primaryLeadId ? (
+                          <button
+                            type="button"
+                            class={`fit-score-pill fit-score-pill--${tier}`}
+                            data-open-drawer={co.primaryLeadId}
+                            title="Open primary decision maker outreach"
+                          >
+                            <span class="fit-score-bar" aria-hidden="true">
+                              <span class="fit-score-fill" style={`width: ${co.fitScore}%`}></span>
+                            </span>
+                            <span class="fit-score-num">{co.fitScore}%</span>
+                          </button>
+                        ) : (
+                          <span class={`fit-score-pill fit-score-pill--${tier}`}>
+                            <span class="fit-score-bar" aria-hidden="true">
+                              <span class="fit-score-fill" style={`width: ${co.fitScore}%`}></span>
+                            </span>
+                            <span class="fit-score-num">{co.fitScore}%</span>
                           </span>
-                          <span class="fit-score-num">{co.fitScore}%</span>
-                        </span>
+                        )}
                       </td>
                       <td>
                         <div class="lead-reasons">
-                          {co.reasons.map((reason, idx) => (
+                          {signalBadges.map((badge, idx) => (
                             <span class={`adaptif-tag ${idx === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"} lead-reason-tag`}>
-                              {reason}
+                              {badge}
                             </span>
                           ))}
                         </div>
@@ -716,6 +765,22 @@ function getPipelineStatusLabel(status?: string): string {
                       </td>
                       <td>
                         <span class="lead-muted-cell">{co.decisionMakersCount} decision makers</span>
+                      </td>
+                      <td class="col-actions">
+                        {co.primaryLeadId && co.domain ? (
+                          <button type="button" class="scan-site-btn" data-co-scan={co.primaryLeadId}>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                              <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                              <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                              <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                              <line x1="7" y1="12" x2="17" y2="12" />
+                            </svg>
+                            <span class="scan-site-btn-label">Scan Site</span>
+                          </button>
+                        ) : (
+                          <span class="lead-muted-cell">—</span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1141,15 +1206,27 @@ function getPipelineStatusLabel(status?: string): string {
           </div>
 
           <div class="leads-drawer-block">
-            <span class="leads-drawer-label outreach-label-with-tip">
-              Scraped Web &amp; Hiring Intelligence
-              <span class="acd-tip-wrap">
-                <button type="button" class="acd-tip-btn" aria-label="Scraped Web & Hiring Intelligence info">?</button>
-                <span class="acd-tip-box" role="tooltip">
-                  Raw context extracted from the company website, job listings, and public signals used to personalize outreach.
+            <div class="drawer-intel-head">
+              <span class="leads-drawer-label outreach-label-with-tip">
+                Scraped Web &amp; Hiring Intelligence
+                <span class="acd-tip-wrap">
+                  <button type="button" class="acd-tip-btn" aria-label="Scraped Web & Hiring Intelligence info">?</button>
+                  <span class="acd-tip-box" role="tooltip">
+                    Raw context extracted from the company website, job listings, and public signals used to personalize outreach.
+                  </span>
                 </span>
               </span>
-            </span>
+              <button type="button" class="scan-site-btn" id="drawer-btn-scan-site">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                  <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                  <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                  <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                  <line x1="7" y1="12" x2="17" y2="12" />
+                </svg>
+                <span class="scan-site-btn-label">Scan Site</span>
+              </button>
+            </div>
             <p class="leads-drawer-note" id="drawer-signal-note">—</p>
           </div>
         </div>
@@ -1232,15 +1309,36 @@ function getPipelineStatusLabel(status?: string): string {
       </div>
     </div>
 
-    <!-- Full-Screen Scrape Settings Workspace -->
+    <!-- Full-Screen Settings Workspace -->
     <div class="leads-fullscreen-backdrop" id="settings-modal-backdrop" hidden>
       <div class="leads-fullscreen-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
         <header class="leads-fs-head">
           <div>
             <span class="adaptif-eyebrow">Automation, Search API &amp; ICP</span>
-            <h3 class="leads-drawer-title" id="settings-modal-title">Scrape Settings</h3>
+            <h3 class="leads-drawer-title" id="settings-modal-title">Settings</h3>
+          </div>
+          <div class="settings-search-wrap">
+            <svg class="leads-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7.5" />
+              <path d="M20 20l-3.8-3.8" />
+            </svg>
+            <input
+              id="settings-search-input"
+              type="search"
+              class="adaptif-input leads-search-input settings-search-input"
+              placeholder="Search settings (Serper, MX, fit score, scrape motor...)"
+              autocomplete="off"
+              aria-label="Search settings"
+            />
+            <button type="button" class="settings-search-clear" id="settings-search-clear" aria-label="Clear settings search" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
           </div>
           <div class="leads-fs-head-actions">
+            <span class="settings-search-count" id="settings-search-count" hidden></span>
             <span class="settings-saved-note" id="settings-saved-note" hidden>Saved to PostgreSQL</span>
             <button type="button" class="cms-btn" data-close-modal="settings-modal-backdrop">Cancel</button>
             <button type="button" class="adaptif-btn adaptif-btn--sm" id="save-scrape-settings-btn">Save Settings</button>
@@ -1255,7 +1353,7 @@ function getPipelineStatusLabel(status?: string): string {
 
         <div class="leads-fs-flat-body">
           <!-- Band 1: Schedule, Quality & Anti-Ban -->
-          <section class="leads-fs-band">
+          <section class="leads-fs-band" data-settings-band="schedule" data-search-keywords="schedule frequency daily 12h manual run hour min fit score leads per run cap anti-ban pace delay automation cron">
             <aside class="leads-fs-aside">
               <span class="adaptif-eyebrow">Automation</span>
               <h4 class="leads-fs-heading">Schedule &amp; Quality</h4>
@@ -1360,7 +1458,7 @@ function getPipelineStatusLabel(status?: string): string {
           </section>
 
           <!-- Band 2: Search API & Discovery Sources -->
-          <section class="leads-fs-band">
+          <section class="leads-fs-band" data-settings-band="discovery" data-search-keywords="serper google search api discovery sources platforms job board signal public search index website crawl mx">
             <aside class="leads-fs-aside">
               <span class="adaptif-eyebrow">Discovery</span>
               <h4 class="leads-fs-heading">Search API &amp; Sources</h4>
@@ -1400,7 +1498,7 @@ function getPipelineStatusLabel(status?: string): string {
           </section>
 
           <!-- Band 3: Ideal Customer Profile & Keywords -->
-          <section class="leads-fs-band">
+          <section class="leads-fs-band" data-settings-band="icp" data-search-keywords="icp targeting include keywords exclude negative keywords company size target industries decision makers roles pain signals">
             <aside class="leads-fs-aside">
               <span class="adaptif-eyebrow">Targeting</span>
               <h4 class="leads-fs-heading">ICP &amp; Keywords</h4>
@@ -1475,8 +1573,114 @@ function getPipelineStatusLabel(status?: string): string {
             </div>
           </section>
 
-          <!-- Band 4: Recent Scrape Runs -->
-          <section class="leads-fs-band">
+          <!-- Band 4: Scrape Motor Architecture -->
+          <section class="leads-fs-band" data-settings-band="scrape-motor" data-search-keywords="scrape motor engine architecture pipeline remotive arbeitnow job boards serper google search hacker news show hn domain crawl dns mx viewport linkedin adaptif fit scoring formula deduplication postgresql cron meta ads google ads pixel webflow framer shopify json-ld decision maker about team">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Architecture</span>
+              <h4 class="leads-fs-heading">Scrape Motor</h4>
+              <p class="leads-fs-desc">
+                How Adaptif discovers, verifies, scores, and persists high-fit prospects in real time without relying on stale static databases.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="scrape-motor-block">
+                <span class="leads-filter-label">1. Three Discovery Channels</span>
+                <div class="scrape-motor-grid-3">
+                  <article class="scrape-motor-card">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <rect x="2" y="7" width="20" height="14" rx="2" />
+                          <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
+                        </svg>
+                      </span>
+                      <span class="adaptif-tag adaptif-tag--cyan">jobs</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Job Board Signals</h5>
+                    <p class="scrape-motor-text">
+                      Queries Remotive and Arbeitnow APIs for active design, marketing, and product roles that signal confirmed budget and immediate need.
+                    </p>
+                  </article>
+                  <article class="scrape-motor-card">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="11" cy="11" r="7.5" />
+                          <path d="M20 20l-3.8-3.8" />
+                        </svg>
+                      </span>
+                      <span class="adaptif-tag adaptif-tag--cyan">dorks</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Search Index &amp; Launches</h5>
+                    <p class="scrape-motor-text">
+                      Uses Serper Google Search API to surface Founders and Marketing leads on LinkedIn, with automatic Hacker News Show HN launch fallback.
+                    </p>
+                  </article>
+                  <article class="scrape-motor-card">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="9.5" />
+                          <path d="M2.5 12h19" />
+                          <path d="M12 2.5a14 14 0 0 1 0 19 14 14 0 0 1 0-19z" />
+                        </svg>
+                      </span>
+                      <span class="adaptif-tag adaptif-tag--muted">domains</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Direct Domain Crawl</h5>
+                    <p class="scrape-motor-text">
+                      Accepts target company domains directly to run live homepage inspection, contact extraction, and DNS MX deliverability checks on demand.
+                    </p>
+                  </article>
+                </div>
+              </div>
+
+              <div class="scrape-motor-block">
+                <span class="leads-filter-label">2. Live Enrichment &amp; Qualification Pipeline</span>
+                <div class="scrape-motor-pipeline">
+                  <article class="scrape-motor-card scrape-motor-step">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-step-num">01</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Noise &amp; Negative Filter</h5>
+                    <p class="scrape-motor-text">
+                      Discards noisy aggregator domains like Clutch, G2, or Wikipedia and filters out any candidate matching your Exclude Keywords upfront.
+                    </p>
+                  </article>
+                  <article class="scrape-motor-card scrape-motor-step">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-step-num">02</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Anti-Ban Pacing</h5>
+                    <p class="scrape-motor-text">
+                      Applies randomized human-like delays between requests (0.8s to 1.6s in Human mode, 1.8s to 3.2s in Safe mode) to prevent rate limits.
+                    </p>
+                  </article>
+                  <article class="scrape-motor-card scrape-motor-step">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-step-num">03</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Pain-Signal &amp; Decision-Maker Extractor</h5>
+                    <p class="scrape-motor-text">
+                      Crawls root, /about, /team, and /contact with DNS MX checks to extract ad pixels, CMS stack, UX gaps, and named decision-maker emails.
+                    </p>
+                  </article>
+                  <article class="scrape-motor-card scrape-motor-step">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-step-num">04</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Adaptif Fit Gate &amp; Deduplication</h5>
+                    <p class="scrape-motor-text">
+                      Scores Adaptif Fit (35% Company, 40% Pain Signal, 25% Reachability) and saves only qualified, deduplicated leads to Neon PostgreSQL.
+                    </p>
+                  </article>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Band 5: Recent Scrape Runs -->
+          <section class="leads-fs-band" data-settings-band="runs" data-search-keywords="recent scrape runs activity history executed manual schedule">
             <aside class="leads-fs-aside">
               <span class="adaptif-eyebrow">Activity</span>
               <h4 class="leads-fs-heading">Recent Scrape Runs</h4>
@@ -1505,6 +1709,11 @@ function getPipelineStatusLabel(status?: string): string {
               )}
             </div>
           </section>
+
+          <div class="settings-search-empty" id="settings-search-empty" hidden>
+            <p class="leads-drawer-sub">No settings match "<strong id="settings-search-query-label"></strong>".</p>
+            <button type="button" class="cms-btn" id="settings-search-reset-btn">Clear search</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1628,6 +1837,7 @@ function getPipelineStatusLabel(status?: string): string {
         const coMinFitSelect = document.getElementById("filter-co-min-fit");
         const coSourceSelect = document.getElementById("filter-co-source");
         const coIndustrySelect = document.getElementById("filter-co-industry");
+        const coSignalSelect = document.getElementById("filter-co-signal");
         const peopleCountLabel = document.getElementById("people-count-label");
         const companiesCountLabel = document.getElementById("companies-count-label");
 
@@ -1781,17 +1991,20 @@ function getPipelineStatusLabel(status?: string): string {
           const coMinFit = Number(coMinFitSelect?.value || 0);
           const coSource = coSourceSelect?.value || "all";
           const coIndustry = coIndustrySelect?.value || "all";
+          const coSignal = coSignalSelect?.value || "all";
           const companyRows = Array.from(document.querySelectorAll("#companies-tbody .leads-row"));
           companyRows.forEach((row) => {
             const hay = row.getAttribute("data-search") || "";
             const fit = Number(row.getAttribute("data-fit") || 0);
             const rowSource = row.getAttribute("data-source") || "";
             const rowIndustry = row.getAttribute("data-industry") || "";
+            const rowSignals = row.getAttribute("data-signals") || "";
             const match =
               (!q || hay.includes(q)) &&
               fit >= coMinFit &&
               (coSource === "all" || rowSource === coSource) &&
-              (coIndustry === "all" || rowIndustry === coIndustry);
+              (coIndustry === "all" || rowIndustry === coIndustry) &&
+              (coSignal === "all" || rowSignals.split(/\s+/).includes(coSignal));
             row.setAttribute("data-match", match ? "1" : "0");
           });
 
@@ -1807,6 +2020,55 @@ function getPipelineStatusLabel(status?: string): string {
             slotH
           );
         }
+
+        // Horizontal drag-to-scroll for SIGNAL / REASON & SIGNAL / STACK tag lists
+        let dragReasonsEl = null;
+        let dragReasonsStartX = 0;
+        let dragReasonsStartScroll = 0;
+        let dragReasonsMoved = false;
+
+        document.addEventListener("mousedown", (e) => {
+          const target = e.target;
+          if (!(target instanceof Element) || e.button !== 0) return;
+          const el = target.closest(".lead-reasons");
+          if (!(el instanceof HTMLElement)) return;
+          if (el.scrollWidth <= el.clientWidth) return;
+          dragReasonsEl = el;
+          dragReasonsStartX = e.pageX;
+          dragReasonsStartScroll = el.scrollLeft;
+          dragReasonsMoved = false;
+        });
+
+        document.addEventListener("mousemove", (e) => {
+          if (!dragReasonsEl) return;
+          const dx = e.pageX - dragReasonsStartX;
+          if (Math.abs(dx) > 3) {
+            dragReasonsMoved = true;
+            dragReasonsEl.classList.add("is-dragging");
+          }
+          if (dragReasonsMoved) {
+            e.preventDefault();
+            dragReasonsEl.scrollLeft = dragReasonsStartScroll - dx;
+          }
+        });
+
+        const endReasonsDrag = () => {
+          if (!dragReasonsEl) return;
+          dragReasonsEl.classList.remove("is-dragging");
+          dragReasonsEl = null;
+          if (dragReasonsMoved) {
+            const suppress = (ev) => {
+              ev.stopPropagation();
+              ev.preventDefault();
+            };
+            document.addEventListener("click", suppress, { capture: true, once: true });
+            setTimeout(() => document.removeEventListener("click", suppress, { capture: true }), 50);
+          }
+          dragReasonsMoved = false;
+        };
+
+        document.addEventListener("mouseup", endReasonsDrag);
+        window.addEventListener("blur", endReasonsDrag);
 
         document.getElementById("people-prev-btn")?.addEventListener("click", () => {
           peoplePage -= 1;
@@ -2718,25 +2980,73 @@ function getPipelineStatusLabel(status?: string): string {
           }
         });
 
+        function extractLeadSignals(lead) {
+          const note = String(lead?.webSignalNote || "").trim();
+          const adsMatch = note.match(/Active ads:\s*([^.]+)\./i);
+          const stackMatch = note.match(/Stack:\s*([^.]+)\./i);
+          const gapsMatch = note.match(/UX gaps:\s*([^.]+)\./i);
+
+          const adPixels = adsMatch ? adsMatch[1].trim() : "";
+          const techStack = stackMatch ? stackMatch[1].trim() : "";
+          const uxGaps = gapsMatch ? gapsMatch[1].trim() : "";
+
+          const cleanBaseNote = note
+            .replace(/Active ads:\s*[^.]+\./gi, "")
+            .replace(/Stack:\s*[^.]+\./gi, "")
+            .replace(/UX gaps:\s*[^.]+\./gi, "")
+            .replace(/Decision maker found:\s*[^.]+\./gi, "")
+            .replace(/Site title:\s*"[^"]*"\./gi, "")
+            .replace(/\(https?:\/\/[^)]+\)/g, "")
+            .replace(/\s{2,}/g, " ")
+            .trim();
+
+          return { adPixels, techStack, uxGaps, cleanBaseNote };
+        }
+
         function buildSignalHook(lead) {
           const primarySignal = (lead.reasons && lead.reasons[0]) || "Growth Signal";
-          const note = (lead.webSignalNote || "").trim();
-          if (note) {
-            return `I noticed ${lead.company} is currently dealing with ${primarySignal.toLowerCase()}, specifically: ${note.charAt(0).toLowerCase() + note.slice(1)}`;
+          const { adPixels, techStack, uxGaps, cleanBaseNote } = extractLeadSignals(lead);
+          const siteLabel = lead.domain || lead.company || "your site";
+
+          if (adPixels && uxGaps) {
+            return `I saw ${lead.company} is already investing in ${adPixels}${techStack ? ` on ${techStack}` : ""}, yet we spotted a few quick conversion gaps on ${siteLabel} (${uxGaps.toLowerCase()}) that are likely leaving paid traffic on the table.`;
+          }
+          if (adPixels) {
+            return `I noticed ${lead.company} is actively running ${adPixels}${techStack ? ` on ${techStack}` : ""}, and wanted to share a couple of creative and landing-page angles that could lift ROAS fast.`;
+          }
+          if (uxGaps) {
+            return `I took a close look at ${siteLabel}${techStack ? ` (built on ${techStack})` : ""} and spotted a few immediate UX/conversion wins (${uxGaps.toLowerCase()}) we could tighten up.`;
+          }
+          if (cleanBaseNote) {
+            return `I noticed ${lead.company} triggered our ${primarySignal.toLowerCase()} signal: ${cleanBaseNote.charAt(0).toLowerCase() + cleanBaseNote.slice(1)}`;
           }
           if (/hiring/i.test(primarySignal)) {
             return `I saw ${lead.company} is actively ${primarySignal.toLowerCase()}, which usually means design bandwidth is stretched thin.`;
           }
           if (/landing|ux|website/i.test(primarySignal)) {
-            return `I took a close look at ${lead.domain || lead.company} and spotted a few quick UX/conversion wins on your main funnel.`;
+            return `I took a close look at ${siteLabel} and spotted a few quick UX/conversion wins on your main funnel.`;
           }
           return `I noticed ${lead.company} triggered our ${primarySignal} signal and wanted to share a quick perspective.`;
         }
 
+        function resolveFirstName(lead) {
+          const rawName = String(lead?.name || "").trim();
+          if (
+            !rawName ||
+            /^Hiring Lead\s*\(/i.test(rawName) ||
+            /^Team\s*\(/i.test(rawName) ||
+            /^Decision Maker$/i.test(rawName)
+          ) {
+            return lead?.company ? `${lead.company} team` : "there";
+          }
+          return rawName.split(" ")[0] || rawName;
+        }
+
         function fillVariables(text, lead) {
           if (!text || !lead) return "";
-          const first = (lead.name || "").split(" ")[0] || lead.name || "there";
+          const first = resolveFirstName(lead);
           const primarySignal = (lead.reasons && lead.reasons[0]) || "Growth Signal";
+          const { adPixels, techStack, uxGaps } = extractLeadSignals(lead);
           const hook = buildSignalHook(lead);
           return text
             .replace(/\{\{first_name\}\}/g, first)
@@ -2745,6 +3055,9 @@ function getPipelineStatusLabel(status?: string): string {
             .replace(/\{\{role\}\}/g, lead.role || "leader")
             .replace(/\{\{domain\}\}/g, lead.domain || lead.company || "")
             .replace(/\{\{signal\}\}/g, primarySignal)
+            .replace(/\{\{ad_pixels\}\}/g, adPixels || "paid channels")
+            .replace(/\{\{tech_stack\}\}/g, techStack || "your current stack")
+            .replace(/\{\{ux_gaps\}\}/g, uxGaps || "conversion UX gaps")
             .replace(/\{\{signal_hook\}\}/g, hook);
         }
 
@@ -2934,6 +3247,15 @@ function getPipelineStatusLabel(status?: string): string {
           const waBtn = document.getElementById("drawer-btn-whatsapp");
           const liBtn = document.getElementById("drawer-btn-linkedin");
           const webBtn = document.getElementById("drawer-btn-website");
+          const scanBtn = document.getElementById("drawer-btn-scan-site");
+          const scanLabel = scanBtn?.querySelector(".scan-site-btn-label");
+          const hasScannableDomain = Boolean(lead.domain || (lead.email && lead.email.includes("@")));
+          if (scanBtn) {
+            scanBtn.toggleAttribute("hidden", !hasScannableDomain);
+            scanBtn.disabled = false;
+            scanBtn.classList.remove("is-scanning");
+            if (scanLabel) scanLabel.textContent = "Scan Site";
+          }
 
           if (emailBtn) {
             emailBtn.setAttribute("href", lead.email ? `mailto:${lead.email}` : "#");
@@ -3142,6 +3464,185 @@ function getPipelineStatusLabel(status?: string): string {
 
         closeDrawerBtn?.addEventListener("click", closeDrawer);
 
+        function syncCompanyRowInTable(lead) {
+          if (!lead?.id) return;
+          const coRow = document.querySelector(`#companies-tbody .leads-row[data-primary-lead-id="${CSS.escape(lead.id)}"]`);
+          if (!coRow) return;
+          const { adPixels, techStack, uxGaps } = extractLeadSignals(lead);
+          const adList = adPixels ? adPixels.split(",").map((s) => s.trim()).filter(Boolean) : [];
+          const stackList = techStack ? techStack.split(",").map((s) => s.trim()).filter(Boolean) : [];
+          const flags = [
+            adList.length ? "ads" : "",
+            uxGaps || (lead.reasons || []).some((r) => /ux|gap|conversion/i.test(r)) ? "ux" : "",
+            stackList.some((s) => /webflow|framer|shopify/i.test(s)) ? "cms" : "",
+          ].filter(Boolean).join(" ");
+          const badges = Array.from(new Set([...adList, ...stackList, ...(lead.reasons || [])])).slice(0, 3);
+          coRow.setAttribute("data-fit", String(lead.fitScore));
+          coRow.setAttribute("data-signals", flags);
+          const fitNum = coRow.querySelector(".fit-score-num");
+          if (fitNum) fitNum.textContent = `${lead.fitScore}%`;
+          const fitFill = coRow.querySelector(".fit-score-fill");
+          if (fitFill) fitFill.style.width = `${lead.fitScore}%`;
+          const reasonsWrap = coRow.querySelector(".lead-reasons");
+          if (reasonsWrap) {
+            reasonsWrap.innerHTML = badges
+              .map((b, i) => `<span class="adaptif-tag ${i === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"} lead-reason-tag">${b}</span>`)
+              .join("");
+          }
+        }
+
+        function syncLeadRowInTable(lead) {
+          if (!lead?.id) return;
+          const row = document.querySelector(`#people-tbody .leads-row[data-lead-id="${CSS.escape(lead.id)}"]`);
+          if (row) {
+            row.setAttribute("data-fit", String(lead.fitScore));
+            row.setAttribute("data-email-status", lead.emailStatus || "pending");
+            const nameBtn = row.querySelector(".lead-name-btn");
+            if (nameBtn) nameBtn.textContent = lead.name;
+            const fitNum = row.querySelector(".fit-score-num");
+            if (fitNum) fitNum.textContent = `${lead.fitScore}%`;
+            const fitFill = row.querySelector(".fit-score-fill");
+            if (fitFill) fitFill.style.width = `${lead.fitScore}%`;
+            const reasonsWrap = row.querySelector(".lead-reasons");
+            if (reasonsWrap && Array.isArray(lead.reasons)) {
+              reasonsWrap.innerHTML = lead.reasons
+                .map((r, i) => `<span class="adaptif-tag ${i === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"} lead-reason-tag">${r}</span>`)
+                .join("");
+            }
+          }
+          syncCompanyRowInTable(lead);
+        }
+
+        document.getElementById("companies-tbody")?.addEventListener("click", async (e) => {
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          const btn = target.closest("[data-co-scan]");
+          if (!(btn instanceof HTMLButtonElement) || btn.disabled) return;
+          const leadId = btn.getAttribute("data-co-scan");
+          if (!leadId) return;
+          const label = btn.querySelector(".scan-site-btn-label");
+          btn.disabled = true;
+          if (label) label.textContent = "Scanning...";
+          try {
+            const res = await fetch("/api/leads/scan", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ leadId }),
+            });
+            const data = await res.json();
+            if (res.ok && data?.ok && data?.lead) {
+              const idx = leadsData.findIndex((l) => l.id === data.lead.id);
+              if (idx >= 0) leadsData[idx] = data.lead;
+              syncLeadRowInTable(data.lead);
+              applyFilters(false);
+              if (label) {
+                label.textContent = "Scanned";
+                setTimeout(() => {
+                  if (label.textContent === "Scanned") label.textContent = "Scan Site";
+                }, 2200);
+              }
+            } else if (label) {
+              label.textContent = "Scan failed";
+              setTimeout(() => {
+                label.textContent = "Scan Site";
+              }, 2200);
+            }
+          } catch {
+            if (label) {
+              label.textContent = "Scan failed";
+              setTimeout(() => {
+                label.textContent = "Scan Site";
+              }, 2200);
+            }
+          } finally {
+            btn.disabled = false;
+          }
+        });
+
+        const scanSiteBtn = document.getElementById("drawer-btn-scan-site");
+        scanSiteBtn?.addEventListener("click", async () => {
+          if (!activeLead || scanSiteBtn.disabled) return;
+          const scanLabel = scanSiteBtn.querySelector(".scan-site-btn-label");
+          scanSiteBtn.disabled = true;
+          scanSiteBtn.classList.add("is-scanning");
+          if (scanLabel) scanLabel.textContent = "Scanning...";
+          try {
+            const res = await fetch("/api/leads/scan", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ leadId: activeLead.id }),
+            });
+            const data = await res.json();
+            if (res.ok && data?.ok && data?.lead) {
+              const idx = leadsData.findIndex((l) => l.id === data.lead.id);
+              if (idx >= 0) leadsData[idx] = data.lead;
+              syncLeadRowInTable(data.lead);
+              openLeadDrawer(data.lead, "outreach", activeChannel);
+              applyFilters(false);
+              const labelAfter = document.querySelector("#drawer-btn-scan-site .scan-site-btn-label");
+              if (labelAfter) {
+                labelAfter.textContent = "Scanned";
+                setTimeout(() => {
+                  if (labelAfter.textContent === "Scanned") labelAfter.textContent = "Scan Site";
+                }, 2200);
+              }
+            } else {
+              if (scanLabel) scanLabel.textContent = "Scan failed";
+              setTimeout(() => {
+                if (scanLabel) scanLabel.textContent = "Scan Site";
+              }, 2200);
+            }
+          } catch {
+            if (scanLabel) scanLabel.textContent = "Scan failed";
+            setTimeout(() => {
+              if (scanLabel) scanLabel.textContent = "Scan Site";
+            }, 2200);
+          } finally {
+            scanSiteBtn.disabled = false;
+            scanSiteBtn.classList.remove("is-scanning");
+          }
+        });
+
+        const bulkScanBtn = document.getElementById("bulk-scan-btn");
+        bulkScanBtn?.addEventListener("click", async () => {
+          const selectedIds = rowCheckboxes
+            .filter((cb) => cb.checked)
+            .map((cb) => cb.value)
+            .filter(Boolean);
+          if (!selectedIds.length || bulkScanBtn.disabled) return;
+          bulkScanBtn.disabled = true;
+          let scannedCount = 0;
+          try {
+            for (let i = 0; i < selectedIds.length; i++) {
+              bulkScanBtn.textContent = `Scanning ${i + 1}/${selectedIds.length}...`;
+              try {
+                const res = await fetch("/api/leads/scan", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ leadId: selectedIds[i] }),
+                });
+                const data = await res.json();
+                if (res.ok && data?.ok && data?.lead) {
+                  const idx = leadsData.findIndex((l) => l.id === data.lead.id);
+                  if (idx >= 0) leadsData[idx] = data.lead;
+                  syncLeadRowInTable(data.lead);
+                  if (activeLead && activeLead.id === data.lead.id) {
+                    openLeadDrawer(data.lead, "outreach", activeChannel);
+                  }
+                  scannedCount += 1;
+                }
+              } catch {}
+            }
+            applyFilters(false);
+            bulkScanBtn.textContent = `Scanned ${scannedCount}`;
+            setTimeout(() => {
+              bulkScanBtn.textContent = "Scan Selected";
+            }, 2400);
+          } finally {
+            bulkScanBtn.disabled = false;
+          }
+        });
+
         drawerBackdrop?.addEventListener("click", (e) => {
           if (e.target === drawerBackdrop) closeDrawer();
         });
@@ -3157,8 +3658,65 @@ function getPipelineStatusLabel(status?: string): string {
         });
 
         const settingsBackdrop = document.getElementById("settings-modal-backdrop");
+        const settingsSearchInput = document.getElementById("settings-search-input");
+        const settingsSearchClear = document.getElementById("settings-search-clear");
+        const settingsSearchCount = document.getElementById("settings-search-count");
+        const settingsSearchEmpty = document.getElementById("settings-search-empty");
+        const settingsSearchQueryLabel = document.getElementById("settings-search-query-label");
+        const settingsSearchResetBtn = document.getElementById("settings-search-reset-btn");
+        const settingsBands = Array.from(document.querySelectorAll("[data-settings-band]"));
+
+        function filterSettingsBands(rawQuery) {
+          const query = String(rawQuery || "").trim().toLowerCase();
+          const terms = query ? query.split(/\s+/).filter(Boolean) : [];
+          let visibleCount = 0;
+
+          settingsBands.forEach((band) => {
+            if (!terms.length) {
+              band.hidden = false;
+              visibleCount += 1;
+              return;
+            }
+            const hay = `${band.getAttribute("data-search-keywords") || ""} ${band.textContent || ""}`.toLowerCase();
+            const matches = terms.every((t) => hay.includes(t));
+            band.hidden = !matches;
+            if (matches) visibleCount += 1;
+          });
+
+          if (settingsSearchClear) settingsSearchClear.hidden = !query;
+          if (settingsSearchCount) {
+            settingsSearchCount.hidden = !query;
+            settingsSearchCount.textContent = `${visibleCount} / ${settingsBands.length} sections`;
+          }
+          if (settingsSearchEmpty) {
+            settingsSearchEmpty.hidden = visibleCount > 0 || !query;
+          }
+          if (settingsSearchQueryLabel) {
+            settingsSearchQueryLabel.textContent = String(rawQuery || "").trim();
+          }
+        }
+
+        const resetSettingsSearch = () => {
+          if (settingsSearchInput) settingsSearchInput.value = "";
+          filterSettingsBands("");
+          settingsSearchInput?.focus();
+        };
+
+        settingsSearchInput?.addEventListener("input", (e) => {
+          filterSettingsBands(e.target.value);
+        });
+        settingsSearchInput?.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && settingsSearchInput.value) {
+            e.stopPropagation();
+            resetSettingsSearch();
+          }
+        });
+        settingsSearchClear?.addEventListener("click", resetSettingsSearch);
+        settingsSearchResetBtn?.addEventListener("click", resetSettingsSearch);
+
         const openSettings = () => {
           if (settingsBackdrop) settingsBackdrop.hidden = false;
+          requestAnimationFrame(() => settingsSearchInput?.focus());
         };
         document.getElementById("open-settings-modal-btn")?.addEventListener("click", openSettings);
         document.getElementById("open-settings-from-pill")?.addEventListener("click", openSettings);
@@ -3781,6 +4339,7 @@ function getPipelineStatusLabel(status?: string): string {
     justify-content: space-between;
     gap: 0.85rem;
     flex-wrap: wrap;
+    min-height: 40px;
   }
 
   .leads-toolbar-left {
@@ -3835,11 +4394,19 @@ function getPipelineStatusLabel(status?: string): string {
   .leads-bulk-bar {
     display: inline-flex;
     align-items: center;
-    gap: 0.55rem;
-    padding: 0.35rem 0.5rem 0.35rem 0.85rem;
+    gap: 0.45rem;
+    height: 36px;
+    box-sizing: border-box;
+    padding: 0 0.3rem 0 0.8rem;
     border-radius: var(--radius-pill);
     background: rgba(72, 200, 255, 0.08);
     border: 1px solid rgba(72, 200, 255, 0.25);
+  }
+
+  .leads-bulk-bar .cms-btn {
+    padding: 0.28rem 0.68rem;
+    font-size: 0.76rem;
+    line-height: 1.15;
   }
 
   .leads-bulk-bar[hidden] {
@@ -3921,17 +4488,41 @@ function getPipelineStatusLabel(status?: string): string {
 
   .leads-table {
     width: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
     text-align: left;
     min-width: 1120px;
   }
+
+  #people-table-wrap .leads-table th:nth-child(1) { width: 42px; }
+  #people-table-wrap .leads-table th:nth-child(2) { width: 15%; }
+  #people-table-wrap .leads-table th:nth-child(3) { width: 10%; }
+  #people-table-wrap .leads-table th:nth-child(4) { width: 14%; }
+  #people-table-wrap .leads-table th:nth-child(5) { width: 10%; }
+  #people-table-wrap .leads-table th:nth-child(6) { width: 15%; }
+  #people-table-wrap .leads-table th:nth-child(7) { width: 10%; }
+  #people-table-wrap .leads-table th:nth-child(8) { width: 54px; }
+  #people-table-wrap .leads-table th:nth-child(9) { width: 9%; }
+  #people-table-wrap .leads-table th:nth-child(10) { width: 204px; }
+
+  #companies-table-wrap .leads-table th:nth-child(1) { width: 17%; }
+  #companies-table-wrap .leads-table th:nth-child(2) { width: 10%; }
+  #companies-table-wrap .leads-table th:nth-child(3) { width: 15%; }
+  #companies-table-wrap .leads-table th:nth-child(4) { width: 10%; }
+  #companies-table-wrap .leads-table th:nth-child(5) { width: 12%; }
+  #companies-table-wrap .leads-table th:nth-child(6) { width: 11%; }
+  #companies-table-wrap .leads-table th:nth-child(7) { width: 56px; }
+  #companies-table-wrap .leads-table th:nth-child(8) { width: 11%; }
+  #companies-table-wrap .leads-table th:nth-child(9) { width: 120px; }
 
   .leads-table thead {
     height: 38px;
   }
 
   .leads-table thead th {
-    padding: 0.78rem 0.48rem;
+    height: 38px;
+    box-sizing: border-box;
+    padding: 0 0.48rem;
     font-size: 0.71rem;
     font-weight: 600;
     text-transform: uppercase;
@@ -4200,12 +4791,28 @@ function getPipelineStatusLabel(status?: string): string {
     display: flex;
     flex-wrap: nowrap;
     gap: 0.35rem;
-    max-width: 205px;
-    overflow: hidden;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .lead-reasons::-webkit-scrollbar {
+    display: none;
+  }
+
+  .lead-reasons.is-dragging {
+    cursor: grabbing;
   }
 
   .lead-reason-tag {
     white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .lead-email-revealed {
@@ -5083,6 +5690,10 @@ function getPipelineStatusLabel(status?: string): string {
     border-bottom: var(--border-hairline);
   }
 
+  .leads-fs-band[hidden] {
+    display: none;
+  }
+
   .leads-fs-band:last-child {
     border-bottom: none;
   }
@@ -5168,6 +5779,166 @@ function getPipelineStatusLabel(status?: string): string {
   .runs-date-text {
     font-size: 0.78rem;
     color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+
+  /* Settings Instant Search */
+  .settings-search-wrap {
+    position: relative;
+    flex: 1 1 280px;
+    max-width: 460px;
+  }
+
+  .settings-search-input {
+    padding-right: 2.35rem;
+  }
+
+  .settings-search-clear {
+    position: absolute;
+    right: 0.6rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .settings-search-clear[hidden] {
+    display: none;
+  }
+
+  .settings-search-clear:hover {
+    background: rgba(72, 200, 255, 0.18);
+    color: var(--color-text-white);
+  }
+
+  .settings-search-clear svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .settings-search-count {
+    font-size: 0.76rem;
+    color: var(--color-text-secondary);
+    padding: 0.3rem 0.65rem;
+    border-radius: var(--radius-pill);
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.03);
+    white-space: nowrap;
+  }
+
+  .settings-search-empty {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 1.5rem 0;
+  }
+
+  .settings-search-empty[hidden] {
+    display: none;
+  }
+
+  /* Scrape Motor Architecture Band */
+  .scrape-motor-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .scrape-motor-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.85rem;
+  }
+
+  .scrape-motor-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 1rem 1.05rem;
+    border-radius: var(--radius-md);
+    border: var(--border-hairline);
+    background: rgba(255, 255, 255, 0.025);
+    transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .scrape-motor-card:hover {
+    border-color: rgba(72, 200, 255, 0.32);
+    background: rgba(72, 200, 255, 0.04);
+    transform: translateY(-1px);
+  }
+
+  .scrape-motor-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .scrape-motor-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(72, 200, 255, 0.1);
+    border: 1px solid rgba(72, 200, 255, 0.22);
+    color: var(--color-cyan);
+  }
+
+  .scrape-motor-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .scrape-motor-title {
+    font-family: var(--font-family-body);
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--color-text-white);
+  }
+
+  .scrape-motor-text {
+    font-size: 0.81rem;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+  }
+
+  .scrape-motor-pipeline {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+
+  @media (max-width: 640px) {
+    .scrape-motor-pipeline {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .scrape-motor-step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--color-cyan);
+    padding: 0.25rem 0.55rem;
+    border-radius: 7px;
+    background: rgba(72, 200, 255, 0.1);
+    border: 1px solid rgba(72, 200, 255, 0.22);
     white-space: nowrap;
   }
 
@@ -5269,6 +6040,52 @@ function getPipelineStatusLabel(status?: string): string {
     font-size: 0.9rem;
     line-height: 1.55;
     color: var(--color-text-primary);
+  }
+
+  .drawer-intel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .scan-site-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.36rem 0.78rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(72, 200, 255, 0.34);
+    background: rgba(72, 200, 255, 0.08);
+    color: var(--color-cyan);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .scan-site-btn[hidden] {
+    display: none;
+  }
+
+  .scan-site-btn:hover:not(:disabled) {
+    background: rgba(72, 200, 255, 0.16);
+    border-color: rgba(72, 200, 255, 0.6);
+    transform: translateY(-1px);
+  }
+
+  .scan-site-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+  }
+
+  .scan-site-btn svg {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
   }
 
   .drawer-mode-tabs {

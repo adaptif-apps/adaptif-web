@@ -223,19 +223,47 @@ export async function listLeads(): Promise<LeadItem[]> {
   return rows.map(mapRowToLead);
 }
 
+function parseSignalsFromNote(note: string): {
+  adPixels: string[];
+  techStack: string[];
+  uxGaps: string[];
+} {
+  const adsMatch = note.match(/Active ads:\s*([^.]+)\./i);
+  const stackMatch = note.match(/Stack:\s*([^.]+)\./i);
+  const gapsMatch = note.match(/UX gaps:\s*([^.]+)\./i);
+  const splitList = (m: RegExpMatchArray | null) =>
+    m
+      ? m[1]
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+  return {
+    adPixels: splitList(adsMatch),
+    techStack: splitList(stackMatch),
+    uxGaps: splitList(gapsMatch),
+  };
+}
+
 export function deriveCompaniesFromLeads(leads: LeadItem[]): CompanyItem[] {
   const byCompany = new Map<string, { item: CompanyItem; count: number }>();
 
   for (const lead of leads) {
     const key = (lead.domain || lead.company).trim().toLowerCase();
     if (!key) continue;
+    const parsed = parseSignalsFromNote(lead.webSignalNote || "");
     const existing = byCompany.get(key);
     if (existing) {
       existing.count += 1;
       existing.item.decisionMakersCount = existing.count;
       if (lead.fitScore > existing.item.fitScore) {
         existing.item.fitScore = lead.fitScore;
+        existing.item.primaryLeadId = lead.id;
       }
+      existing.item.reasons = Array.from(new Set([...existing.item.reasons, ...(lead.reasons || [])])).slice(0, 3);
+      existing.item.adPixels = Array.from(new Set([...(existing.item.adPixels || []), ...parsed.adPixels]));
+      existing.item.techStack = Array.from(new Set([...(existing.item.techStack || []), ...parsed.techStack]));
+      existing.item.uxGaps = Array.from(new Set([...(existing.item.uxGaps || []), ...parsed.uxGaps]));
       continue;
     }
 
@@ -243,11 +271,15 @@ export function deriveCompaniesFromLeads(leads: LeadItem[]): CompanyItem[] {
       count: 1,
       item: {
         id: `co-${lead.id}`,
+        primaryLeadId: lead.id,
         name: lead.company,
         domain: lead.domain,
         industry: lead.keywords.join(" · ") || "B2B",
         fitScore: lead.fitScore,
-        reasons: lead.reasons,
+        reasons: (lead.reasons || []).slice(0, 3),
+        adPixels: parsed.adPixels,
+        techStack: parsed.techStack,
+        uxGaps: parsed.uxGaps,
         location: lead.location,
         employees: lead.employees,
         decisionMakersCount: 1,
@@ -272,9 +304,17 @@ export interface CsvLeadInput {
   signalNote?: string;
 }
 
+export interface PainSignalMetadata {
+  adPixels?: string[];
+  techStack?: string[];
+  uxGaps?: string[];
+  hasPersonalEmail?: boolean;
+}
+
 export function computeAdaptifFit(
   input: CsvLeadInput,
-  settings?: ScrapeSettings
+  settings?: ScrapeSettings,
+  painSignals?: PainSignalMetadata
 ): {
   fitScore: number;
   companyFit: number;
@@ -297,13 +337,21 @@ export function computeAdaptifFit(
   }
   companyFit = Math.min(98, companyFit);
 
-  let painSignal = input.signalNote ? 80 : 68;
+  let painSignal = input.signalNote ? 78 : 68;
   const reasons: string[] = ["CSV Import"];
   if (input.signalNote) {
     reasons.unshift("Custom Signal");
   } else if (employees <= 60) {
     reasons.unshift("Lean Team");
     painSignal += 6;
+  }
+  if (painSignals?.adPixels && painSignals.adPixels.length > 0) {
+    painSignal += painSignals.adPixels.length >= 2 ? 12 : 8;
+    reasons.unshift(`${painSignals.adPixels[0]} Active`);
+  }
+  if (painSignals?.uxGaps && painSignals.uxGaps.length > 0) {
+    painSignal += Math.min(10, painSignals.uxGaps.length * 4);
+    reasons.unshift("Conversion UX Gap");
   }
   if (settings?.includeKeywords?.some((kw) => kw && hayLower.includes(kw.toLowerCase()))) {
     painSignal += 6;
@@ -312,6 +360,7 @@ export function computeAdaptifFit(
 
   let reachability = 50;
   if (input.email && input.email.includes("@")) reachability += 28;
+  if (painSignals?.hasPersonalEmail) reachability += 8;
   if (input.phone) reachability += 14;
   if (input.domain) reachability += 6;
   reachability = Math.min(98, reachability);
@@ -964,4 +1013,54 @@ export async function updateLeadOutreachStatus(
   `;
   const stats = await getOutreachStats();
   return { outreachStatus: status, stats };
+}
+
+export async function getLeadById(leadId: string): Promise<LeadItem | null> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const rows = await sql`SELECT * FROM adaptif_leads WHERE id = ${leadId} LIMIT 1`;
+  return rows[0] ? mapRowToLead(rows[0]) : null;
+}
+
+export async function updateLeadEnrichment(
+  leadId: string,
+  patch: {
+    name: string;
+    role: string;
+    domain: string;
+    fitScore: number;
+    fitCompany: number;
+    fitSignal: number;
+    fitReachability: number;
+    reasons: string[];
+    email: string;
+    emailStatus: LeadEmailStatus;
+    linkedinUrl: string;
+    keywords: string[];
+    webSignalNote: string;
+  }
+): Promise<LeadItem | null> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const rows = await sql`
+    UPDATE adaptif_leads
+    SET
+      name = ${patch.name},
+      role = ${patch.role},
+      domain = ${patch.domain},
+      fit_score = ${patch.fitScore},
+      fit_company = ${patch.fitCompany},
+      fit_signal = ${patch.fitSignal},
+      fit_reachability = ${patch.fitReachability},
+      reasons = ${JSON.stringify(patch.reasons)}::jsonb,
+      email = ${patch.email},
+      email_status = ${patch.emailStatus},
+      linkedin_url = ${patch.linkedinUrl},
+      keywords = ${JSON.stringify(patch.keywords)}::jsonb,
+      web_signal_note = ${patch.webSignalNote},
+      updated_at = NOW()
+    WHERE id = ${leadId}
+    RETURNING *
+  `;
+  return rows[0] ? mapRowToLead(rows[0]) : null;
 }

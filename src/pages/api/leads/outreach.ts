@@ -4,11 +4,15 @@ import path from "node:path";
 import nodemailer from "nodemailer";
 import type { LeadOutreachStatus } from "../../../data/leadsSample";
 import {
+  getLeadById,
   getOutreachMailboxesWithSecrets,
   getOutreachSignature,
+  getScrapeSettings,
+  markLeadKlaviyoSynced,
   recordOutreachEvent,
   updateLeadOutreachStatus,
 } from "../../../lib/leadsDb";
+import { getKlaviyoConfig, syncLeadItemToKlaviyo } from "../../../lib/klaviyoDb";
 import { buildOutreachEmailHtml, plainTextToRichHtml } from "../../../lib/leadsEmailTemplate";
 import { renderSignatureNamePng } from "../../../lib/renderSignatureNamePng";
 
@@ -65,7 +69,33 @@ export const POST: APIRoute = async ({ request }) => {
       const rawStatus = String(payload?.status || "new") as LeadOutreachStatus;
       const status = VALID_STATUSES.has(rawStatus) ? rawStatus : "new";
       const result = await updateLeadOutreachStatus(leadId, status);
-      return new Response(JSON.stringify({ ok: true, ...result }), {
+
+      let klaviyoAutoSynced = false;
+      try {
+        const [scrapeSettings, klaviyoCfg] = await Promise.all([
+          getScrapeSettings(),
+          getKlaviyoConfig(),
+        ]);
+        const ks = scrapeSettings.klaviyoSync;
+        if (ks?.autoSyncEnabled && klaviyoCfg.apiKey && ks.triggerStatuses.includes(status)) {
+          const lead = await getLeadById(leadId);
+          if (
+            lead &&
+            lead.email &&
+            lead.email.includes("@") &&
+            lead.fitScore >= (ks.minFitScore || 0) &&
+            (!ks.verifiedOnly || lead.emailStatus === "verified")
+          ) {
+            await syncLeadItemToKlaviyo(lead, klaviyoCfg, ks.listId || klaviyoCfg.listId);
+            await markLeadKlaviyoSynced(leadId);
+            klaviyoAutoSynced = true;
+          }
+        }
+      } catch (kErr) {
+        console.warn("[api/leads/outreach] Klaviyo auto-sync skipped:", kErr);
+      }
+
+      return new Response(JSON.stringify({ ok: true, klaviyoAutoSynced, ...result }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });

@@ -19,9 +19,11 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
-    const { lists, properties } = await testKlaviyoConnection(apiKey);
+    const { lists, properties, accountEmail, accountName } = await testKlaviyoConnection(apiKey);
     const saved = await saveKlaviyoConfig({
       apiKey,
+      accountEmail,
+      accountName,
       cachedLists: lists,
       cachedProperties: properties,
       lastSyncedAt: new Date().toISOString(),
@@ -30,6 +32,8 @@ export const POST: APIRoute = async ({ request }) => {
     return new Response(
       JSON.stringify({
         ok: true,
+        accountEmail: saved.accountEmail,
+        accountName: saved.accountName,
         lists: saved.cachedLists,
         properties: saved.cachedProperties,
         lastSyncedAt: saved.lastSyncedAt,

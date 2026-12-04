@@ -19,6 +19,7 @@ export interface LeadItem {
   emailStatus: LeadEmailStatus;
   outreachStatus?: LeadOutreachStatus;
   lastContactedAt?: string | null;
+  klaviyoSyncedAt?: string | null;
   phone?: string;
   linkedinUrl: string;
   location: string;

@@ -9,6 +9,7 @@ import {
   listLeads,
   listRecentScrapeRuns,
 } from "../lib/leadsDb";
+import { fetchKlaviyoAccountInfo, getKlaviyoConfig, saveKlaviyoConfig } from "../lib/klaviyoDb";
 import "../styles/global.css";
 import "../styles/richtext.css";
 
@@ -16,7 +17,7 @@ export const prerender = false;
 
 Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
 
-const [leads, scrapeSettings, recentRuns, outreachTemplates, outreachStats, outreachSignature, outreachMailboxes] = await Promise.all([
+const [leads, scrapeSettings, recentRuns, outreachTemplates, outreachStats, outreachSignature, outreachMailboxes, initialKlaviyoCfg] = await Promise.all([
   listLeads(),
   getScrapeSettings(),
   listRecentScrapeRuns(5),
@@ -24,7 +25,18 @@ const [leads, scrapeSettings, recentRuns, outreachTemplates, outreachStats, outr
   getOutreachStats(),
   getOutreachSignature(),
   getOutreachMailboxes(),
+  getKlaviyoConfig(),
 ]);
+let klaviyoConfig = initialKlaviyoCfg;
+if (klaviyoConfig.apiKey && !klaviyoConfig.accountEmail) {
+  const acct = await fetchKlaviyoAccountInfo(klaviyoConfig.apiKey);
+  if (acct.accountEmail || acct.accountName) {
+    klaviyoConfig = await saveKlaviyoConfig({
+      accountEmail: acct.accountEmail,
+      accountName: acct.accountName,
+    }).catch(() => ({ ...klaviyoConfig, ...acct }));
+  }
+}
 const companies = deriveCompaniesFromLeads(leads);
 const companyIndustries = Array.from(new Set(companies.map((c) => c.industry).filter(Boolean))).sort();
 const hasSearchApiKey = Boolean(process.env.SERPER_API_KEY || import.meta.env.SERPER_API_KEY);
@@ -192,6 +204,7 @@ function getPipelineStatusLabel(status?: string): string {
               <div class="leads-bulk-bar" id="leads-bulk-bar" hidden>
                 <span class="leads-bulk-count" id="leads-bulk-count">0 selected</span>
                 <button type="button" class="cms-btn cms-btn--save" id="bulk-scan-btn" style="white-space: nowrap;">Scan Selected</button>
+                <button type="button" class="cms-btn" id="bulk-klaviyo-btn" style="white-space: nowrap;">Sync to Klaviyo</button>
                 <button type="button" class="cms-btn" id="bulk-export-btn" style="white-space: nowrap;">Export CSV</button>
               </div>
 
@@ -299,6 +312,8 @@ function getPipelineStatusLabel(status?: string): string {
                             {st.label}
                           </button>
                         ))}
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="klaviyo-synced" data-filter-short="Klaviyo" role="option">Synced to Klaviyo</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="klaviyo-unsynced" data-filter-short="No Klaviyo" role="option">Not in Klaviyo</button>
                       </div>
                     </div>
                   </th>
@@ -328,6 +343,7 @@ function getPipelineStatusLabel(status?: string): string {
                       data-source={lead.source}
                       data-email-status={lead.emailStatus}
                       data-pipeline-status={lead.outreachStatus || "new"}
+                      data-klaviyo-synced={lead.klaviyoSyncedAt ? "1" : "0"}
                       data-search={`${lead.name} ${lead.role} ${lead.company} ${lead.domain} ${lead.reasons.join(" ")} ${lead.keywords.join(" ")} ${lead.location}`.toLowerCase()}
                     >
                       <td class="col-check">
@@ -340,9 +356,19 @@ function getPipelineStatusLabel(status?: string): string {
                       </td>
                       <td>
                         <div class="lead-identity">
-                          <button type="button" class="lead-name-btn" data-open-drawer={lead.id}>
-                            {lead.name}
-                          </button>
+                          <div class="lead-name-row">
+                            <button type="button" class="lead-name-btn" data-open-drawer={lead.id}>
+                              {lead.name}
+                            </button>
+                            <span
+                              class="lead-klaviyo-pill"
+                              data-klaviyo-badge={lead.id}
+                              hidden={!lead.klaviyoSyncedAt}
+                              title={lead.klaviyoSyncedAt ? `Synced to Klaviyo on ${new Date(lead.klaviyoSyncedAt).toLocaleString()}` : ""}
+                            >
+                              Klaviyo
+                            </span>
+                          </div>
                           <span class="lead-role-line">
                             {lead.role} at <strong>{lead.company}</strong>
                           </span>
@@ -1157,6 +1183,16 @@ function getPipelineStatusLabel(status?: string): string {
             <a href="#" target="_blank" rel="noopener noreferrer" class="cms-btn" id="drawer-btn-website">Website</a>
           </div>
 
+          <div class="drawer-crm-row" id="drawer-crm-row">
+            <button type="button" class="scan-site-btn drawer-klaviyo-btn" id="drawer-btn-klaviyo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3m9 9a9 9 0 0 1-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9" />
+              </svg>
+              <span class="drawer-klaviyo-label">Sync to Klaviyo</span>
+            </button>
+            <span class="leads-drawer-sub drawer-klaviyo-feedback" id="drawer-klaviyo-feedback" hidden></span>
+          </div>
+
           <div class="drawer-meta-grid">
             <div class="drawer-meta-cell drawer-meta-cell--full">
               <span class="leads-drawer-label">Email</span>
@@ -1679,7 +1715,150 @@ function getPipelineStatusLabel(status?: string): string {
             </div>
           </section>
 
-          <!-- Band 5: Recent Scrape Runs -->
+          <!-- Band 5: Klaviyo Sync & Criteria -->
+          <section class="leads-fs-band" data-settings-band="klaviyo" data-search-keywords="klaviyo sync auto-sync list api key trigger status interested replied verified fit score crm">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">CRM &amp; Lifecycle</span>
+              <h4 class="leads-fs-heading">Klaviyo Sync</h4>
+              <p class="leads-fs-desc">
+                Auto-sync is disabled by default. Configure your target Klaviyo list and exact qualification criteria, or push selected leads manually anytime.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="search-api-flat-row">
+                <div>
+                  <div class="search-api-title-row">
+                    <strong>Klaviyo Private API</strong>
+                    <span class={`adaptif-tag ${klaviyoConfig.apiKey ? "adaptif-tag--cyan" : "adaptif-tag--muted"}`} id="klaviyo-conn-badge">
+                      {klaviyoConfig.apiKey ? "Connected" : "Not Configured"}
+                    </span>
+                    {klaviyoConfig.accountEmail && (
+                      <span class="adaptif-tag adaptif-tag--muted" id="klaviyo-account-pill">
+                        {klaviyoConfig.accountEmail}
+                      </span>
+                    )}
+                  </div>
+                  <p class="leads-drawer-sub" id="klaviyo-test-status">
+                    {klaviyoConfig.apiKey
+                      ? `${klaviyoConfig.accountEmail ? `Account: ${klaviyoConfig.accountEmail} · ` : ""}${klaviyoConfig.cachedLists.length} cached list(s).`
+                      : "Enter your Klaviyo Private API Key to sync profiles and events."}
+                  </p>
+                </div>
+                <button type="button" class="cms-btn cms-btn--save" id="test-klaviyo-btn">
+                  Test &amp; Refresh Lists
+                </button>
+              </div>
+
+              <div class="settings-grid-3">
+                <div class="leads-filter-group">
+                  <label for="setting-klaviyo-key" class="leads-filter-label">Private API Key</label>
+                  <input
+                    id="setting-klaviyo-key"
+                    type="password"
+                    class="adaptif-input"
+                    placeholder={klaviyoConfig.apiKey ? "Saved (leave blank to keep)" : "pk_..."}
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="setting-klaviyo-account-email" class="leads-filter-label">Klaviyo Account Email</label>
+                  <input
+                    id="setting-klaviyo-account-email"
+                    type="email"
+                    class="adaptif-input"
+                    value={klaviyoConfig.accountEmail || ""}
+                    placeholder="adaptif.app@gmail.com"
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label">Auto-Sync Mode</span>
+                  <div class="outreach-dropdown settings-dropdown">
+                    <input type="hidden" id="setting-klaviyo-autosync" value="false" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">Disabled (Manual only)</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="false" role="option">Disabled (Manual only)</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="true" role="option">Enabled (Auto-Sync on match)</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-grid-3">
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label">Target Klaviyo List</span>
+                  <div class="outreach-dropdown settings-dropdown" id="klaviyo-list-dropdown">
+                    <input type="hidden" id="setting-klaviyo-list" value="" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">Profile only (No list)</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="" role="option">Profile only (No list)</button>
+                      {klaviyoConfig.cachedLists.map((list) => (
+                        <button type="button" class="outreach-dropdown-option" data-setting-val={list.id} role="option">
+                          {list.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label">Email Gate</span>
+                  <div class="outreach-dropdown settings-dropdown">
+                    <input type="hidden" id="setting-klaviyo-verified-only" value="true" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">Verified emails only</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="true" role="option">Verified emails only</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="false" role="option">Verified + Inferred</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label">Min Fit Score (Auto-Sync)</span>
+                  <div class="outreach-dropdown settings-dropdown">
+                    <input type="hidden" id="setting-klaviyo-min-fit" value="70" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">70%+</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="0" role="option">Any score</button>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="70" role="option">70%+</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="80" role="option">80%+</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="90" role="option">90%+</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-section">
+                <span class="leads-filter-label">Auto-Sync Trigger Statuses</span>
+                <div class="settings-chip-grid" data-chip-group="klaviyoTriggerStatuses">
+                  <button type="button" class="settings-chip is-selected" data-chip="interested">Interested</button>
+                  <button type="button" class="settings-chip" data-chip="replied">Replied</button>
+                  <button type="button" class="settings-chip" data-chip="contacted">Contacted</button>
+                  <button type="button" class="settings-chip" data-chip="new">New</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Band 6: Recent Scrape Runs -->
           <section class="leads-fs-band" data-settings-band="runs" data-search-keywords="recent scrape runs activity history executed manual schedule">
             <aside class="leads-fs-aside">
               <span class="adaptif-eyebrow">Activity</span>
@@ -1824,7 +2003,7 @@ function getPipelineStatusLabel(status?: string): string {
       });
     </script>
 
-    <script is:inline define:vars={{ leadsData: leads, initialSettings: scrapeSettings, initialTemplates: outreachTemplates, initialSignature: outreachSignature, initialMailboxes: outreachMailboxes }}>
+    <script is:inline define:vars={{ leadsData: leads, initialSettings: scrapeSettings, initialTemplates: outreachTemplates, initialSignature: outreachSignature, initialMailboxes: outreachMailboxes, initialKlaviyo: { hasApiKey: Boolean(klaviyoConfig.apiKey), listId: klaviyoConfig.listId, cachedLists: klaviyoConfig.cachedLists } }}>
       (() => {
         const viewTabs = Array.from(document.querySelectorAll(".leads-view-tab"));
         const peopleWrap = document.getElementById("people-table-wrap");
@@ -1939,13 +2118,22 @@ function getPipelineStatusLabel(status?: string): string {
             const rowSource = row.getAttribute("data-source") || "";
             const rowEmailStatus = row.getAttribute("data-email-status") || "";
             const rowPipelineStatus = row.getAttribute("data-pipeline-status") || "new";
+            const rowKlaviyoSynced = row.getAttribute("data-klaviyo-synced") === "1";
+
+            const matchesPipeline =
+              pipelineStatus === "all" ||
+              (pipelineStatus === "klaviyo-synced"
+                ? rowKlaviyoSynced
+                : pipelineStatus === "klaviyo-unsynced"
+                ? !rowKlaviyoSynced
+                : rowPipelineStatus === pipelineStatus);
 
             const match =
               (!q || hay.includes(q)) &&
               fit >= minFit &&
               (source === "all" || rowSource === source) &&
               (emailStatus === "all" || rowEmailStatus === emailStatus) &&
-              (pipelineStatus === "all" || rowPipelineStatus === pipelineStatus);
+              matchesPipeline;
 
             row.setAttribute("data-match", match ? "1" : "0");
           });
@@ -3256,6 +3444,29 @@ function getPipelineStatusLabel(status?: string): string {
             scanBtn.classList.remove("is-scanning");
             if (scanLabel) scanLabel.textContent = "Scan Site";
           }
+          const drawerCrmRow = document.getElementById("drawer-crm-row");
+          const drawerKlaviyoBtn = document.getElementById("drawer-btn-klaviyo");
+          const drawerKlaviyoLabel = drawerKlaviyoBtn?.querySelector(".drawer-klaviyo-label");
+          const drawerKlaviyoFeedback = document.getElementById("drawer-klaviyo-feedback");
+          const hasEmail = Boolean(lead.email && lead.email.includes("@"));
+          if (drawerCrmRow) drawerCrmRow.toggleAttribute("hidden", !hasEmail);
+          if (drawerKlaviyoBtn) drawerKlaviyoBtn.disabled = false;
+          if (drawerKlaviyoLabel) drawerKlaviyoLabel.textContent = "Sync to Klaviyo";
+          if (drawerKlaviyoFeedback) {
+            if (lead.klaviyoSyncedAt) {
+              const dt = new Date(lead.klaviyoSyncedAt).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              });
+              drawerKlaviyoFeedback.textContent = `Synced to Klaviyo · ${dt}`;
+              drawerKlaviyoFeedback.hidden = false;
+            } else {
+              drawerKlaviyoFeedback.hidden = true;
+              drawerKlaviyoFeedback.textContent = "";
+            }
+          }
 
           if (emailBtn) {
             emailBtn.setAttribute("href", lead.email ? `mailto:${lead.email}` : "#");
@@ -3603,6 +3814,109 @@ function getPipelineStatusLabel(status?: string): string {
           }
         });
 
+        function markLeadsKlaviyoSyncedUI(syncedIds, syncedAt) {
+          if (!Array.isArray(syncedIds) || !syncedIds.length) return;
+          const ts = syncedAt || new Date().toISOString();
+          syncedIds.forEach((id) => {
+            const leadObj = leadsData.find((l) => l.id === id);
+            if (leadObj) leadObj.klaviyoSyncedAt = ts;
+            const badge = document.querySelector(`[data-klaviyo-badge="${CSS.escape(id)}"]`);
+            if (badge) {
+              badge.hidden = false;
+              badge.setAttribute("title", `Synced to Klaviyo on ${new Date(ts).toLocaleString()}`);
+            }
+            const row = document.querySelector(`#people-tbody .leads-row[data-lead-id="${CSS.escape(id)}"]`);
+            if (row) row.setAttribute("data-klaviyo-synced", "1");
+          });
+        }
+
+        const bulkKlaviyoBtn = document.getElementById("bulk-klaviyo-btn");
+        bulkKlaviyoBtn?.addEventListener("click", async () => {
+          const selectedIds = rowCheckboxes
+            .filter((cb) => cb.checked)
+            .map((cb) => cb.value)
+            .filter(Boolean);
+          if (!selectedIds.length || bulkKlaviyoBtn.disabled) return;
+          bulkKlaviyoBtn.disabled = true;
+          bulkKlaviyoBtn.textContent = `Syncing ${selectedIds.length}...`;
+          try {
+            const res = await fetch("/api/leads/klaviyo-sync", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ leadIds: selectedIds }),
+            });
+            const data = await res.json();
+            if (res.ok && data?.ok) {
+              markLeadsKlaviyoSyncedUI(data.syncedIds, data.syncedAt);
+              bulkKlaviyoBtn.textContent = `Synced ${data.synced || 0}`;
+              setTimeout(() => {
+                bulkKlaviyoBtn.textContent = "Sync to Klaviyo";
+              }, 2600);
+            } else {
+              bulkKlaviyoBtn.textContent = data?.error?.includes("API Key") ? "Add API Key" : "Sync failed";
+              setTimeout(() => {
+                bulkKlaviyoBtn.textContent = "Sync to Klaviyo";
+              }, 2800);
+            }
+          } catch {
+            bulkKlaviyoBtn.textContent = "Sync failed";
+            setTimeout(() => {
+              bulkKlaviyoBtn.textContent = "Sync to Klaviyo";
+            }, 2600);
+          } finally {
+            bulkKlaviyoBtn.disabled = false;
+          }
+        });
+
+        const drawerKlaviyoBtn = document.getElementById("drawer-btn-klaviyo");
+        drawerKlaviyoBtn?.addEventListener("click", async () => {
+          if (!activeLead || drawerKlaviyoBtn.disabled) return;
+          const label = drawerKlaviyoBtn.querySelector(".drawer-klaviyo-label");
+          const feedback = document.getElementById("drawer-klaviyo-feedback");
+          drawerKlaviyoBtn.disabled = true;
+          if (label) label.textContent = "Syncing...";
+          if (feedback) feedback.hidden = true;
+          try {
+            const res = await fetch("/api/leads/klaviyo-sync", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ leadIds: [activeLead.id] }),
+            });
+            const data = await res.json();
+            if (res.ok && data?.ok && data?.synced > 0) {
+              markLeadsKlaviyoSyncedUI(data.syncedIds || [activeLead.id], data.syncedAt);
+              if (label) label.textContent = "Synced";
+              if (feedback) {
+                const dt = new Date(data.syncedAt || Date.now()).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                });
+                feedback.textContent = `Synced to Klaviyo · ${dt}`;
+                feedback.hidden = false;
+              }
+              setTimeout(() => {
+                if (label && label.textContent === "Synced") label.textContent = "Sync to Klaviyo";
+              }, 2600);
+            } else {
+              if (label) label.textContent = "Sync to Klaviyo";
+              if (feedback) {
+                feedback.textContent = data?.error || "Skipped (missing valid email)";
+                feedback.hidden = false;
+              }
+            }
+          } catch {
+            if (label) label.textContent = "Sync to Klaviyo";
+            if (feedback) {
+              feedback.textContent = "Network error syncing to Klaviyo";
+              feedback.hidden = false;
+            }
+          } finally {
+            drawerKlaviyoBtn.disabled = false;
+          }
+        });
+
         const bulkScanBtn = document.getElementById("bulk-scan-btn");
         bulkScanBtn?.addEventListener("click", async () => {
           const selectedIds = rowCheckboxes
@@ -3728,6 +4042,12 @@ function getPipelineStatusLabel(status?: string): string {
         const paceSelect = document.getElementById("setting-pace");
         const includeKeywordsInput = document.getElementById("setting-include-keywords");
         const excludeKeywordsInput = document.getElementById("setting-exclude-keywords");
+        const klaviyoKeyInput = document.getElementById("setting-klaviyo-key");
+        const klaviyoAccountEmailInput = document.getElementById("setting-klaviyo-account-email");
+        const klaviyoAutosyncSelect = document.getElementById("setting-klaviyo-autosync");
+        const klaviyoListSelect = document.getElementById("setting-klaviyo-list");
+        const klaviyoVerifiedSelect = document.getElementById("setting-klaviyo-verified-only");
+        const klaviyoMinFitSelect = document.getElementById("setting-klaviyo-min-fit");
         const countdownEl = document.getElementById("scrape-countdown");
         const savedNote = document.getElementById("settings-saved-note");
 
@@ -3816,6 +4136,30 @@ function getPipelineStatusLabel(status?: string): string {
           if (paceSelect && initialSettings.pace) {
             paceSelect.value = initialSettings.pace;
             syncSettingsDropdown(paceSelect);
+          }
+          const ks = initialSettings.klaviyoSync || {};
+          if (klaviyoAutosyncSelect) {
+            klaviyoAutosyncSelect.value = ks.autoSyncEnabled === true ? "true" : "false";
+            syncSettingsDropdown(klaviyoAutosyncSelect);
+          }
+          if (klaviyoListSelect) {
+            klaviyoListSelect.value = ks.listId || initialKlaviyo?.listId || "";
+            syncSettingsDropdown(klaviyoListSelect);
+          }
+          if (klaviyoVerifiedSelect) {
+            klaviyoVerifiedSelect.value = ks.verifiedOnly === false ? "false" : "true";
+            syncSettingsDropdown(klaviyoVerifiedSelect);
+          }
+          if (klaviyoMinFitSelect) {
+            klaviyoMinFitSelect.value = String(typeof ks.minFitScore === "number" ? ks.minFitScore : 70);
+            syncSettingsDropdown(klaviyoMinFitSelect);
+          }
+          if (Array.isArray(ks.triggerStatuses)) {
+            const group = document.querySelector('[data-chip-group="klaviyoTriggerStatuses"]');
+            group?.querySelectorAll(".settings-chip").forEach((chip) => {
+              const val = chip.getAttribute("data-chip") || "";
+              chip.classList.toggle("is-selected", ks.triggerStatuses.includes(val));
+            });
           }
           if (includeKeywordsInput && Array.isArray(initialSettings.includeKeywords)) {
             includeKeywordsInput.value = initialSettings.includeKeywords.join(", ");
@@ -3921,6 +4265,80 @@ function getPipelineStatusLabel(status?: string): string {
           }
         });
 
+        document.getElementById("test-klaviyo-btn")?.addEventListener("click", async (e) => {
+          const btn = e.currentTarget;
+          const statusEl = document.getElementById("klaviyo-test-status");
+          const badgeEl = document.getElementById("klaviyo-conn-badge");
+          const listDd = document.getElementById("klaviyo-list-dropdown");
+          const listMenu = listDd?.querySelector(".outreach-dropdown-menu");
+          if (btn instanceof HTMLButtonElement) btn.disabled = true;
+          if (statusEl) statusEl.textContent = "Testing Klaviyo connection & fetching lists...";
+          try {
+            const apiKey = (klaviyoKeyInput?.value || "").trim();
+            const res = await fetch("/api/klaviyo/test", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(apiKey ? { apiKey } : {}),
+            });
+            const data = await res.json();
+            if (res.ok && data?.ok) {
+              const lists = Array.isArray(data.lists) ? data.lists : [];
+              if (badgeEl) {
+                badgeEl.textContent = "Connected";
+                badgeEl.className = "adaptif-tag adaptif-tag--cyan";
+              }
+              let acctPill = document.getElementById("klaviyo-account-pill");
+              if (data.accountEmail) {
+                if (klaviyoAccountEmailInput) klaviyoAccountEmailInput.value = data.accountEmail;
+                if (!acctPill && badgeEl?.parentElement) {
+                  acctPill = document.createElement("span");
+                  acctPill.id = "klaviyo-account-pill";
+                  acctPill.className = "adaptif-tag adaptif-tag--muted";
+                  badgeEl.parentElement.appendChild(acctPill);
+                }
+                if (acctPill) acctPill.textContent = data.accountEmail;
+              }
+              if (statusEl) {
+                const emailLabel = data.accountEmail || (klaviyoAccountEmailInput?.value || "").trim();
+                statusEl.textContent = emailLabel
+                  ? `Account: ${emailLabel} · Loaded ${lists.length} list(s) from Klaviyo.`
+                  : `Loaded ${lists.length} list(s). Add accounts:read scope or enter your account email below.`;
+              }
+              if (listMenu && klaviyoListSelect) {
+                const currentVal = klaviyoListSelect.value || "";
+                listMenu.innerHTML = [
+                  `<button type="button" class="outreach-dropdown-option" data-setting-val="" role="option">Profile only (No list)</button>`,
+                  ...lists.map(
+                    (l) =>
+                      `<button type="button" class="outreach-dropdown-option" data-setting-val="${String(l.id).replace(/"/g, "&quot;")}" role="option">${String(l.name).replace(/</g, "&lt;")}</button>`
+                  ),
+                ].join("");
+                listMenu.querySelectorAll(".outreach-dropdown-option").forEach((opt) => {
+                  opt.addEventListener("click", (ev) => {
+                    ev.stopPropagation();
+                    klaviyoListSelect.value = opt.getAttribute("data-setting-val") || "";
+                    syncSettingsDropdown(klaviyoListSelect);
+                    closeAllSettingsDropdowns();
+                  });
+                });
+                klaviyoListSelect.value = currentVal;
+                syncSettingsDropdown(klaviyoListSelect);
+              }
+              if (klaviyoKeyInput && apiKey) klaviyoKeyInput.value = "";
+            } else {
+              if (badgeEl) {
+                badgeEl.textContent = "Not Configured";
+                badgeEl.className = "adaptif-tag adaptif-tag--muted";
+              }
+              if (statusEl) statusEl.textContent = data?.error || "Klaviyo connection failed.";
+            }
+          } catch {
+            if (statusEl) statusEl.textContent = "Klaviyo connection test failed.";
+          } finally {
+            if (btn instanceof HTMLButtonElement) btn.disabled = false;
+          }
+        });
+
         document.getElementById("save-scrape-settings-btn")?.addEventListener("click", async () => {
           const splitCsv = (val) =>
             String(val || "")
@@ -3939,13 +4357,54 @@ function getPipelineStatusLabel(status?: string): string {
           };
           document.querySelectorAll("[data-chip-group]").forEach((group) => {
             const key = group.getAttribute("data-chip-group");
-            if (!key) return;
+            if (!key || key === "klaviyoTriggerStatuses") return;
             payload[key] = Array.from(group.querySelectorAll(".settings-chip.is-selected")).map(
               (c) => c.getAttribute("data-chip") || ""
             );
           });
 
+          const klaviyoTriggers = Array.from(
+            document.querySelectorAll('[data-chip-group="klaviyoTriggerStatuses"] .settings-chip.is-selected')
+          ).map((c) => c.getAttribute("data-chip") || "");
+
+          payload.klaviyoSync = {
+            autoSyncEnabled: klaviyoAutosyncSelect?.value === "true",
+            listId: klaviyoListSelect?.value || "",
+            verifiedOnly: klaviyoVerifiedSelect?.value !== "false",
+            minFitScore: Number(klaviyoMinFitSelect?.value ?? 70),
+            triggerStatuses: klaviyoTriggers.length > 0 ? klaviyoTriggers : ["interested"],
+          };
+
           try {
+            const newKlaviyoKey = (klaviyoKeyInput?.value || "").trim();
+            const klaviyoAcctEmail = (klaviyoAccountEmailInput?.value || "").trim();
+            if (newKlaviyoKey || payload.klaviyoSync.listId || klaviyoAcctEmail !== undefined) {
+              await fetch("/api/klaviyo/config", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  enabled: true,
+                  ...(newKlaviyoKey ? { apiKey: newKlaviyoKey } : {}),
+                  listId: payload.klaviyoSync.listId,
+                  accountEmail: klaviyoAcctEmail,
+                }),
+              }).catch(() => {});
+              if (klaviyoKeyInput && newKlaviyoKey) klaviyoKeyInput.value = "";
+              const badgeEl = document.getElementById("klaviyo-conn-badge");
+              let acctPill = document.getElementById("klaviyo-account-pill");
+              if (klaviyoAcctEmail) {
+                if (!acctPill && badgeEl?.parentElement) {
+                  acctPill = document.createElement("span");
+                  acctPill.id = "klaviyo-account-pill";
+                  acctPill.className = "adaptif-tag adaptif-tag--muted";
+                  badgeEl.parentElement.appendChild(acctPill);
+                }
+                if (acctPill) acctPill.textContent = klaviyoAcctEmail;
+              } else if (acctPill) {
+                acctPill.remove();
+              }
+            }
+
             const res = await fetch("/api/leads/settings", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -4638,6 +5097,32 @@ function getPipelineStatusLabel(status?: string): string {
     flex-direction: column;
     gap: 0.18rem;
     max-width: 188px;
+  }
+
+  .lead-name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .lead-klaviyo-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.42rem;
+    border-radius: var(--radius-pill);
+    background: rgba(72, 200, 255, 0.12);
+    border: 1px solid rgba(72, 200, 255, 0.34);
+    color: var(--color-brand-cyan);
+    font-size: 0.64rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .lead-klaviyo-pill[hidden] {
+    display: none;
   }
 
   .lead-name-btn {
@@ -6048,6 +6533,27 @@ function getPipelineStatusLabel(status?: string): string {
     justify-content: space-between;
     gap: 0.75rem;
     flex-wrap: wrap;
+  }
+
+  .drawer-crm-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+  }
+
+  .drawer-crm-row[hidden] {
+    display: none;
+  }
+
+  .drawer-klaviyo-feedback {
+    margin-top: 0;
+    font-size: 0.76rem;
+    color: var(--color-cyan);
+  }
+
+  .drawer-klaviyo-feedback[hidden] {
+    display: none;
   }
 
   .scan-site-btn {

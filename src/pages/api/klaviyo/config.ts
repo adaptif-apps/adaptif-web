@@ -34,6 +34,7 @@ export const POST: APIRoute = async ({ request }) => {
       syncedForms: Array.isArray(body?.syncedForms) ? body.syncedForms : undefined,
       apiKey: typeof body?.apiKey === "string" ? body.apiKey : undefined,
       listId: typeof body?.listId === "string" ? body.listId : undefined,
+      accountEmail: typeof body?.accountEmail === "string" ? body.accountEmail : undefined,
     });
 
     return new Response(

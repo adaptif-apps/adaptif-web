@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import type { BookCallSubmissionInput } from "./bookCallDb";
+import type { LeadItem } from "../data/leadsSample";
 
 export type CrmProvider = "activecampaign" | "klaviyo" | "both" | "none";
 
@@ -13,6 +14,8 @@ export interface KlaviyoConfig {
   syncedForms: string[];
   apiKey: string;
   listId: string;
+  accountEmail: string;
+  accountName: string;
   cachedLists: KlaviyoListItem[];
   cachedProperties: string[];
   lastSyncedAt: string;
@@ -23,6 +26,8 @@ export const defaultKlaviyoConfig: KlaviyoConfig = {
   syncedForms: ["book-call"],
   apiKey: "",
   listId: "",
+  accountEmail: "",
+  accountName: "",
   cachedLists: [],
   cachedProperties: [],
   lastSyncedAt: "",
@@ -67,6 +72,8 @@ function mergeKlaviyoConfig(raw: unknown): KlaviyoConfig {
       : ["book-call"],
     apiKey: typeof obj.apiKey === "string" ? obj.apiKey.trim() : "",
     listId: typeof obj.listId === "string" ? obj.listId.trim() : "",
+    accountEmail: typeof obj.accountEmail === "string" ? obj.accountEmail.trim() : "",
+    accountName: typeof obj.accountName === "string" ? obj.accountName.trim() : "",
     cachedLists: Array.isArray(obj.cachedLists) ? obj.cachedLists : [],
     cachedProperties: Array.isArray(obj.cachedProperties) ? obj.cachedProperties.map(String) : [],
     lastSyncedAt: typeof obj.lastSyncedAt === "string" ? obj.lastSyncedAt : "",
@@ -168,18 +175,49 @@ async function klaviyoFetch(path: string, apiKey: string, init: RequestInit = {}
   return json;
 }
 
+export async function fetchKlaviyoAccountInfo(apiKey: string): Promise<{
+  accountEmail: string;
+  accountName: string;
+}> {
+  try {
+    const json = await klaviyoFetch("/accounts/", apiKey);
+    const first = Array.isArray(json?.data) ? json.data[0] : json?.data;
+    const attrs = first?.attributes || {};
+    const contact = attrs.contact_information || {};
+    const accountEmail = String(
+      contact.email || attrs.preferred_sender_email || ""
+    ).trim();
+    const accountName = String(
+      contact.organization_name || attrs.contact_information?.organization_name || ""
+    ).trim();
+    return { accountEmail, accountName };
+  } catch {
+    return { accountEmail: "", accountName: "" };
+  }
+}
+
 export async function testKlaviyoConnection(apiKey: string): Promise<{
   lists: KlaviyoListItem[];
   properties: string[];
+  accountEmail: string;
+  accountName: string;
 }> {
-  const listsJson = await klaviyoFetch("/lists/", apiKey);
+  const [listsJson, properties, accountInfo] = await Promise.all([
+    klaviyoFetch("/lists/", apiKey),
+    fetchKlaviyoProfileProperties(apiKey).catch(() => []),
+    fetchKlaviyoAccountInfo(apiKey),
+  ]);
   const lists: KlaviyoListItem[] = (listsJson?.data ?? []).map((item: any) => ({
     id: String(item.id),
     name: String(item.attributes?.name || item.id),
   }));
 
-  const properties = await fetchKlaviyoProfileProperties(apiKey).catch(() => []);
-  return { lists, properties };
+  return {
+    lists,
+    properties,
+    accountEmail: accountInfo.accountEmail,
+    accountName: accountInfo.accountName,
+  };
 }
 
 export async function fetchKlaviyoProfileProperties(apiKey: string): Promise<string[]> {
@@ -247,6 +285,137 @@ export async function syncLeadToKlaviyo(
         data: [{ type: "profile", id: profileId }],
       }),
     });
+  }
+
+  return { profileId };
+}
+
+function buildLeadSignalHookServer(lead: LeadItem): string {
+  const note = String(lead.webSignalNote || "").trim();
+  const adsMatch = note.match(/Active ads:\s*([^.]+)\./i);
+  const stackMatch = note.match(/Stack:\s*([^.]+)\./i);
+  const gapsMatch = note.match(/UX gaps:\s*([^.]+)\./i);
+  const ads = adsMatch ? adsMatch[1].trim() : "";
+  const stack = stackMatch ? stackMatch[1].trim() : "";
+  const gaps = gapsMatch ? gapsMatch[1].trim() : "";
+  const site = lead.domain || lead.company || "your site";
+
+  if (ads && gaps) {
+    return `I saw ${lead.company} is investing in ${ads}${stack ? ` on ${stack}` : ""}, yet we spotted quick conversion gaps on ${site} (${gaps.toLowerCase()}).`;
+  }
+  if (ads) {
+    return `I noticed ${lead.company} is actively running ${ads}${stack ? ` on ${stack}` : ""}.`;
+  }
+  if (gaps) {
+    return `I took a close look at ${site}${stack ? ` (${stack})` : ""} and spotted immediate UX/conversion wins (${gaps.toLowerCase()}).`;
+  }
+  return note || (lead.reasons && lead.reasons[0]) || "";
+}
+
+export async function syncLeadItemToKlaviyo(
+  lead: LeadItem,
+  config: KlaviyoConfig,
+  overrideListId?: string
+): Promise<{ profileId: string }> {
+  if (!config.apiKey) {
+    throw new Error("Klaviyo Private API Key is missing.");
+  }
+  const email = (lead.email || "").trim().toLowerCase();
+  if (!email || !email.includes("@")) {
+    throw new Error(`Lead "${lead.name}" has no valid email address.`);
+  }
+
+  const isPlaceholder =
+    /^Hiring Lead\s*\(/i.test(lead.name) ||
+    /^Team\s*\(/i.test(lead.name) ||
+    /^Decision Maker$/i.test(lead.name);
+  const parts = isPlaceholder ? [] : lead.name.trim().split(/\s+/).filter(Boolean);
+  const firstName = parts[0] || "";
+  const lastName = parts.slice(1).join(" ");
+
+  const note = String(lead.webSignalNote || "");
+  const ads = note.match(/Active ads:\s*([^.]+)\./i)?.[1]?.trim() || "";
+  const stack = note.match(/Stack:\s*([^.]+)\./i)?.[1]?.trim() || "";
+  const gaps = note.match(/UX gaps:\s*([^.]+)\./i)?.[1]?.trim() || "";
+
+  const properties: Record<string, string | number> = {
+    company: lead.company,
+    domain: lead.domain,
+    role: lead.role,
+    adaptif_fit_score: lead.fitScore,
+    email_status: lead.emailStatus,
+    outreach_status: lead.outreachStatus || "new",
+    discovery_source: lead.source,
+    signal_hook: buildLeadSignalHookServer(lead),
+  };
+  if (ads) properties.ad_pixels = ads;
+  if (stack) properties.tech_stack = stack;
+  if (gaps) properties.ux_gaps = gaps;
+  if (lead.location) properties.location = lead.location;
+
+  const profileRes = await klaviyoFetch("/profile-import/", config.apiKey, {
+    method: "POST",
+    body: JSON.stringify({
+      data: {
+        type: "profile",
+        attributes: {
+          email,
+          ...(firstName ? { first_name: firstName } : {}),
+          ...(lastName ? { last_name: lastName } : {}),
+          organization: lead.company,
+          title: lead.role,
+          properties,
+        },
+      },
+    }),
+  });
+
+  const profileId = String(profileRes?.data?.id ?? "");
+  const targetListId = (overrideListId || config.listId || "").trim();
+  if (profileId && targetListId) {
+    await klaviyoFetch(`/lists/${encodeURIComponent(targetListId)}/relationships/profiles/`, config.apiKey, {
+      method: "POST",
+      body: JSON.stringify({
+        data: [{ type: "profile", id: profileId }],
+      }),
+    });
+  }
+
+  // Track Klaviyo event so Flows can trigger on lead qualification / signals
+  try {
+    await klaviyoFetch("/events/", config.apiKey, {
+      method: "POST",
+      body: JSON.stringify({
+        data: {
+          type: "event",
+          attributes: {
+            metric: {
+              data: {
+                type: "metric",
+                attributes: { name: "Adaptif Lead Synced" },
+              },
+            },
+            profile: {
+              data: {
+                type: "profile",
+                attributes: { email },
+              },
+            },
+            properties: {
+              company: lead.company,
+              domain: lead.domain,
+              fit_score: lead.fitScore,
+              ad_pixels: ads,
+              tech_stack: stack,
+              ux_gaps: gaps,
+              outreach_status: lead.outreachStatus || "new",
+            },
+          },
+        },
+      }),
+    });
+  } catch (evErr) {
+    console.warn("[klaviyoDb] Event tracking warning:", evErr);
   }
 
   return { profileId };

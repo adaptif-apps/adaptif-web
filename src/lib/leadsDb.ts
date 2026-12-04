@@ -8,6 +8,14 @@ import {
   type LeadSource,
 } from "../data/leadsSample";
 
+export interface KlaviyoSyncSettings {
+  autoSyncEnabled: boolean;
+  listId: string;
+  triggerStatuses: LeadOutreachStatus[];
+  verifiedOnly: boolean;
+  minFitScore: number;
+}
+
 export interface ScrapeSettings {
   frequency: "daily" | "12h" | "manual";
   runHour: number;
@@ -21,7 +29,16 @@ export interface ScrapeSettings {
   roles: string[];
   signals: string[];
   sources: string[];
+  klaviyoSync: KlaviyoSyncSettings;
 }
+
+export const DEFAULT_KLAVIYO_SYNC_SETTINGS: KlaviyoSyncSettings = {
+  autoSyncEnabled: false,
+  listId: "",
+  triggerStatuses: ["interested"],
+  verifiedOnly: true,
+  minFitScore: 70,
+};
 
 export const DEFAULT_SCRAPE_SETTINGS: ScrapeSettings = {
   frequency: "daily",
@@ -36,6 +53,7 @@ export const DEFAULT_SCRAPE_SETTINGS: ScrapeSettings = {
   roles: ["Founder / CEO", "VP / Head of Marketing", "Head of Growth"],
   signals: ["Hiring Designers / Marketers", "Outdated Landing UX", "Scaling Paid Ads"],
   sources: ["Job Board Signal", "Public Search Index", "Website Crawl + MX"],
+  klaviyoSync: DEFAULT_KLAVIYO_SYNC_SETTINGS,
 };
 
 const SETTINGS_KEY = "adaptif_leads_scrape_settings";
@@ -92,6 +110,10 @@ export async function ensureLeadsSchema(): Promise<void> {
       await sql`
         CREATE INDEX IF NOT EXISTS idx_adaptif_leads_fit_score
         ON adaptif_leads (fit_score DESC, created_at DESC)
+      `;
+      await sql`
+        ALTER TABLE adaptif_leads
+        ADD COLUMN IF NOT EXISTS klaviyo_synced_at TIMESTAMPTZ
       `;
       await sql`
         CREATE TABLE IF NOT EXISTS adaptif_scrape_runs (
@@ -175,6 +197,7 @@ function mapRowToLead(row: Record<string, any>): LeadItem {
     emailStatus,
     outreachStatus,
     lastContactedAt: row.last_contacted_at ? new Date(row.last_contacted_at).toISOString() : null,
+    klaviyoSyncedAt: row.klaviyo_synced_at ? new Date(row.klaviyo_synced_at).toISOString() : null,
     phone: row.phone ? String(row.phone) : undefined,
     linkedinUrl: String(row.linkedin_url || ""),
     location: String(row.location || ""),
@@ -438,6 +461,24 @@ function normalizeKeywords(raw: unknown, fallback: string[]): string[] {
   ).slice(0, 20);
 }
 
+function mergeKlaviyoSyncSettings(raw: unknown): KlaviyoSyncSettings {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, any>) : {};
+  const validStatuses = new Set<LeadOutreachStatus>(["new", "contacted", "replied", "interested", "bounced"]);
+  const rawStatuses = Array.isArray(obj.triggerStatuses)
+    ? obj.triggerStatuses.filter((s): s is LeadOutreachStatus => validStatuses.has(s))
+    : DEFAULT_KLAVIYO_SYNC_SETTINGS.triggerStatuses;
+  const rawMinFit = Number(obj.minFitScore);
+  const minFitScore = [0, 65, 70, 75, 80, 85, 90].includes(rawMinFit) ? rawMinFit : 70;
+
+  return {
+    autoSyncEnabled: Boolean(obj.autoSyncEnabled ?? false),
+    listId: typeof obj.listId === "string" ? obj.listId.trim() : "",
+    triggerStatuses: rawStatuses.length > 0 ? rawStatuses : ["interested"],
+    verifiedOnly: obj.verifiedOnly === undefined ? true : Boolean(obj.verifiedOnly),
+    minFitScore,
+  };
+}
+
 function mergeScrapeSettings(raw: Record<string, any>): ScrapeSettings {
   const rawHour = Number(raw.runHour);
   const runHour = Number.isFinite(rawHour) && rawHour >= 0 && rawHour <= 23 ? Math.round(rawHour) : 8;
@@ -457,6 +498,7 @@ function mergeScrapeSettings(raw: Record<string, any>): ScrapeSettings {
     roles: Array.isArray(raw.roles) ? raw.roles.map(String) : DEFAULT_SCRAPE_SETTINGS.roles,
     signals: Array.isArray(raw.signals) ? raw.signals.map(String) : DEFAULT_SCRAPE_SETTINGS.signals,
     sources: Array.isArray(raw.sources) ? raw.sources.map(String) : DEFAULT_SCRAPE_SETTINGS.sources,
+    klaviyoSync: mergeKlaviyoSyncSettings(raw.klaviyoSync),
   };
 }
 
@@ -1013,6 +1055,20 @@ export async function updateLeadOutreachStatus(
   `;
   const stats = await getOutreachStats();
   return { outreachStatus: status, stats };
+}
+
+export async function markLeadKlaviyoSynced(leadId: string): Promise<string> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const rows = await sql`
+    UPDATE adaptif_leads
+    SET klaviyo_synced_at = NOW(), updated_at = NOW()
+    WHERE id = ${leadId}
+    RETURNING klaviyo_synced_at
+  `;
+  return rows[0]?.klaviyo_synced_at
+    ? new Date(rows[0].klaviyo_synced_at).toISOString()
+    : new Date().toISOString();
 }
 
 export async function getLeadById(leadId: string): Promise<LeadItem | null> {

@@ -1716,13 +1716,27 @@ function getPipelineStatusLabel(status?: string): string {
           </section>
 
           <!-- Band 5: Klaviyo Sync & Criteria -->
-          <section class="leads-fs-band" data-settings-band="klaviyo" data-search-keywords="klaviyo sync auto-sync list api key trigger status interested replied verified fit score crm">
+          <section class="leads-fs-band" data-settings-band="klaviyo" data-search-keywords="klaviyo sync auto-sync list api key trigger status interested replied verified fit score crm tutorial">
             <aside class="leads-fs-aside">
               <span class="adaptif-eyebrow">CRM &amp; Lifecycle</span>
               <h4 class="leads-fs-heading">Klaviyo Sync</h4>
               <p class="leads-fs-desc">
                 Auto-sync is disabled by default. Configure your target Klaviyo list and exact qualification criteria, or push selected leads manually anytime.
               </p>
+              <ol class="klaviyo-mini-tutorial">
+                <li class="klaviyo-tutorial-step">
+                  <span class="scrape-motor-step-num">01</span>
+                  <span>Create a Private API Key in Klaviyo with <strong>lists:read</strong>, <strong>profiles:write</strong>, and <strong>events:write</strong>.</span>
+                </li>
+                <li class="klaviyo-tutorial-step">
+                  <span class="scrape-motor-step-num">02</span>
+                  <span>Paste the key in <strong>Private API Key</strong> and click <strong>Test &amp; Refresh Lists</strong>.</span>
+                </li>
+                <li class="klaviyo-tutorial-step">
+                  <span class="scrape-motor-step-num">03</span>
+                  <span>Pick your target list and auto-sync rules, then click <strong>Save Settings</strong>.</span>
+                </li>
+              </ol>
             </aside>
             <div class="leads-fs-main">
               <div class="search-api-flat-row">
@@ -1732,15 +1746,10 @@ function getPipelineStatusLabel(status?: string): string {
                     <span class={`adaptif-tag ${klaviyoConfig.apiKey ? "adaptif-tag--cyan" : "adaptif-tag--muted"}`} id="klaviyo-conn-badge">
                       {klaviyoConfig.apiKey ? "Connected" : "Not Configured"}
                     </span>
-                    {klaviyoConfig.accountEmail && (
-                      <span class="adaptif-tag adaptif-tag--muted" id="klaviyo-account-pill">
-                        {klaviyoConfig.accountEmail}
-                      </span>
-                    )}
                   </div>
                   <p class="leads-drawer-sub" id="klaviyo-test-status">
                     {klaviyoConfig.apiKey
-                      ? `${klaviyoConfig.accountEmail ? `Account: ${klaviyoConfig.accountEmail} · ` : ""}${klaviyoConfig.cachedLists.length} cached list(s).`
+                      ? `Connected with ${klaviyoConfig.cachedLists.length} cached list(s).`
                       : "Enter your Klaviyo Private API Key to sync profiles and events."}
                   </p>
                 </div>
@@ -1749,9 +1758,29 @@ function getPipelineStatusLabel(status?: string): string {
                 </button>
               </div>
 
-              <div class="settings-grid-3">
+              <div class="settings-grid-2">
                 <div class="leads-filter-group">
-                  <label for="setting-klaviyo-key" class="leads-filter-label">Private API Key</label>
+                  <label for="setting-klaviyo-key" class="leads-filter-label outreach-label-with-tip">
+                    <a
+                      href="https://www.klaviyo.com/settings/account/api-keys"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="klaviyo-label-link"
+                    >
+                      <span>Private API Key</span>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                        <polyline points="15 3 21 3 21 9" />
+                        <line x1="10" y1="14" x2="21" y2="3" />
+                      </svg>
+                    </a>
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Private API Key info">?</button>
+                      <span class="acd-tip-box" role="tooltip">
+                        Click "Private API Key" to open Klaviyo API Keys. Requires lists:read, profiles:write, and events:write scopes. Leave blank to keep your saved key.
+                      </span>
+                    </span>
+                  </label>
                   <input
                     id="setting-klaviyo-key"
                     type="password"
@@ -1761,18 +1790,15 @@ function getPipelineStatusLabel(status?: string): string {
                   />
                 </div>
                 <div class="leads-filter-group">
-                  <label for="setting-klaviyo-account-email" class="leads-filter-label">Klaviyo Account Email</label>
-                  <input
-                    id="setting-klaviyo-account-email"
-                    type="email"
-                    class="adaptif-input"
-                    value={klaviyoConfig.accountEmail || ""}
-                    placeholder="adaptif.app@gmail.com"
-                    autocomplete="off"
-                  />
-                </div>
-                <div class="leads-filter-group">
-                  <span class="leads-filter-label">Auto-Sync Mode</span>
+                  <span class="leads-filter-label outreach-label-with-tip">
+                    Auto-Sync Mode
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Auto-Sync Mode info">?</button>
+                      <span class="acd-tip-box" role="tooltip">
+                        Disabled by default. When enabled, leads that match your Email Gate, Min Fit Score, and Trigger Statuses sync to Klaviyo automatically.
+                      </span>
+                    </span>
+                  </span>
                   <div class="outreach-dropdown settings-dropdown">
                     <input type="hidden" id="setting-klaviyo-autosync" value="false" />
                     <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -1791,7 +1817,15 @@ function getPipelineStatusLabel(status?: string): string {
 
               <div class="settings-grid-3">
                 <div class="leads-filter-group">
-                  <span class="leads-filter-label">Target Klaviyo List</span>
+                  <span class="leads-filter-label outreach-label-with-tip">
+                    Target Klaviyo List
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Target Klaviyo List info">?</button>
+                      <span class="acd-tip-box" role="tooltip">
+                        Synced leads are added as profiles to this Klaviyo list. Select "Profile only" to import profiles and events without a list.
+                      </span>
+                    </span>
+                  </span>
                   <div class="outreach-dropdown settings-dropdown" id="klaviyo-list-dropdown">
                     <input type="hidden" id="setting-klaviyo-list" value="" />
                     <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -1811,7 +1845,15 @@ function getPipelineStatusLabel(status?: string): string {
                   </div>
                 </div>
                 <div class="leads-filter-group">
-                  <span class="leads-filter-label">Email Gate</span>
+                  <span class="leads-filter-label outreach-label-with-tip">
+                    Email Gate
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Email Gate info">?</button>
+                      <span class="acd-tip-box" role="tooltip">
+                        Choose whether auto-sync requires a crawl/MX-verified email (recommended to protect deliverability) or also includes inferred addresses.
+                      </span>
+                    </span>
+                  </span>
                   <div class="outreach-dropdown settings-dropdown">
                     <input type="hidden" id="setting-klaviyo-verified-only" value="true" />
                     <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -1827,7 +1869,15 @@ function getPipelineStatusLabel(status?: string): string {
                   </div>
                 </div>
                 <div class="leads-filter-group">
-                  <span class="leads-filter-label">Min Fit Score (Auto-Sync)</span>
+                  <span class="leads-filter-label outreach-label-with-tip">
+                    Min Fit Score (Auto-Sync)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Min Fit Score info">?</button>
+                      <span class="acd-tip-box" role="tooltip">
+                        Minimum Adaptif Fit percentage a lead must reach before Auto-Sync pushes it to Klaviyo.
+                      </span>
+                    </span>
+                  </span>
                   <div class="outreach-dropdown settings-dropdown">
                     <input type="hidden" id="setting-klaviyo-min-fit" value="70" />
                     <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -1847,7 +1897,15 @@ function getPipelineStatusLabel(status?: string): string {
               </div>
 
               <div class="settings-section">
-                <span class="leads-filter-label">Auto-Sync Trigger Statuses</span>
+                <span class="leads-filter-label outreach-label-with-tip">
+                  Auto-Sync Trigger Statuses
+                  <span class="acd-tip-wrap">
+                    <button type="button" class="acd-tip-btn" aria-label="Auto-Sync Trigger Statuses info">?</button>
+                    <span class="acd-tip-box" role="tooltip">
+                      Pipeline statuses that automatically push a qualifying lead to Klaviyo when Auto-Sync Mode is enabled.
+                    </span>
+                  </span>
+                </span>
                 <div class="settings-chip-grid" data-chip-group="klaviyoTriggerStatuses">
                   <button type="button" class="settings-chip is-selected" data-chip="interested">Interested</button>
                   <button type="button" class="settings-chip" data-chip="replied">Replied</button>
@@ -4043,7 +4101,6 @@ function getPipelineStatusLabel(status?: string): string {
         const includeKeywordsInput = document.getElementById("setting-include-keywords");
         const excludeKeywordsInput = document.getElementById("setting-exclude-keywords");
         const klaviyoKeyInput = document.getElementById("setting-klaviyo-key");
-        const klaviyoAccountEmailInput = document.getElementById("setting-klaviyo-account-email");
         const klaviyoAutosyncSelect = document.getElementById("setting-klaviyo-autosync");
         const klaviyoListSelect = document.getElementById("setting-klaviyo-list");
         const klaviyoVerifiedSelect = document.getElementById("setting-klaviyo-verified-only");
@@ -4287,22 +4344,8 @@ function getPipelineStatusLabel(status?: string): string {
                 badgeEl.textContent = "Connected";
                 badgeEl.className = "adaptif-tag adaptif-tag--cyan";
               }
-              let acctPill = document.getElementById("klaviyo-account-pill");
-              if (data.accountEmail) {
-                if (klaviyoAccountEmailInput) klaviyoAccountEmailInput.value = data.accountEmail;
-                if (!acctPill && badgeEl?.parentElement) {
-                  acctPill = document.createElement("span");
-                  acctPill.id = "klaviyo-account-pill";
-                  acctPill.className = "adaptif-tag adaptif-tag--muted";
-                  badgeEl.parentElement.appendChild(acctPill);
-                }
-                if (acctPill) acctPill.textContent = data.accountEmail;
-              }
               if (statusEl) {
-                const emailLabel = data.accountEmail || (klaviyoAccountEmailInput?.value || "").trim();
-                statusEl.textContent = emailLabel
-                  ? `Account: ${emailLabel} · Loaded ${lists.length} list(s) from Klaviyo.`
-                  : `Loaded ${lists.length} list(s). Add accounts:read scope or enter your account email below.`;
+                statusEl.textContent = `Connected. Loaded ${lists.length} list(s) from Klaviyo.`;
               }
               if (listMenu && klaviyoListSelect) {
                 const currentVal = klaviyoListSelect.value || "";
@@ -4377,8 +4420,7 @@ function getPipelineStatusLabel(status?: string): string {
 
           try {
             const newKlaviyoKey = (klaviyoKeyInput?.value || "").trim();
-            const klaviyoAcctEmail = (klaviyoAccountEmailInput?.value || "").trim();
-            if (newKlaviyoKey || payload.klaviyoSync.listId || klaviyoAcctEmail !== undefined) {
+            if (newKlaviyoKey || payload.klaviyoSync.listId) {
               await fetch("/api/klaviyo/config", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -4386,23 +4428,9 @@ function getPipelineStatusLabel(status?: string): string {
                   enabled: true,
                   ...(newKlaviyoKey ? { apiKey: newKlaviyoKey } : {}),
                   listId: payload.klaviyoSync.listId,
-                  accountEmail: klaviyoAcctEmail,
                 }),
               }).catch(() => {});
               if (klaviyoKeyInput && newKlaviyoKey) klaviyoKeyInput.value = "";
-              const badgeEl = document.getElementById("klaviyo-conn-badge");
-              let acctPill = document.getElementById("klaviyo-account-pill");
-              if (klaviyoAcctEmail) {
-                if (!acctPill && badgeEl?.parentElement) {
-                  acctPill = document.createElement("span");
-                  acctPill.id = "klaviyo-account-pill";
-                  acctPill.className = "adaptif-tag adaptif-tag--muted";
-                  badgeEl.parentElement.appendChild(acctPill);
-                }
-                if (acctPill) acctPill.textContent = klaviyoAcctEmail;
-              } else if (acctPill) {
-                acctPill.remove();
-              }
             }
 
             const res = await fetch("/api/leads/settings", {
@@ -6554,6 +6582,49 @@ function getPipelineStatusLabel(status?: string): string {
 
   .drawer-klaviyo-feedback[hidden] {
     display: none;
+  }
+
+  .klaviyo-mini-tutorial {
+    list-style: none;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .klaviyo-tutorial-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+  }
+
+  .klaviyo-tutorial-step strong {
+    color: var(--color-text-primary);
+    font-weight: 600;
+  }
+
+  .klaviyo-label-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--color-brand-cyan);
+    text-decoration: none;
+    transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .klaviyo-label-link:hover {
+    text-decoration: underline;
+    opacity: 0.9;
+  }
+
+  .klaviyo-label-link svg {
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
   }
 
   .scan-site-btn {

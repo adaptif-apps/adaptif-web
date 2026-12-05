@@ -145,11 +145,29 @@ function getPipelineStatusLabel(status?: string): string {
         </div>
 
         <div class="leads-header-right">
-          <button type="button" class="leads-countdown-pill" id="open-settings-from-pill" title="Configure auto-scrape schedule">
-            <span class="leads-pulse-dot" aria-hidden="true"></span>
-            <span class="leads-countdown-label">Next auto-scrape in</span>
-            <strong class="leads-countdown-time" id="scrape-countdown">--h --m --s</strong>
-          </button>
+          <div class="leads-countdown-group" id="autoscrape-pill-group">
+            <button type="button" class="leads-countdown-pill" id="open-settings-from-pill" title="Configure auto-scrape schedule">
+              <span class="leads-pulse-dot" id="autoscrape-pulse-dot" aria-hidden="true"></span>
+              <span class="leads-countdown-label" id="scrape-countdown-label">Next auto-scrape in</span>
+              <strong class="leads-countdown-time" id="scrape-countdown">--h --m --s</strong>
+            </button>
+            <button
+              type="button"
+              class="leads-autoscrape-toggle"
+              id="toggle-autoscrape-btn"
+              aria-label="Pause auto-scrape"
+              aria-pressed="false"
+              title="Pause auto-scrape"
+            >
+              <svg class="autoscrape-icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="6" y="5" width="4" height="14" rx="1.2" />
+                <rect x="14" y="5" width="4" height="14" rx="1.2" />
+              </svg>
+              <svg class="autoscrape-icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden>
+                <polygon points="7 5 19 12 7 19 7 5" />
+              </svg>
+            </button>
+          </div>
 
           <div class="leads-header-actions">
             <button type="button" class="adaptif-btn adaptif-btn--dark adaptif-btn--sm" id="open-settings-modal-btn">
@@ -4267,13 +4285,111 @@ function getPipelineStatusLabel(status?: string): string {
           autoScrapeInFlight = false;
         }
 
+        const countdownGroupEl = document.getElementById("autoscrape-pill-group");
+        const countdownLabelEl = document.getElementById("scrape-countdown-label");
+        const toggleAutoScrapeBtn = document.getElementById("toggle-autoscrape-btn");
+        const pauseIconEl = toggleAutoScrapeBtn?.querySelector(".autoscrape-icon-pause");
+        const playIconEl = toggleAutoScrapeBtn?.querySelector(".autoscrape-icon-play");
+        let lastActiveScrapeFreq =
+          initialSettings?.frequency && initialSettings.frequency !== "manual"
+            ? initialSettings.frequency
+            : "daily";
+
+        function collectScrapeSettingsPayload() {
+          const splitCsv = (val) =>
+            String(val || "")
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean);
+
+          const payload = {
+            frequency: freqSelect?.value || "daily",
+            runHour: Number(runHourSelect?.value ?? 8),
+            minFitScore: Number(minFitSettingSelect?.value || 70),
+            leadsPerRun: Number(capSelect?.value || 50),
+            pace: paceSelect?.value || "human",
+            includeKeywords: splitCsv(includeKeywordsInput?.value),
+            excludeKeywords: splitCsv(excludeKeywordsInput?.value),
+          };
+          document.querySelectorAll("[data-chip-group]").forEach((group) => {
+            const key = group.getAttribute("data-chip-group");
+            if (!key || key === "klaviyoTriggerStatuses") return;
+            payload[key] = Array.from(group.querySelectorAll(".settings-chip.is-selected")).map(
+              (c) => c.getAttribute("data-chip") || ""
+            );
+          });
+
+          const klaviyoTriggers = Array.from(
+            document.querySelectorAll('[data-chip-group="klaviyoTriggerStatuses"] .settings-chip.is-selected')
+          ).map((c) => c.getAttribute("data-chip") || "");
+
+          payload.klaviyoSync = {
+            autoSyncEnabled: klaviyoAutosyncSelect?.value === "true",
+            listId: klaviyoListSelect?.value || "",
+            verifiedOnly: klaviyoVerifiedSelect?.value !== "false",
+            minFitScore: Number(klaviyoMinFitSelect?.value ?? 70),
+            triggerStatuses: klaviyoTriggers.length > 0 ? klaviyoTriggers : ["interested"],
+          };
+          return payload;
+        }
+
+        function syncAutoScrapeToggleUI(isPaused) {
+          if (countdownGroupEl) countdownGroupEl.classList.toggle("is-paused", isPaused);
+          if (countdownLabelEl) {
+            countdownLabelEl.textContent = isPaused ? "Auto-scrape" : "Next auto-scrape in";
+          }
+          if (toggleAutoScrapeBtn) {
+            toggleAutoScrapeBtn.setAttribute("aria-pressed", isPaused ? "true" : "false");
+            toggleAutoScrapeBtn.setAttribute(
+              "aria-label",
+              isPaused ? "Resume auto-scrape" : "Pause auto-scrape"
+            );
+            toggleAutoScrapeBtn.setAttribute(
+              "title",
+              isPaused ? "Resume auto-scrape" : "Pause auto-scrape"
+            );
+          }
+          if (pauseIconEl) pauseIconEl.toggleAttribute("hidden", isPaused);
+          if (playIconEl) playIconEl.toggleAttribute("hidden", !isPaused);
+        }
+
+        toggleAutoScrapeBtn?.addEventListener("click", async () => {
+          if (!freqSelect || toggleAutoScrapeBtn.disabled) return;
+          const currentlyPaused = freqSelect.value === "manual";
+          if (!currentlyPaused) {
+            lastActiveScrapeFreq = freqSelect.value || "daily";
+          }
+          const nextFreq = currentlyPaused ? lastActiveScrapeFreq : "manual";
+          freqSelect.value = nextFreq;
+          syncSettingsDropdown(freqSelect);
+          updateCountdown();
+
+          toggleAutoScrapeBtn.disabled = true;
+          try {
+            await fetch("/api/leads/settings", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(collectScrapeSettingsPayload()),
+            });
+          } catch (err) {
+            console.error("Failed to toggle auto-scrape:", err);
+          } finally {
+            toggleAutoScrapeBtn.disabled = false;
+          }
+        });
+
         function updateCountdown() {
           if (!countdownEl || autoScrapeInFlight) return;
           const freq = freqSelect?.value || "daily";
+          if (freq !== "manual") {
+            lastActiveScrapeFreq = freq;
+          }
           if (freq === "manual") {
-            countdownEl.textContent = "Manual mode";
+            syncAutoScrapeToggleUI(true);
+            countdownEl.textContent = "Paused";
             return;
           }
+          syncAutoScrapeToggleUI(false);
           const now = new Date();
           const target = new Date(now);
           const baseHour = Number(runHourSelect?.value ?? 8);
@@ -4382,40 +4498,7 @@ function getPipelineStatusLabel(status?: string): string {
         });
 
         document.getElementById("save-scrape-settings-btn")?.addEventListener("click", async () => {
-          const splitCsv = (val) =>
-            String(val || "")
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean);
-
-          const payload = {
-            frequency: freqSelect?.value || "daily",
-            runHour: Number(runHourSelect?.value ?? 8),
-            minFitScore: Number(minFitSettingSelect?.value || 70),
-            leadsPerRun: Number(capSelect?.value || 50),
-            pace: paceSelect?.value || "human",
-            includeKeywords: splitCsv(includeKeywordsInput?.value),
-            excludeKeywords: splitCsv(excludeKeywordsInput?.value),
-          };
-          document.querySelectorAll("[data-chip-group]").forEach((group) => {
-            const key = group.getAttribute("data-chip-group");
-            if (!key || key === "klaviyoTriggerStatuses") return;
-            payload[key] = Array.from(group.querySelectorAll(".settings-chip.is-selected")).map(
-              (c) => c.getAttribute("data-chip") || ""
-            );
-          });
-
-          const klaviyoTriggers = Array.from(
-            document.querySelectorAll('[data-chip-group="klaviyoTriggerStatuses"] .settings-chip.is-selected')
-          ).map((c) => c.getAttribute("data-chip") || "");
-
-          payload.klaviyoSync = {
-            autoSyncEnabled: klaviyoAutosyncSelect?.value === "true",
-            listId: klaviyoListSelect?.value || "",
-            verifiedOnly: klaviyoVerifiedSelect?.value !== "false",
-            minFitScore: Number(klaviyoMinFitSelect?.value ?? 70),
-            triggerStatuses: klaviyoTriggers.length > 0 ? klaviyoTriggers : ["interested"],
-          };
+          const payload = collectScrapeSettingsPayload();
 
           try {
             const newKlaviyoKey = (klaviyoKeyInput?.value || "").trim();
@@ -4640,27 +4723,90 @@ function getPipelineStatusLabel(status?: string): string {
     flex-wrap: wrap;
   }
 
-  .leads-countdown-pill {
-    appearance: none;
+  .leads-countdown-group {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.42rem 0.85rem;
     border-radius: var(--radius-pill);
     border: 1px solid rgba(72, 200, 255, 0.24);
     background: rgba(8, 18, 44, 0.72);
-    color: var(--color-text-secondary);
-    font-size: 0.78rem;
-    cursor: pointer;
-    white-space: nowrap;
+    overflow: hidden;
     transition:
       border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
       background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .leads-countdown-pill:hover {
-    border-color: rgba(72, 200, 255, 0.5);
+  .leads-countdown-group:hover {
+    border-color: rgba(72, 200, 255, 0.45);
     background: rgba(14, 28, 66, 0.85);
+  }
+
+  .leads-countdown-group.is-paused {
+    border-color: rgba(148, 163, 184, 0.28);
+    background: rgba(8, 14, 30, 0.75);
+  }
+
+  .leads-countdown-pill {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.42rem 0.72rem 0.42rem 0.85rem;
+    border: none;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font-size: 0.78rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .leads-autoscrape-toggle {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 30px;
+    border: none;
+    border-left: 1px solid rgba(72, 200, 255, 0.18);
+    background: transparent;
+    color: var(--color-brand-cyan);
+    cursor: pointer;
+    transition:
+      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-autoscrape-toggle:hover:not(:disabled) {
+    background: rgba(72, 200, 255, 0.14);
+    color: var(--color-text-white);
+  }
+
+  .leads-countdown-group.is-paused .leads-autoscrape-toggle {
+    border-left-color: rgba(148, 163, 184, 0.2);
+    color: #fbbf24;
+  }
+
+  .leads-countdown-group.is-paused .leads-autoscrape-toggle:hover:not(:disabled) {
+    background: rgba(251, 191, 36, 0.14);
+  }
+
+  .leads-autoscrape-toggle svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .leads-autoscrape-toggle svg[hidden] {
+    display: none;
+  }
+
+  .leads-countdown-group.is-paused .leads-pulse-dot {
+    background: #fbbf24;
+    box-shadow: none;
+    opacity: 0.85;
+  }
+
+  .leads-countdown-group.is-paused .leads-countdown-time {
+    color: #fbbf24;
   }
 
   .leads-pulse-dot {

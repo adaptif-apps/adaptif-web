@@ -148,3 +148,13 @@ Used for secondary/item header actions and utility controls across both public a
 | `.adaptif-sidebar-label` | Uppercase section group heading inside sidebars |
 | `.adaptif-sidebar-nav` / `.adaptif-sidebar-item` | Navigation stack and item button/link with `.is-active` cyan highlight |
 | `.adaptif-sidebar-count` / `.adaptif-sidebar-footer` | Right-aligned count indicator and sticky bottom footer fade |
+
+---
+
+## 10. Global FAQ Accordion & Web Patterns (`.adaptif-faq`, `/brand-style#webcards`, `/brand-style#editorial`)
+
+| Class | Purpose |
+| --- | --- |
+| `.adaptif-faq` | Global native `<details>` FAQ accordion container (`interpolate-size: allow-keywords`, `::details-content` smooth `210ms cubic-bezier(0.22, 1, 0.36, 1)` open/close animation, used in Home, Pricing, Audit `FaqSection.astro`, and Brand Style) |
+| `.adaptif-faq__icon` | Cyan `+` indicator that smoothly rotates `45deg` on `[open]` (`200ms cubic-bezier(0.22, 1, 0.36, 1)`) |
+| `.glass-panel` / `.adaptif-upsell-banner` | Frosted glass surface and cross-sell upsell banner documented in Brand Style (`10 · Web Cards & Banners`) |

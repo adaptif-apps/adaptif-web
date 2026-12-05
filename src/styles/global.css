@@ -3184,3 +3184,74 @@ select.is-enhanced-native {
   padding: 16px 0 4px;
   background: linear-gradient(180deg, rgba(3, 7, 18, 0) 0%, rgba(3, 7, 18, 0.96) 35%);
 }
+
+/* =========================================================
+ * Global FAQ / Accordion (.adaptif-faq)
+ * Smooth native <details> open/close microanimation
+ * ========================================================= */
+.adaptif-faq {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  padding: 0 18px;
+  interpolate-size: allow-keywords;
+  transition:
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adaptif-faq:hover {
+  border-color: rgba(72, 200, 255, 0.24);
+}
+
+.adaptif-faq > summary {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 0;
+  font-size: 0.94rem;
+  font-weight: 500;
+  color: var(--color-text-white);
+  cursor: pointer;
+}
+
+.adaptif-faq > summary::-webkit-details-marker {
+  display: none;
+}
+
+.adaptif-faq__icon {
+  color: var(--color-brand-cyan);
+  font-size: 1.15rem;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adaptif-faq[open] .adaptif-faq__icon {
+  transform: rotate(45deg);
+}
+
+.adaptif-faq::details-content {
+  block-size: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    block-size 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    content-visibility 210ms allow-discrete;
+}
+
+.adaptif-faq[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+
+.adaptif-faq > p,
+.adaptif-faq > div {
+  margin: 0 0 15px;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: rgba(203, 213, 225, 0.82);
+}

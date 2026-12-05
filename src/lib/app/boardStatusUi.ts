@@ -40,7 +40,7 @@ export function openStatusColorPopover(
   closeColorPopover();
 
   const pop = document.createElement("div");
-  pop.className = "k-color-popover";
+  pop.className = "adaptif-popover k-color-popover";
   pop.innerHTML = `
     <div class="k-color-swatches">
       ${STATUS_SWATCHES.map(

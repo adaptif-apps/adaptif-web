@@ -29,6 +29,8 @@ Used for secondary/item header actions and utility controls across both public a
 | `.cms-btn` | Neutral translucent dark pill (`border: 1px solid rgba(148, 163, 184, 0.26)`) |
 | `.cms-btn--save` | Cyan-tinted outline pill for save/accent actions |
 | `.cms-btn--danger` | Red-tinted outline pill for `Delete` / `Remove PDF` actions |
+| `.app-btn-primary` | Task Manager primary cyan pill button (governed by `global.css`) |
+| `.app-btn-ghost` | Task Manager secondary translucent pill button (governed by `global.css`) |
 
 ### Links (`.studio-link`)
 | Class | Purpose |
@@ -80,7 +82,53 @@ Used for secondary/item header actions and utility controls across both public a
 
 ## 5. Key Design Tokens (`src/styles/tokens.css`)
 
-- **Colors:** `--color-void`, `--color-obsidian-950`, `--color-brand-cyan`, `--color-blue-radiant`, `--color-text-primary`, `--color-text-secondary`, `--color-text-white`
-- **Fonts:** `--font-family-display` (`Instrument Serif`), `--font-family-body` (`DM Sans`), `--font-sans`
+- **Colors:** `--color-void`, `--color-obsidian-950`, `--color-brand-cyan`, `--color-cyan-400`, `--color-blue-radiant`, `--color-text-primary`, `--color-text-secondary`, `--color-text-white`, `--color-status-success`, `--color-status-warning`, `--color-status-danger`, `--color-status-info`
+- **Fonts:** `--font-family-display` (`Instrument Serif`), `--font-family-body` (`Roboto`), `--font-serif`, `--font-sans`, `--font-mono`
 - **Radii & Motion:** `--radius-pill`, `--duration-fast`, `--ease-spring`
 - **Shadows:** `--shadow-button-primary`, `--shadow-button-hover`, `--shadow-bevel-card`
+
+
+---
+
+## 6. Form Controls, Switches, Badges & Feedback
+
+| Class | Purpose |
+| --- | --- |
+| `.adaptif-checkbox` | Custom dark obsidian checkbox with cyan checkmark (also auto-applied inside `.studio-surface`) |
+| `.adaptif-switch` / `.adaptif-switch-input` / `.adaptif-switch-track` | Pill toggle switch with cyan active state |
+| `.np-switch` / `.np-switch-thumb` | Accessible `role="switch"` button toggle variant (`aria-checked="true"`) |
+| `.app-cselect-trigger` / `.app-cselect-menu` / `.app-cselect-option` | Portal-based custom select dropdown for Task Manager (shares tokens with `.studio-dropdown`) |
+| `.adaptif-file-btn` | Cyan-tinted pill file selector button (also auto-applied to `input[type="file"]::file-selector-button` in `.studio-surface`) |
+| `.adaptif-dropzone` | Dashed cyan file upload dropzone |
+| `.adaptif-badge` | Semantic pill badge (`--success`, `--warning`, `--danger`, `--info`, `--purple`) |
+| `.status-pill` / `.prio-badge` / `.meta-pill` / `.internal-badge` | Task Manager status (`.status-pending`, `.status-accepted`) and priority (`.prio-low`, `--medium`, `--high`, `--urgent`) pills |
+| `.lead-source-pill` / `.fit-score-pill` | Leads source badge and progress-bar fit score pill (`--high`, `--mid`, `--low`) |
+| `.adaptif-status-dot` | 7px status indicator dot (`--verified`, `--inferred`, `--pending`) |
+| `.acd-tip-wrap` / `.acd-tip-btn` / `.acd-tip-box` | Hover/focus floating tooltip |
+| `.adaptif-toast` | Floating bottom-right notification toast (`.is-visible`, `.is-error`, `.is-success`) |
+
+---
+
+## 7. Modals & Data Tables
+
+| Class | Purpose |
+| --- | --- |
+| `.adaptif-modal-backdrop` / `.adaptif-modal` | Blurred obsidian modal overlay and glassmorphic dialog (`--wide` for 680px) |
+| `.adaptif-modal-head` / `.adaptif-modal-title` / `.adaptif-modal-foot` | Modal header with serif title and right-aligned action footer |
+| `.adaptif-table-card` / `.adaptif-table-scroll` / `.adaptif-table` | Obsidian glass data table container with sticky-feel uppercase headers and hover rows |
+
+---
+
+## 8. Rich Text, Floating Toolbars, Tooltips & Popovers
+
+| Class | Purpose |
+| --- | --- |
+| `.rt-wrap` / `.rt-editor` / `.rt-view` | Obsidian rich text editor & rendered view (`--font-sans`, cyan focus ring) |
+| `.rt-toolbar` / `.rt-tb-row` / `.rt-tb-btn` / `.rt-tb-sep` | Floating rich text selection toolbar with active states and separators |
+| `.rt-popover-shell` / `.rt-popover` / `.rt-pop-item` | Animated floating sub-popover inside `.rt-toolbar` |
+| `.rt-swatch-grid` / `.rt-swatch` / `.rt-link-row` | Color swatch picker and inline URL input bar |
+| `.rt-tooltip` / `.rt-tooltip-kbd` / `.rt-tooltip-arrow` | Morphing floating tooltip with keyboard shortcut pill (`⌘B`, `⌘K`, etc.) |
+| `.app-truncate-tooltip` | Fixed floating hover tooltip for truncated table/list text |
+| `.adaptif-popover` | Shared glassmorphic floating popover surface |
+| `.rt-mention` / `.rt-mention-menu` / `.rt-mention-item` | Inline `@mention` pill and autocomplete floating menu |
+| `.rt-banner` / `.rt-toggle` / `.rt-badge` | Callout banner, animated collapsible `<details>` block (custom cyan chevron + `::details-content` transition), and colored rich text pills |

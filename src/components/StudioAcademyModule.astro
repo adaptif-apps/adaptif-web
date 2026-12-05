@@ -17,9 +17,10 @@ import StudioUpsellPanel from "./StudioUpsellPanel.astro";
 interface Props {
   initialItems: AcademyItem[];
   initialSettings: AcademySettings;
+  standalone?: boolean;
 }
 
-const { initialItems, initialSettings } = Astro.props;
+const { initialItems, initialSettings, standalone = false } = Astro.props;
 
 let paymentSettings: PaymentSettings = {
   activeProvider: "stripe",
@@ -36,31 +37,48 @@ try {
 }
 ---
 
-<div id="module-academy" hidden>
-  <StudioHeader eyebrow="CMS" title="Courses" titleId="acd-module-title" actionsId="acd-header-actions">
-    <Fragment slot="actions">
-      <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-new-guide">+ New Guide</button>
-      <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-new-course">+ New Course</button>
-    </Fragment>
-  </StudioHeader>
+<div id="module-academy" class={standalone ? "is-standalone" : ""} hidden>
+  {!standalone && (
+    <StudioHeader eyebrow="CMS" title="Courses" titleId="acd-module-title" actionsId="acd-header-actions">
+      <Fragment slot="actions">
+        <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-new-guide">+ New Guide</button>
+        <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-new-course">+ New Course</button>
+      </Fragment>
+    </StudioHeader>
+  )}
 
   <div class="acd-studio-workspace">
     <!-- Left List: Courses or Guides -->
-    <section class="acd-list-panel" aria-label="Academy items list">
-      <div class="panel-search-wrap">
+    <aside
+      class={standalone ? "adaptif-sidebar adaptif-sidebar--sticky acd-list-panel" : "adaptif-sidebar adaptif-sidebar--panel acd-list-panel"}
+      aria-label="Academy items list"
+    >
+      <div class="adaptif-sidebar-search-wrap">
+        <svg class="adaptif-sidebar-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
         <input
           type="search"
           id="acd-studio-search"
-          class="panel-search"
+          class="adaptif-sidebar-search"
           placeholder="Search items..."
           autocomplete="off"
         />
       </div>
-      <div class="acd-studio-list" id="acd-studio-list"></div>
-    </section>
+      <div class="adaptif-sidebar-list acd-studio-list" id="acd-studio-list"></div>
+    </aside>
 
     <!-- Right Unified Editor Pane -->
     <section class="acd-editor-shell-card" aria-label="Academy item editor">
+      {standalone && (
+        <StudioHeader eyebrow="CMS" title="Courses" titleId="acd-module-title" actionsId="acd-header-actions">
+          <Fragment slot="actions">
+            <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-new-guide">+ New Guide</button>
+            <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-new-course">+ New Course</button>
+          </Fragment>
+        </StudioHeader>
+      )}
       <div class="acd-editor-topbar" id="acd-item-title-bar" hidden>
         <div class="acd-title-group">
           <input
@@ -1097,14 +1115,20 @@ try {
           filtered
             .map((it) => {
               const isActive = it.id === selectedId;
-              const statusLabel =
-                it.status === "published" ? "● Published" : it.status === "scheduled" ? "◷ Scheduled" : "○ Draft";
+              const dotClass =
+                it.status === "published"
+                  ? "adaptif-status-dot--verified"
+                  : it.status === "scheduled"
+                    ? "adaptif-status-dot--inferred"
+                    : "adaptif-status-dot--pending";
+              const statusText =
+                it.status === "published" ? "Published" : it.status === "scheduled" ? "Scheduled" : "Draft";
               const slidesCount = Array.isArray(it.slides) ? it.slides.length : 0;
               return `
-                <button type="button" class="acd-list-item ${isActive ? "is-active" : ""}" data-acd-item-id="${it.id}">
+                <button type="button" class="adaptif-sidebar-item acd-list-item ${isActive ? "is-active" : ""}" data-acd-item-id="${it.id}">
                   <span class="acd-li-title">${escapeHtml(it.title)}</span>
                   <span class="acd-li-meta">
-                    <span>${statusLabel}</span>
+                    <span style="display:inline-flex;align-items:center;gap:5px;"><span class="adaptif-status-dot ${dotClass}"></span>${statusText}</span>
                     <span>${slidesCount} slides</span>
                   </span>
                 </button>
@@ -1961,7 +1985,7 @@ try {
 <style>
   .acd-studio-workspace {
     display: grid;
-    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-columns: var(--adaptif-sidebar-width, 260px) minmax(0, 1fr);
     gap: 0;
     align-items: stretch;
     flex: 1;
@@ -1969,14 +1993,13 @@ try {
     border-top: 1px solid rgba(148, 163, 184, 0.14);
   }
 
+  .is-standalone .acd-studio-workspace {
+    border-top: none;
+    min-height: calc(100vh - 61px);
+  }
+
   .acd-list-panel {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
     overflow: hidden;
-    padding: 16px 20px 0 0;
-    border-right: 1px solid rgba(148, 163, 184, 0.14);
   }
 
   .acd-editor-shell-card {
@@ -1987,6 +2010,18 @@ try {
     scrollbar-gutter: stable;
     min-width: 0;
     padding: 0 32px 36px 28px;
+  }
+
+  .is-standalone .acd-editor-shell-card {
+    padding: 24px 36px 48px 32px;
+  }
+
+  .is-standalone .acd-editor-shell-card > :global(.studio-header) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 18px;
   }
 
   .acd-editor-topbar {
@@ -2006,16 +2041,17 @@ try {
       min-height: auto;
     }
     .acd-list-panel {
+      position: static;
       height: auto;
       overflow: visible;
-      padding: 16px 0;
       border-right: none;
       border-bottom: 1px solid rgba(148, 163, 184, 0.14);
     }
-    .acd-editor-shell-card {
+    .acd-editor-shell-card,
+    .is-standalone .acd-editor-shell-card {
       height: auto;
       overflow-y: visible;
-      padding: 16px 0 28px;
+      padding: 20px 16px 28px;
     }
   }
 
@@ -2082,43 +2118,34 @@ try {
   }
 
   .acd-studio-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-    margin-top: 12px;
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding-bottom: 20px;
-    border-top: 1px solid rgba(148, 163, 184, 0.1);
+    margin-top: 0;
   }
 
   :global(.acd-list-item) {
-    appearance: none;
-    width: 100%;
-    text-align: left;
-    padding: 10px 10px;
-    border: none;
-    border-left: 2px solid transparent;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.08);
-    background: transparent;
-    color: #cbd5e1;
-    cursor: pointer;
-    display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: 4px;
-    transition: all 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    text-align: left;
+    white-space: normal;
   }
 
-  :global(.acd-list-item:hover) {
-    background: rgba(255, 255, 255, 0.03);
-    color: var(--color-text-primary);
+  :global(.acd-li-title) {
+    display: block;
+    width: 100%;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: left;
   }
 
-  :global(.acd-list-item.is-active) {
-    background: rgba(56, 189, 248, 0.08);
-    border-left-color: #38bdf8;
-    color: var(--color-text-primary);
+  :global(.acd-li-meta) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    font-size: 11px;
+    color: rgba(248, 250, 252, 0.56);
   }
 
   :global(.acd-li-title) {

@@ -58,8 +58,8 @@ body::before {
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -82,7 +82,7 @@ body::before {
 @supports not selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(72, 200, 255, 0.28) transparent;
+    scrollbar-color: rgba(72, 200, 255, 0.24) transparent;
   }
 }
 
@@ -1539,24 +1539,6 @@ select.is-enhanced-native {
   white-space: nowrap;
 }
 
-.studio-surface ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.studio-surface ::-webkit-scrollbar-track {
-  background: rgba(5, 10, 20, 0.6);
-}
-
-.studio-surface ::-webkit-scrollbar-thumb {
-  background: rgba(16, 179, 240, 0.24);
-  border-radius: 999px;
-}
-
-.studio-surface ::-webkit-scrollbar-thumb:hover {
-  background: rgba(16, 179, 240, 0.45);
-}
-
 .cms-header-dropdown {
   position: relative;
 }
@@ -2939,7 +2921,6 @@ select.is-enhanced-native {
   transition:
     opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
     transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
-  scrollbar-width: thin;
 }
 
 .rt-mention-menu.is-up {
@@ -3008,4 +2989,198 @@ select.is-enhanced-native {
   color: var(--color-text-muted);
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+
+/* =========================================================
+ * Master Sidebar System (.adaptif-sidebar)
+ * Unified left-panel architecture across Brand Style,
+ * Studio Preferences, Task Manager, and Course Builder
+ * ========================================================= */
+:root {
+  --adaptif-sidebar-width: 260px;
+  --adaptif-sidebar-pad-y: 16px;
+  --adaptif-sidebar-pad-x: 14px;
+}
+
+.adaptif-sidebar {
+  display: flex;
+  flex-direction: column;
+  padding: var(--adaptif-sidebar-pad-y) var(--adaptif-sidebar-pad-x);
+  background: linear-gradient(180deg, rgba(6, 12, 26, 0.88) 0%, rgba(3, 7, 18, 0.94) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-right: var(--border-hairline);
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.adaptif-sidebar--sticky {
+  position: sticky;
+  top: 61px;
+  height: calc(100vh - 61px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.adaptif-sidebar--full {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.adaptif-sidebar--panel {
+  background: rgba(4, 9, 22, 0.48);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  height: 100%;
+  min-height: 0;
+}
+
+.adaptif-sidebar-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 0 12px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  flex-shrink: 0;
+}
+
+.adaptif-sidebar-search-ico {
+  position: absolute;
+  left: 11px;
+  top: calc(50% - 6px);
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  color: rgba(148, 163, 184, 0.65);
+  pointer-events: none;
+}
+
+.adaptif-sidebar input.adaptif-sidebar-search[type="search"],
+.adaptif-sidebar-search {
+  width: 100%;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 12px 0 32px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.58);
+  border: 1px solid rgba(72, 200, 255, 0.18);
+  color: var(--color-text-white);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  outline: none;
+  transition:
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adaptif-sidebar .adaptif-sidebar-search::placeholder,
+.adaptif-sidebar-search::placeholder {
+  color: rgba(148, 163, 184, 0.6);
+}
+
+.adaptif-sidebar .adaptif-sidebar-search:focus,
+.adaptif-sidebar-search:focus {
+  border-color: rgba(72, 200, 255, 0.48);
+  background: rgba(15, 23, 42, 0.86);
+  box-shadow: 0 0 0 3px rgba(16, 179, 240, 0.1);
+}
+
+.adaptif-sidebar-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 16px;
+}
+
+.adaptif-sidebar-label {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 0.69rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(148, 163, 184, 0.72);
+  padding: 4px 12px 10px;
+}
+
+.adaptif-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.adaptif-sidebar-item[hidden] {
+  display: none;
+}
+
+.adaptif-sidebar-item {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.76);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adaptif-sidebar-item svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: rgba(148, 163, 184, 0.72);
+  transition: color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adaptif-sidebar-item:hover {
+  background: rgba(72, 200, 255, 0.06);
+  color: var(--color-text-white);
+}
+
+.adaptif-sidebar-item.is-active {
+  background: rgba(16, 179, 240, 0.13);
+  border-color: rgba(72, 200, 255, 0.3);
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+.adaptif-sidebar-item.is-active svg {
+  color: var(--color-cyan-400, #10b3f0);
+}
+
+.adaptif-sidebar-count {
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-brand-cyan);
+}
+
+.adaptif-sidebar-footer {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 16px 0 4px;
+  background: linear-gradient(180deg, rgba(3, 7, 18, 0) 0%, rgba(3, 7, 18, 0.96) 35%);
 }

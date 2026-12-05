@@ -17,7 +17,6 @@ import StudioWhatsAppModule from "../components/StudioWhatsAppModule.astro";
 import StudioSeoModule from "../components/StudioSeoModule.astro";
 import StudioBlogModule from "../components/StudioBlogModule.astro";
 import StudioHeader from "../components/StudioHeader.astro";
-import StudioUiKitModule from "../components/StudioUiKitModule.astro";
 import StudioTurnstileModule from "../components/StudioTurnstileModule.astro";
 import "../styles/global.css";
 
@@ -124,7 +123,7 @@ const tagPresets = [
   <body class="studio-surface">
     <div class="studio-shell">
       <!-- Modular Left Sidebar -->
-      <aside class="studio-sidebar">
+      <aside class="adaptif-sidebar adaptif-sidebar--full studio-sidebar">
         <div class="studio-brand">
           <img src="/logo.svg" alt="Adaptif" class="studio-logo" />
           <div style="display: flex; align-items: center; gap: 6px;">
@@ -247,9 +246,6 @@ const tagPresets = [
               <button type="button" class="nav-item" data-module-tab="seo">
                 <span>SEO</span>
               </button>
-              <button type="button" class="nav-item" data-module-tab="ui-kit">
-                <span>UI Kit</span>
-              </button>
             </div>
           </div>
         </nav>
@@ -284,12 +280,16 @@ const tagPresets = [
 
           <div class="studio-workspace">
           <!-- Left List: Brands -->
-          <section class="brand-list-panel" aria-label="Brands list">
-            <div class="panel-search-wrap">
+          <section class="adaptif-sidebar adaptif-sidebar--panel brand-list-panel" aria-label="Brands list">
+            <div class="adaptif-sidebar-search-wrap">
+              <svg class="adaptif-sidebar-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
               <input
                 type="search"
                 id="brand-search"
-                class="panel-search"
+                class="adaptif-sidebar-search"
                 placeholder="Search brands..."
                 autocomplete="off"
               />
@@ -579,7 +579,6 @@ const tagPresets = [
         <StudioWhatsAppModule initialConfig={initialWhatsAppConfig} />
 
         <StudioSeoModule initialConfig={initialSeoConfig} />
-        <StudioUiKitModule />
 
         <StudioBlogModule
           initialPosts={initialBlogPosts}
@@ -1201,7 +1200,6 @@ const tagPresets = [
           const whatsappModule = document.getElementById("module-whatsapp");
           const turnstileModule = document.getElementById("module-turnstile");
           const seoModule = document.getElementById("module-seo");
-          const uiKitModule = document.getElementById("module-ui-kit");
           const blogsModule = document.getElementById("module-blogs");
           moduleTabs.forEach((t) => {
             const active = t.dataset.moduleTab === target;
@@ -1229,7 +1227,6 @@ const tagPresets = [
           if (whatsappModule) whatsappModule.hidden = target !== "whatsapp";
           if (turnstileModule) turnstileModule.hidden = target !== "turnstile";
           if (seoModule) seoModule.hidden = target !== "seo";
-          if (uiKitModule) uiKitModule.hidden = target !== "ui-kit";
           if (blogsModule) blogsModule.hidden = target !== "blogs";
           document.querySelector(".studio-sidebar")?.classList.remove("is-mobile-open");
           document.getElementById("btn-studio-mobile-menu")?.setAttribute("aria-expanded", "false");
@@ -1658,19 +1655,12 @@ const tagPresets = [
 
       .studio-shell {
         display: grid;
-        grid-template-columns: 240px minmax(0, 1fr);
+        grid-template-columns: var(--adaptif-sidebar-width, 260px) minmax(0, 1fr);
         min-height: 100vh;
       }
 
       .studio-sidebar {
-        background: linear-gradient(160deg, rgba(14, 34, 70, 0.62) 0%, rgba(7, 18, 40, 0.85) 100%);
-        backdrop-filter: blur(18px);
-        -webkit-backdrop-filter: blur(18px);
-        border-right: 1px solid var(--border);
-        padding: 24px 16px;
-        display: flex;
-        flex-direction: column;
-        gap: 28px;
+        gap: 24px;
       }
 
       @media (min-width: 1081px) {
@@ -1714,7 +1704,7 @@ const tagPresets = [
         position: sticky;
         bottom: 0;
         margin-top: auto;
-        margin-bottom: -24px;
+        margin-bottom: -16px;
         padding: 16px 0 20px;
         background: linear-gradient(180deg, rgba(7, 18, 40, 0) 0%, #071228 32%);
       }
@@ -1855,23 +1845,32 @@ const tagPresets = [
         appearance: none;
         border: 1px solid transparent;
         background: transparent;
-        color: var(--muted);
+        color: rgba(226, 232, 240, 0.76);
         font-family: var(--font-sans);
-        font-size: 0.88rem;
+        font-size: 0.84rem;
         font-weight: 500;
-        padding: 10px 12px;
+        padding: 9px 12px;
         border-radius: 10px;
         display: flex;
         align-items: center;
         justify-content: space-between;
         cursor: pointer;
         text-align: left;
+        transition:
+          background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+          border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+          color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .nav-item:hover {
+        background: rgba(72, 200, 255, 0.06);
+        color: var(--color-text-white);
       }
 
       .nav-item.is-active {
-        background: rgba(56, 189, 248, 0.1);
-        border-color: rgba(56, 189, 248, 0.25);
-        color: var(--color-text-primary);
+        background: rgba(16, 179, 240, 0.13);
+        border-color: rgba(72, 200, 255, 0.3);
+        color: #7dd3fc;
         font-weight: 600;
       }
 
@@ -2049,13 +2048,7 @@ const tagPresets = [
       }
 
       .brand-list-panel {
-        display: flex;
-        flex-direction: column;
-        height: 100%;
-        min-height: 0;
         overflow: hidden;
-        padding: 16px 20px 0 0;
-        border-right: 1px solid rgba(148, 163, 184, 0.14);
       }
 
       .panel-search-wrap {
@@ -2068,7 +2061,7 @@ const tagPresets = [
       :global(.studio-main input[type="url"]),
       :global(.studio-main input[type="password"]),
       :global(.studio-main input[type="email"]),
-      :global(.studio-main input[type="search"]),
+      :global(.studio-main input[type="search"]:not(.adaptif-sidebar-search)),
       :global(.studio-main input[type="datetime-local"]),
       :global(.studio-main textarea) {
         width: 100%;

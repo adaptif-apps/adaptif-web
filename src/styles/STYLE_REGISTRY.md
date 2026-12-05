@@ -132,3 +132,19 @@ Used for secondary/item header actions and utility controls across both public a
 | `.adaptif-popover` | Shared glassmorphic floating popover surface |
 | `.rt-mention` / `.rt-mention-menu` / `.rt-mention-item` | Inline `@mention` pill and autocomplete floating menu |
 | `.rt-banner` / `.rt-toggle` / `.rt-badge` | Callout banner, animated collapsible `<details>` block (custom cyan chevron + `::details-content` transition), and colored rich text pills |
+
+---
+
+## 9. Master Sidebar System (`.adaptif-sidebar`)
+
+| Class | Purpose |
+| --- | --- |
+| `.adaptif-sidebar` | Master left-panel container (`--adaptif-sidebar-width: 260px`, `--adaptif-sidebar-pad-y: 16px`, `--adaptif-sidebar-pad-x: 14px`, `obsidian glass` gradient, `backdrop-filter: blur(18px)`, `border-right: var(--border-hairline)`) |
+| `.adaptif-sidebar--sticky` | Sticky sidebar flush-left below 61px topbar (used in Brand Style, Task Manager, and standalone Course Builder) |
+| `.adaptif-sidebar--full` | Full-viewport-height sticky sidebar flush-left (used in Studio Preferences) |
+| `.adaptif-sidebar--panel` | Embedded split-pane list panel sub-style (used in Studio CMS modules) |
+| `.adaptif-sidebar-search-wrap` / `.adaptif-sidebar-search` | Standardized top search bar with `.adaptif-sidebar-search-ico` SVG, bottom hairline divider, and 10px radius input |
+| `.adaptif-sidebar-list` | Scrollable vertical list container inside search-enabled sidebars (`gap: 4px`) |
+| `.adaptif-sidebar-label` | Uppercase section group heading inside sidebars |
+| `.adaptif-sidebar-nav` / `.adaptif-sidebar-item` | Navigation stack and item button/link with `.is-active` cyan highlight |
+| `.adaptif-sidebar-count` / `.adaptif-sidebar-footer` | Right-aligned count indicator and sticky bottom footer fade |

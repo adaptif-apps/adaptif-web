@@ -295,11 +295,12 @@ const primaryCtaHref = isUnlocked
   ? `/academy/courses/${item.slug}/slides`
   : checkoutHref || "#course-enroll";
 const primaryCtaExternal = !isUnlocked && Boolean(checkoutHref);
+const themePreset = item.landingData?.themePreset || "obsidian-editorial";
 ---
 
 <Layout title={`${item.title} — Course | Adaptif Academy`} description={item.subtitle || item.description}>
   <Header />
-  <main class:list={["course-funnel", { "is-edit-mode": isEditMode }]}>
+  <main class:list={["course-funnel", { "is-edit-mode": isEditMode }]} data-theme-preset={themePreset}>
     <!-- 1. HERO SPLIT -->
     <section class="cf-hero is-visible">
       <CourseHeroShaderBg seed={item.slug} />
@@ -3152,5 +3153,48 @@ const primaryCtaExternal = !isUnlocked && Boolean(checkoutHref);
     font-weight: 700;
     font-size: 0.84rem;
     box-shadow: 0 12px 28px rgba(72, 200, 255, 0.35);
+  }
+
+  /* Course Branding Presets */
+  .course-funnel[data-theme-preset="obsidian-editorial"] {
+    --cb-accent: #10b3f0;
+    --cb-surface: rgba(11, 19, 34, 0.85);
+  }
+
+  .course-funnel[data-theme-preset="neon-blueprint"] {
+    --cb-accent: #22d3ee;
+    --cb-surface: rgba(8, 23, 41, 0.9);
+    background-image:
+      linear-gradient(rgba(34, 211, 238, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(34, 211, 238, 0.035) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  .course-funnel[data-theme-preset="studio-light"] {
+    --cb-accent: #0284c7;
+    --cb-surface: #ffffff;
+    background: #f8fafc;
+    color: #0f172a;
+  }
+
+  .course-funnel[data-theme-preset="studio-light"] :global(.cf-section-title),
+  .course-funnel[data-theme-preset="studio-light"] :global(.cf-hero-title),
+  .course-funnel[data-theme-preset="studio-light"] :global(h2),
+  .course-funnel[data-theme-preset="studio-light"] :global(h3) {
+    color: #0f172a;
+  }
+
+  .course-funnel[data-theme-preset="studio-light"] :global(.cf-card),
+  .course-funnel[data-theme-preset="studio-light"] :global(.cf-pillar-card),
+  .course-funnel[data-theme-preset="studio-light"] :global(.cf-faq-item) {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.1);
+    color: #1e293b;
+  }
+
+  .course-funnel[data-theme-preset="executive-minimal"] {
+    --cb-accent: #38bdf8;
+    --cb-surface: rgba(21, 25, 33, 0.92);
+    background: #0c0e12;
   }
 </style>

@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { scrapeAndCaptureUrl } from "../../../lib/courseScraper";
 import {
   createAcademyItem,
   defaultFunnelVisibility,
@@ -89,19 +90,10 @@ async function fetchYoutubeContext(urlStr: string): Promise<string> {
 
 async function fetchWebContext(urlStr: string): Promise<string> {
   try {
-    const res = await fetch(urlStr, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; AdaptifBot/1.0)" },
-      signal: AbortSignal.timeout(7000)
-    });
-    if (!res.ok) return `Link (${urlStr}): could not fetch (${res.status})`;
-    const text = await res.text();
-    const cleaned = text
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    return `Web Source (${urlStr}):\n${cleaned.slice(0, 8000)}`;
+    const result = await scrapeAndCaptureUrl({ url: urlStr, captureScreenshot: false });
+    const header = result.title ? `Title: ${result.title}\n` : "";
+    const desc = result.description ? `Meta Description: ${result.description}\n` : "";
+    return `Web Source (${urlStr}) [${result.engine}]:\n${header}${desc}${result.structuredText}`;
   } catch {
     return `Link (${urlStr}): unreachable`;
   }

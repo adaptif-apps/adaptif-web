@@ -93,4 +93,32 @@ export const TOOLBOX_ITEMS: ToolboxItem[] = [
     icon: "sparkles",
     tags: ["Prospecting", "Scraping", "Fit Score"],
   },
+  {
+    id: "adaptif-course-builder",
+    name: "Adaptif Course Builder",
+    description:
+      "Visual course & slide studio with branding templates, UI screenshot capture, interactive web decks, and PDF export.",
+    href: "/course-builder",
+    routeLabel: "/course-builder",
+    category: "apps",
+    categoryLabel: "Apps & Ops",
+    status: "beta",
+    statusLabel: "Beta",
+    icon: "layers",
+    tags: ["Courses", "UI/UX", "Slides", "PDF"],
+  },
+  {
+    id: "adaptif-brand-style",
+    name: "Adaptif Brand Style",
+    description:
+      "Living design system & global stylesheet showcase: logos, color tokens, typography, buttons, dropdowns, and course presets.",
+    href: "/brand-style",
+    routeLabel: "/brand-style",
+    category: "config",
+    categoryLabel: "Preferences",
+    status: "live",
+    statusLabel: "Live",
+    icon: "sparkles",
+    tags: ["Design System", "Global CSS", "Tokens"],
+  },
 ];

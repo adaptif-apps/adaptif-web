@@ -1,5 +1,10 @@
 ---
-import { FUNNEL_BLOCKS, type AcademyItem, type AcademySettings } from "../lib/academyDb";
+import {
+  COURSE_THEME_PRESETS,
+  FUNNEL_BLOCKS,
+  type AcademyItem,
+  type AcademySettings
+} from "../lib/academyDb";
 import {
   DEFAULT_PAYMENT_CATALOG,
   getPaymentSettings,
@@ -242,6 +247,39 @@ try {
                   </span>
                   <input type="url" id="gen-tool-url" placeholder="https://..." />
                 </label>
+              </div>
+
+              <div class="cb-preset-section" style="margin-top: 18px;">
+                <div class="acd-label-row" style="margin-bottom: 10px;">
+                  <span>Branding &amp; Template Preset</span>
+                  <span class="acd-tip-wrap">
+                    <button type="button" class="acd-tip-btn" aria-label="Branding Preset info">?</button>
+                    <span class="acd-tip-box" role="tooltip">
+                      Applies consistent visual branding across the course promotional landing page, interactive slide viewer, and PDF export.
+                    </span>
+                  </span>
+                </div>
+                <input type="hidden" id="acd-theme-preset" value="obsidian-editorial" />
+                <div class="cb-preset-grid" id="acd-theme-preset-grid">
+                  {COURSE_THEME_PRESETS.map((preset) => (
+                    <button
+                      type="button"
+                      class="cb-preset-card"
+                      data-theme-preset={preset.id}
+                      aria-pressed="false"
+                    >
+                      <span class="cb-preset-swatches" aria-hidden="true">
+                        <span class="cb-swatch" style={`background:${preset.bg};`}></span>
+                        <span class="cb-swatch" style={`background:${preset.surface};`}></span>
+                        <span class="cb-swatch" style={`background:${preset.accent};`}></span>
+                      </span>
+                      <span class="cb-preset-meta">
+                        <strong class="cb-preset-name">{preset.name}</strong>
+                        <span class="cb-preset-tagline">{preset.tagline}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -1307,6 +1345,14 @@ try {
       }
 
       toggleKindAndStatusUI(item.kind);
+      const activePreset = item.landingData?.themePreset || "obsidian-editorial";
+      const presetInput = document.getElementById("acd-theme-preset") as HTMLInputElement | null;
+      if (presetInput) presetInput.value = activePreset;
+      document.querySelectorAll<HTMLButtonElement>("#acd-theme-preset-grid .cb-preset-card").forEach((card) => {
+        const isSelected = card.dataset.themePreset === activePreset;
+        card.classList.toggle("is-selected", isSelected);
+        card.setAttribute("aria-pressed", isSelected ? "true" : "false");
+      });
       syncUpsellCatalog();
       acdUpsellCtrl.setContext(
         item.kind === "course" ? "course" : "guide",
@@ -1466,6 +1512,20 @@ try {
       document.getElementById(id)?.addEventListener("change", () => setDirty(true));
     });
 
+    document.querySelectorAll<HTMLButtonElement>("#acd-theme-preset-grid .cb-preset-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        const nextPreset = card.dataset.themePreset || "obsidian-editorial";
+        const presetInput = document.getElementById("acd-theme-preset") as HTMLInputElement | null;
+        if (presetInput) presetInput.value = nextPreset;
+        document.querySelectorAll<HTMLButtonElement>("#acd-theme-preset-grid .cb-preset-card").forEach((c) => {
+          const isSelected = c === card;
+          c.classList.toggle("is-selected", isSelected);
+          c.setAttribute("aria-pressed", isSelected ? "true" : "false");
+        });
+        setDirty(true);
+      });
+    });
+
     formEl?.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!selectedId) return;
@@ -1479,6 +1539,7 @@ try {
 
         const nextLandingData = {
           ...(item.landingData || {}),
+          themePreset: (genVal("acd-theme-preset") || item.landingData?.themePreset || "obsidian-editorial") as any,
           upsell: acdUpsellCtrl.getConfig()
         };
         if (pendingCustomPdfUrl === null) {
@@ -3402,5 +3463,71 @@ try {
 
   .gi-svc-tip-link:hover {
     text-decoration: underline;
+  }
+
+  .cb-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+  }
+
+  .cb-preset-card {
+    appearance: none;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #e2e8f0;
+    cursor: pointer;
+    transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .cb-preset-card:hover {
+    border-color: rgba(16, 179, 240, 0.45);
+    background: rgba(16, 179, 240, 0.06);
+  }
+
+  .cb-preset-card.is-selected {
+    border-color: #10b3f0;
+    background: rgba(16, 179, 240, 0.12);
+    box-shadow: 0 0 0 1px rgba(16, 179, 240, 0.25);
+  }
+
+  .cb-preset-swatches {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-top: 2px;
+    flex-shrink: 0;
+  }
+
+  .cb-swatch {
+    width: 14px;
+    height: 8px;
+    border-radius: 3px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+  }
+
+  .cb-preset-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .cb-preset-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #ffffff;
+  }
+
+  .cb-preset-tagline {
+    font-size: 11px;
+    line-height: 1.35;
+    color: rgba(226, 232, 240, 0.68);
   }
 </style>

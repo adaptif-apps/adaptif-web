@@ -11,6 +11,7 @@ interface Props {
 
 const { item, backHref, autoPrint = false, isEditMode = false, isPreview = false } = Astro.props;
 const customPdfUrl = item.landingData?.customPdfUrl?.trim() || "";
+const themePreset = item.landingData?.themePreset || "obsidian-editorial";
 const slides: AcademySlide[] =
   item.slides.length > 0
     ? item.slides
@@ -36,7 +37,7 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     : {};
 ---
 
-<div class="viewer-shell" data-auto-print={autoPrint ? "true" : "false"} data-edit-mode={isEditMode ? "true" : "false"}>
+<div class="viewer-shell" data-theme-preset={themePreset} data-auto-print={autoPrint ? "true" : "false"} data-edit-mode={isEditMode ? "true" : "false"}>
   <!-- Top Controls (hidden in PDF print) -->
   <header class="viewer-topbar no-print">
     <div class="topbar-left">
@@ -783,6 +784,29 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
         saveBtn.textContent = "Save Slides / PDF";
       }
     });
+
+    // Interactive web parallax on active slide (disabled in edit mode & print)
+    const viewerShell = document.querySelector<HTMLElement>(".viewer-shell");
+    const isEdit = viewerShell?.dataset.editMode === "true";
+    const stageEl = document.getElementById("slides-stage");
+    if (stageEl && !isEdit) {
+      stageEl.addEventListener("pointermove", (e: PointerEvent) => {
+        const activeCard = stageEl.querySelector<HTMLElement>(".slide-card.is-active");
+        if (!activeCard) return;
+        const rect = activeCard.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const nx = (e.clientX - rect.left) / rect.width - 0.5;
+        const ny = (e.clientY - rect.top) / rect.height - 0.5;
+        activeCard.style.setProperty("--px", (nx * 14).toFixed(2) + "px");
+        activeCard.style.setProperty("--py", (ny * 10).toFixed(2) + "px");
+      });
+      stageEl.addEventListener("pointerleave", () => {
+        const activeCard = stageEl.querySelector<HTMLElement>(".slide-card.is-active");
+        if (!activeCard) return;
+        activeCard.style.setProperty("--px", "0px");
+        activeCard.style.setProperty("--py", "0px");
+      });
+    }
   })();
 </script>
 
@@ -1646,5 +1670,101 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     border-radius: 9999px;
     background: rgba(56, 189, 248, 0.15);
     border: 1px solid rgba(56, 189, 248, 0.35);
+  }
+
+  /* Course Branding Presets for Slide Viewer & Print */
+  .viewer-shell[data-theme-preset="neon-blueprint"] .slide-card {
+    background-image:
+      linear-gradient(rgba(34, 211, 238, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(34, 211, 238, 0.04) 1px, transparent 1px);
+    background-size: 32px 32px;
+    border-color: rgba(34, 211, 238, 0.25);
+  }
+
+  .viewer-shell[data-theme-preset="studio-light"] {
+    background: #f1f5f9;
+    color: #0f172a;
+  }
+
+  .viewer-shell[data-theme-preset="studio-light"] .slide-card {
+    background: #ffffff;
+    color: #0f172a;
+    border-color: rgba(15, 23, 42, 0.12);
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+  }
+
+  .viewer-shell[data-theme-preset="studio-light"] .slide-title,
+  .viewer-shell[data-theme-preset="studio-light"] .slide-body {
+    color: #0f172a;
+  }
+
+  .viewer-shell[data-theme-preset="studio-light"] .slide-eyebrow,
+  .viewer-shell[data-theme-preset="studio-light"] .slide-brand-mark {
+    color: #0284c7;
+  }
+
+  .viewer-shell[data-theme-preset="executive-minimal"] .slide-card {
+    background: #11141b;
+    border-color: rgba(241, 245, 249, 0.14);
+  }
+
+  /* Interactive Web Deck Parallax & Staggered Reveal */
+  .viewer-shell[data-edit-mode="false"] .slide-card.is-active {
+    --px: 0px;
+    --py: 0px;
+  }
+
+  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-glow {
+    transform: translate3d(calc(var(--px, 0px) * 1.6), calc(var(--py, 0px) * 1.6), 0);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-split-media,
+  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-callout {
+    transform: translate3d(calc(var(--px, 0px) * -0.45), calc(var(--py, 0px) * -0.45), 0);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes cbSlideRise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-title,
+  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-body,
+  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-bullet-list li {
+    animation: cbSlideRise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-body {
+    animation-delay: 45ms;
+  }
+
+  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-bullet-list li:nth-child(2) {
+    animation-delay: 65ms;
+  }
+
+  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-bullet-list li:nth-child(3) {
+    animation-delay: 105ms;
+  }
+
+  @media print {
+    .slide-card,
+    .slide-glow,
+    .slide-split-media,
+    .slide-callout,
+    .slide-title,
+    .slide-body,
+    .slide-bullet-list li {
+      transform: none !important;
+      animation: none !important;
+      transition: none !important;
+    }
   }
 </style>

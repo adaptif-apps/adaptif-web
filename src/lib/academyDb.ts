@@ -17,6 +17,7 @@ export interface AcademySlide {
   image?: string;
   imagePlaceholder?: string;
   callout?: string;
+  narrationCue?: string;
 }
 
 export type FunnelBlockKey =
@@ -149,12 +150,66 @@ export interface CourseFunnelData {
   };
 }
 
+export type CourseThemePreset =
+  | "obsidian-editorial"
+  | "neon-blueprint"
+  | "studio-light"
+  | "executive-minimal";
+
+export const COURSE_THEME_PRESETS: {
+  id: CourseThemePreset;
+  name: string;
+  tagline: string;
+  bg: string;
+  surface: string;
+  accent: string;
+  text: string;
+}[] = [
+  {
+    id: "obsidian-editorial",
+    name: "Obsidian Editorial",
+    tagline: "Signature Adaptif dark obsidian with crisp cyan accents.",
+    bg: "#050a14",
+    surface: "#0b1322",
+    accent: "#10b3f0",
+    text: "#f4f7fb",
+  },
+  {
+    id: "neon-blueprint",
+    name: "Neon Blueprint",
+    tagline: "Technical blueprint grid for software & AI workflows.",
+    bg: "#040d18",
+    surface: "#081729",
+    accent: "#22d3ee",
+    text: "#ecfeff",
+  },
+  {
+    id: "studio-light",
+    name: "Studio Light",
+    tagline: "High-contrast editorial light deck & landing.",
+    bg: "#f8fafc",
+    surface: "#ffffff",
+    accent: "#0284c7",
+    text: "#0f172a",
+  },
+  {
+    id: "executive-minimal",
+    name: "Executive Minimal",
+    tagline: "Warm charcoal & ivory typography for leadership playbooks.",
+    bg: "#0c0e12",
+    surface: "#151921",
+    accent: "#38bdf8",
+    text: "#f1f5f9",
+  },
+];
+
 export interface AcademyLandingData {
   heroBadge: string;
   readTime: string;
   audience: string;
   takeaways: string[];
   faq: { q: string; a: string }[];
+  themePreset?: CourseThemePreset;
   funnelVisibility?: FunnelVisibility;
   funnel?: Partial<CourseFunnelData>;
   customPdfUrl?: string;

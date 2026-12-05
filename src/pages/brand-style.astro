@@ -1,0 +1,882 @@
+---
+import { COURSE_THEME_PRESETS } from "../lib/academyDb";
+import "../styles/global.css";
+
+export const prerender = false;
+
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+
+const colorTokens = [
+  { name: "Obsidian 950", token: "--color-obsidian-950", hex: "#010307", role: "Primary app & web canvas" },
+  { name: "Obsidian 900", token: "rgba(5, 10, 20, 0.86)", hex: "#050A14", role: "Sticky topbars & panels" },
+  { name: "Glass Surface", token: "rgba(18, 44, 88, 0.45)", hex: "#122C58", role: "Inputs, dropdowns & cards" },
+  { name: "Adaptif Cyan", token: "--color-cyan-400", hex: "#10B3F0", role: "Primary brand accent & CTAs" },
+  { name: "Glow Cyan", token: "#48C8FF", hex: "#48C8FF", role: "Highlights, focus rings & badges" },
+  { name: "Text Primary", token: "--color-text-white", hex: "#F4F7FB", role: "Headings & primary copy" },
+  { name: "Text Muted", token: "#94A3B8", hex: "#94A3B8", role: "Metadata, labels & hints" },
+  { name: "Published Green", token: "#34D399", hex: "#34D399", role: "Live & active status" },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#010307" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Adaptif Brand Style — Global Design System</title>
+  </head>
+  <body class="adaptif-tool-body studio-surface">
+    <div class="adaptif-tool-atmosphere" aria-hidden="true"></div>
+
+    <header class="adaptif-tool-topbar">
+      <div class="adaptif-tool-topbar-left">
+        <a href="/toolbox" class="adaptif-tool-back">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 12H5" />
+            <path d="M12 19l-7-7 7-7" />
+          </svg>
+          <span>Toolbox</span>
+        </a>
+        <span class="adaptif-tool-divider" aria-hidden="true"></span>
+        <a href="/" class="bs-brand-link" aria-label="Adaptif Home">
+          <img src="/logo.svg" alt="Adaptif" class="adaptif-tool-logo" width="84" height="40" />
+        </a>
+        <div class="adaptif-tool-title-stack">
+          <h1 class="adaptif-tool-title">Adaptif <span class="title-highlight">Brand Style</span></h1>
+          <span class="adaptif-eyebrow">Global Stylesheet &amp; UI Kit</span>
+        </div>
+      </div>
+
+      <div class="adaptif-tool-topbar-right">
+        <span class="bs-source-pill">src/styles/global.css</span>
+      </div>
+    </header>
+
+    <div class="bs-workspace">
+      <aside class="bs-sidebar" aria-label="Brand Style Sections">
+        <span class="bs-sidebar-label">Sections</span>
+        <nav class="bs-nav" role="tablist" aria-orientation="vertical">
+          <button type="button" class="bs-nav-item is-active" data-bs-tab="identity" role="tab" aria-selected="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/></svg>
+            <span>01 · Brand Marks</span>
+          </button>
+          <button type="button" class="bs-nav-item" data-bs-tab="colors" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="8" r="1.5"/><circle cx="15.5" cy="12" r="1.5"/><circle cx="9" cy="13.5" r="1.5"/></svg>
+            <span>02 · Color Tokens</span>
+          </button>
+          <button type="button" class="bs-nav-item" data-bs-tab="typography" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/></svg>
+            <span>03 · Typography</span>
+          </button>
+          <button type="button" class="bs-nav-item" data-bs-tab="actions" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="5"/><path d="M9 12h6"/></svg>
+            <span>04 · Buttons &amp; Tabs</span>
+          </button>
+          <button type="button" class="bs-nav-item" data-bs-tab="forms" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10h10"/><path d="M7 14h6"/></svg>
+            <span>05 · Forms &amp; Dropdowns</span>
+          </button>
+          <button type="button" class="bs-nav-item" data-bs-tab="presets" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5-9 4.5-9-4.5L12 3z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5L12 21l9-4.5"/></svg>
+            <span>06 · Course Presets</span>
+          </button>
+          <button type="button" class="bs-nav-item" data-bs-tab="components" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M9 10v10"/></svg>
+            <span>07 · Tables &amp; Feedback</span>
+          </button>
+          <button type="button" class="bs-nav-item" data-bs-tab="richtext" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h10"/><path d="M4 17h12"/><circle cx="19" cy="15" r="3"/></svg>
+            <span>08 · Rich Text &amp; Tooltips</span>
+          </button>
+        </nav>
+      </aside>
+
+      <main class="bs-main">
+      <!-- 1. Brand Marks -->
+      <section class="bs-section" data-bs-screen="identity">
+        <div class="bs-section-head">
+          <span class="adaptif-eyebrow">01 · Identity</span>
+          <h2>Brand Marks &amp; Logos</h2>
+        </div>
+        <div class="bs-list">
+          <div class="bs-row-item">
+            <img src="/logo.svg" alt="Adaptif Wordmark" class="bs-specimen-logo" />
+            <div class="bs-specimen-meta">
+              <strong>Primary Wordmark</strong>
+              <code>/logo.svg</code>
+            </div>
+          </div>
+          <div class="bs-row-item">
+            <img src="/favicon.svg" alt="Adaptif Icon Mark" class="bs-specimen-favicon" />
+            <div class="bs-specimen-meta">
+              <strong>App Icon &amp; Favicon</strong>
+              <code>/favicon.svg</code>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Color Palette -->
+      <section class="bs-section" data-bs-screen="colors" hidden>
+        <div class="bs-section-head">
+          <span class="adaptif-eyebrow">02 · Colors</span>
+          <h2>Palette &amp; Surface Tokens</h2>
+        </div>
+        <div class="bs-color-list">
+          {colorTokens.map((c) => (
+            <button type="button" class="bs-color-row" data-copy-hex={c.hex}>
+              <span class="bs-color-swatch" style={`background:${c.hex};`}></span>
+              <span class="bs-color-info">
+                <strong>{c.name}</strong>
+                <span class="bs-color-role">{c.role}</span>
+              </span>
+              <code>{c.hex}</code>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <!-- 3. Typography -->
+      <section class="bs-section" data-bs-screen="typography" hidden>
+        <div class="bs-section-head">
+          <span class="adaptif-eyebrow">03 · Typography</span>
+          <h2>Type Scale &amp; Editorial Pairing</h2>
+        </div>
+        <div class="bs-flat-block">
+          <div class="bs-type-row">
+            <span class="adaptif-eyebrow">Eyebrow Label · Roboto 700 Uppercase</span>
+            <h3 class="bs-display-sample">
+              Design Systems Built for <span class="title-highlight">Creative Velocity</span>
+            </h3>
+            <p class="bs-body-sample">
+              Primary UI and body copy uses <strong>Roboto</strong> paired with <strong>Instrument Serif</strong> italic highlights (<code>.title-highlight</code>) for high-contrast editorial hierarchy.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Interactive Buttons, Tabs & Segmented Controls -->
+      <section class="bs-section" data-bs-screen="actions" hidden>
+        <div class="bs-section-head">
+          <span class="adaptif-eyebrow">04 · Actions &amp; Navigation</span>
+          <h2>Buttons, Tabs &amp; Segmented Pills</h2>
+        </div>
+        <div class="bs-flat-block">
+          <div class="bs-control-group">
+            <span class="bs-group-label">Primary &amp; Studio Buttons</span>
+            <div class="bs-row-wrap">
+              <button type="button" class="adaptif-btn adaptif-btn--sm">Primary Action</button>
+              <button type="button" class="adaptif-btn adaptif-btn--dark adaptif-btn--sm">Secondary Dark</button>
+              <button type="button" class="cms-btn">CMS Default</button>
+              <button type="button" class="cms-btn cms-btn--save">Save Changes</button>
+              <button type="button" class="cms-btn cms-btn--danger">Delete</button>
+            </div>
+          </div>
+
+          <div class="bs-control-group">
+            <span class="bs-group-label">Tabs &amp; Segmented Switch</span>
+            <div class="bs-row-wrap">
+              <div class="cms-tabs-bar">
+                <button type="button" class="cms-tab-btn is-active">Settings &amp; Assets</button>
+                <button type="button" class="cms-tab-btn">AI Generator</button>
+                <button type="button" class="cms-tab-btn">Upselling</button>
+              </div>
+              <div class="adaptif-segmented">
+                <button type="button" class="adaptif-segmented-btn is-active">Desktop</button>
+                <button type="button" class="adaptif-segmented-btn">Mobile</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bs-control-group">
+            <span class="bs-group-label">Status &amp; Semantic Badges (<code>.cms-status-badge</code>, <code>.adaptif-badge</code>, <code>.adaptif-status-dot</code>)</span>
+            <div class="bs-row-wrap">
+              <span class="cms-status-badge is-published">Published</span>
+              <span class="cms-status-badge is-scheduled">Scheduled</span>
+              <span class="cms-status-badge">Draft</span>
+              <span class="adaptif-badge adaptif-badge--success"><span class="adaptif-status-dot adaptif-status-dot--verified"></span>Verified</span>
+              <span class="adaptif-badge adaptif-badge--warning"><span class="adaptif-status-dot adaptif-status-dot--inferred"></span>Inferred</span>
+              <span class="adaptif-badge adaptif-badge--danger">Urgent</span>
+              <span class="adaptif-badge adaptif-badge--info">Active</span>
+              <span class="acd-tip-wrap">
+                <button type="button" class="acd-tip-btn" aria-label="Tooltip example">?</button>
+                <span class="acd-tip-box">Global <code>.acd-tip-box</code> tooltip used across Studio &amp; Leads.</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Form Controls & Custom Dropdown -->
+      <section class="bs-section" data-bs-screen="forms" hidden>
+        <div class="bs-section-head">
+          <span class="adaptif-eyebrow">05 · Forms</span>
+          <h2>Inputs, Textareas &amp; Custom Dropdowns</h2>
+        </div>
+        <div class="bs-flat-block">
+          <div class="bs-form-grid">
+            <label class="bs-field">
+              <span>Standard Input (<code>.adaptif-input</code>)</span>
+              <input type="text" class="adaptif-input" value="ai-product-photography-system" />
+            </label>
+            <label class="bs-field">
+              <span>Custom Studio Dropdown (<code>.studio-dropdown</code>)</span>
+              <select id="bs-demo-select">
+                <option value="published">Public (Publish immediately)</option>
+                <option value="scheduled">Scheduled</option>
+                <option value="draft">Private (Draft)</option>
+              </select>
+            </label>
+          </div>
+          <label class="bs-field" style="margin-top: 18px;">
+            <span>Textarea (<code>.adaptif-textarea</code>)</span>
+            <textarea class="adaptif-textarea" rows="3" placeholder="Unified dark obsidian textarea surface..."></textarea>
+          </label>
+          <div class="bs-form-grid" style="margin-top: 18px;">
+            <div class="bs-field">
+              <span>Checkboxes &amp; Toggle Switches (<code>.adaptif-checkbox</code>, <code>.adaptif-switch</code>)</span>
+              <div class="bs-row-wrap" style="padding-top: 6px;">
+                <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:0.85rem;">
+                  <input type="checkbox" class="adaptif-checkbox" checked />
+                  <span>Checked</span>
+                </label>
+                <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:0.85rem;">
+                  <input type="checkbox" class="adaptif-checkbox" />
+                  <span>Unchecked</span>
+                </label>
+                <label class="adaptif-switch">
+                  <input type="checkbox" class="adaptif-switch-input" checked />
+                  <span class="adaptif-switch-track"></span>
+                  <span style="font-size:0.85rem;">Auto-sync</span>
+                </label>
+              </div>
+            </div>
+            <label class="bs-field">
+              <span>File Input (<code>.adaptif-file-btn</code>)</span>
+              <input type="file" style="font-size:0.82rem;color:#94a3b8;" />
+            </label>
+          </div>
+          <div class="bs-field" style="margin-top: 18px;">
+            <span>Upload Dropzone (<code>.adaptif-dropzone</code>)</span>
+            <div class="adaptif-dropzone">
+              <strong style="font-size:0.88rem;color:#f8fafc;">Drop CSV, image, or PDF here</strong>
+              <span style="font-size:0.78rem;color:#94a3b8;">Shared across Leads CSV import &amp; Studio asset uploaders</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Course Branding Presets -->
+      <section class="bs-section" data-bs-screen="presets" hidden>
+        <div class="bs-section-head">
+          <span class="adaptif-eyebrow">06 · Course Builder Presets</span>
+          <h2>Course &amp; Slide Theme Presets</h2>
+        </div>
+        <div class="bs-list">
+          {COURSE_THEME_PRESETS.map((preset) => (
+            <div class="bs-row-item">
+              <div class="bs-preset-top">
+                <span class="bs-preset-dots">
+                  <span style={`background:${preset.bg};`}></span>
+                  <span style={`background:${preset.surface};`}></span>
+                  <span style={`background:${preset.accent};`}></span>
+                </span>
+                <div>
+                  <strong>{preset.name}</strong>
+                  <p class="bs-preset-desc">{preset.tagline}</p>
+                </div>
+              </div>
+              <code>{preset.id}</code>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <!-- 7. Tables, Modals & Feedback -->
+      <section class="bs-section" data-bs-screen="components" hidden>
+        <div class="bs-section-head">
+          <span class="adaptif-eyebrow">07 · Tables, Modals &amp; Feedback</span>
+          <h2>Data Tables, Modals &amp; Toasts</h2>
+        </div>
+        <div class="bs-flat-block">
+          <div class="bs-control-group">
+            <span class="bs-group-label">Interactive Feedback (<code>.adaptif-modal</code> &amp; <code>.adaptif-toast</code>)</span>
+            <div class="bs-row-wrap">
+              <button type="button" class="adaptif-btn adaptif-btn--sm" id="bs-open-modal-btn">Preview Modal</button>
+              <button type="button" class="cms-btn cms-btn--save" id="bs-trigger-toast-btn">Trigger Toast</button>
+            </div>
+          </div>
+
+          <div class="bs-control-group">
+            <span class="bs-group-label">Global Data Table (<code>.adaptif-table-card</code> / <code>.adaptif-table</code>)</span>
+            <div class="adaptif-table-card">
+              <div class="adaptif-table-scroll">
+                <table class="adaptif-table">
+                  <thead>
+                    <tr>
+                      <th>Tool</th>
+                      <th>Route</th>
+                      <th>Stylesheet</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Adaptif Website</td>
+                      <td><code>/</code></td>
+                      <td><code>global.css</code></td>
+                      <td><span class="adaptif-badge adaptif-badge--success">Synced</span></td>
+                    </tr>
+                    <tr>
+                      <td>Studio Preferences</td>
+                      <td><code>/studio-adaptif-9x4k</code></td>
+                      <td><code>global.css</code></td>
+                      <td><span class="adaptif-badge adaptif-badge--success">Synced</span></td>
+                    </tr>
+                    <tr>
+                      <td>Task Manager</td>
+                      <td><code>/app</code></td>
+                      <td><code>global.css + app.css</code></td>
+                      <td><span class="adaptif-badge adaptif-badge--success">Synced</span></td>
+                    </tr>
+                    <tr>
+                      <td>Adaptif Leads</td>
+                      <td><code>/leads</code></td>
+                      <td><code>global.css</code></td>
+                      <td><span class="adaptif-badge adaptif-badge--success">Synced</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. Rich Text, Floating Toolbars, Tooltips & Popovers -->
+      <section class="bs-section" data-bs-screen="richtext" hidden>
+        <div class="bs-section-head">
+          <span class="adaptif-eyebrow">08 · Rich Text &amp; Floating UI</span>
+          <h2>Floating Toolbar, Tooltips &amp; Popovers</h2>
+        </div>
+        <div class="bs-flat-block">
+          <div class="bs-control-group">
+            <span class="bs-group-label">Floating Rich Text Selection Toolbar (<code>.rt-toolbar</code> + <code>.rt-popover</code> + <code>.rt-swatch-grid</code>)</span>
+            <div style="padding-top: 44px;">
+              <div class="rt-toolbar is-visible" style="position:relative;left:auto;top:auto;display:inline-flex;z-index:1;">
+                <div class="rt-tooltip is-visible" style="--rt-tip-x: 42px;">
+                  <div class="rt-tooltip-inner">
+                    <span class="rt-tooltip-label">Bold</span>
+                    <kbd class="rt-tooltip-kbd">⌘B</kbd>
+                  </div>
+                  <span class="rt-tooltip-arrow"></span>
+                </div>
+                <div class="rt-tb-row">
+                  <div class="rt-tb-group">
+                    <button type="button" class="rt-tb-btn is-active" aria-label="Bold"><strong>B</strong></button>
+                    <button type="button" class="rt-tb-btn" aria-label="Italic"><em>I</em></button>
+                    <button type="button" class="rt-tb-btn" aria-label="Underline"><u>U</u></button>
+                    <button type="button" class="rt-tb-btn" aria-label="Code"><code>&lt;/&gt;</code></button>
+                  </div>
+                  <span class="rt-tb-sep"></span>
+                  <div class="rt-tb-group">
+                    <button type="button" class="rt-tb-btn" aria-label="Text Color"><span class="rt-color-a">A</span></button>
+                    <button type="button" class="rt-tb-btn" aria-label="Link">Link</button>
+                    <button type="button" class="rt-tb-btn" aria-label="Mention">@</button>
+                  </div>
+                </div>
+                <div class="rt-popover-shell is-open">
+                  <div class="rt-popover-clip">
+                    <div class="rt-popover is-open">
+                      <span class="rt-pop-section-label">Accent &amp; Swatches</span>
+                      <div class="rt-swatch-grid">
+                        <span class="rt-swatch is-none" title="Reset"></span>
+                        <span class="rt-swatch" style="background:#48C8FF;"></span>
+                        <span class="rt-swatch" style="background:#34D399;"></span>
+                        <span class="rt-swatch" style="background:#FBBF24;"></span>
+                        <span class="rt-swatch" style="background:#F87171;"></span>
+                        <span class="rt-swatch" style="background:#C084FC;"></span>
+                      </div>
+                      <div class="rt-link-row">
+                        <input type="url" class="rt-link-input" value="https://adaptif.ai/brand-style" readonly />
+                        <button type="button" class="rt-link-btn">Apply</button>
+                        <button type="button" class="rt-link-btn is-ghost">Remove</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bs-control-group">
+            <span class="bs-group-label">Rich Text Surface, Blocks &amp; Badges (<code>.rt-editor</code>, <code>.rt-banner</code>, <code>.rt-toggle</code>, <code>.rt-mention</code>)</span>
+            <div class="rt-wrap">
+              <div class="rt-editor" contenteditable="false">
+                <p>Assigned to <span class="rt-mention">@Néstor Paredes</span> with <span class="rt-badge rt-badge--cyan">Priority</span> and <span class="rt-badge rt-badge--green">Approved</span>.</p>
+                <div class="rt-banner">Callout banner (<code>.rt-banner</code>) for inline notes and status highlights.</div>
+                <details class="rt-toggle" open>
+                  <summary>Collapsible Toggle Block (<code>.rt-toggle</code>)</summary>
+                  <div>Nested toggle content inside rich text comments and descriptions.</div>
+                </details>
+              </div>
+            </div>
+          </div>
+
+          <div class="bs-control-group">
+            <span class="bs-group-label">Floating Popovers &amp; Tooltips (<code>.rt-mention-menu</code>, <code>.app-truncate-tooltip</code>, <code>.adaptif-popover</code>)</span>
+            <div class="bs-row-wrap" style="align-items:flex-start;">
+              <div class="rt-mention-menu is-open" style="position:relative;left:auto;top:auto;z-index:1;">
+                <button type="button" class="rt-mention-item is-active">
+                  <span class="rt-mention-avatar">NP</span>
+                  <span class="rt-mention-meta">
+                    <span class="rt-mention-name">Néstor Paredes</span>
+                    <span class="rt-mention-role">Admin</span>
+                  </span>
+                </button>
+                <button type="button" class="rt-mention-item">
+                  <span class="rt-mention-avatar">JP</span>
+                  <span class="rt-mention-meta">
+                    <span class="rt-mention-name">Jesús Paredes</span>
+                    <span class="rt-mention-role">Creative</span>
+                  </span>
+                </button>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div class="app-truncate-tooltip is-open" style="position:relative;left:auto;top:auto;z-index:1;">
+                  Truncate Hover Tooltip (<code>.app-truncate-tooltip</code>) for long table cells.
+                </div>
+                <div class="adaptif-popover" style="max-width:260px;">
+                  <span class="rt-pop-section-label" style="margin-top:0;">Shared Popover Surface</span>
+                  <p style="margin:6px 0 0;font-size:0.8rem;color:#94a3b8;">Canonical <code>.adaptif-popover</code> glass container.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      </main>
+    </div>
+
+    <div class="adaptif-modal-backdrop" id="bs-demo-modal" hidden>
+      <div class="adaptif-modal" role="dialog" aria-modal="true" aria-labelledby="bs-demo-modal-title">
+        <div class="adaptif-modal-head">
+          <h3 class="adaptif-modal-title" id="bs-demo-modal-title">Global Modal Specimen</h3>
+          <button type="button" class="cms-btn" id="bs-close-modal-btn">Close</button>
+        </div>
+        <p style="margin:0;color:#94a3b8;font-size:0.88rem;line-height:1.55;">
+          Canonical glassmorphic modal container (<code>.adaptif-modal-backdrop</code> + <code>.adaptif-modal</code>) shared across Studio, Leads, and Task Manager.
+        </p>
+        <div class="adaptif-modal-foot">
+          <button type="button" class="cms-btn" id="bs-cancel-modal-btn">Cancel</button>
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="bs-confirm-modal-btn">Confirm</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="adaptif-toast" id="bs-demo-toast" role="status" aria-live="polite">
+      Synced with Adaptif Brand Style
+    </div>
+
+    <script>
+      import { initStudioDropdowns } from "../lib/studioDropdown";
+
+      initStudioDropdowns(document.querySelector(".bs-main"));
+
+      const navItems = document.querySelectorAll<HTMLButtonElement>("[data-bs-tab]");
+      const screens = document.querySelectorAll<HTMLElement>("[data-bs-screen]");
+
+      function activateScreen(id: string, updateHash = true) {
+        const targetExists = Array.from(screens).some((s) => s.dataset.bsScreen === id);
+        const resolved = targetExists ? id : "identity";
+
+        navItems.forEach((btn) => {
+          const active = btn.dataset.bsTab === resolved;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-selected", active ? "true" : "false");
+        });
+
+        screens.forEach((sec) => {
+          sec.hidden = sec.dataset.bsScreen !== resolved;
+        });
+
+        if (updateHash && window.location.hash !== `#${resolved}`) {
+          history.replaceState(null, "", `#${resolved}`);
+        }
+      }
+
+      navItems.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activateScreen(btn.dataset.bsTab || "identity");
+        });
+      });
+
+      const initialHash = window.location.hash.replace(/^#/, "");
+      if (initialHash) {
+        activateScreen(initialHash, false);
+      }
+
+      window.addEventListener("hashchange", () => {
+        const nextHash = window.location.hash.replace(/^#/, "");
+        if (nextHash) activateScreen(nextHash, false);
+      });
+
+      document.querySelectorAll<HTMLButtonElement>("[data-copy-hex]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const hex = btn.dataset.copyHex || "";
+          if (!hex) return;
+          await navigator.clipboard?.writeText(hex).catch(() => {});
+          const codeEl = btn.querySelector("code");
+          if (codeEl) {
+            const orig = codeEl.textContent;
+            codeEl.textContent = "Copied!";
+            setTimeout(() => {
+              codeEl.textContent = orig;
+            }, 1200);
+          }
+        });
+      });
+
+      const demoModal = document.getElementById("bs-demo-modal");
+      const openModalBtn = document.getElementById("bs-open-modal-btn");
+      const closeModalBtns = ["bs-close-modal-btn", "bs-cancel-modal-btn", "bs-confirm-modal-btn"]
+        .map((id) => document.getElementById(id))
+        .filter(Boolean) as HTMLElement[];
+
+      openModalBtn?.addEventListener("click", () => {
+        if (demoModal) demoModal.hidden = false;
+      });
+      closeModalBtns.forEach((b) =>
+        b.addEventListener("click", () => {
+          if (demoModal) demoModal.hidden = true;
+        })
+      );
+      demoModal?.addEventListener("click", (e) => {
+        if (e.target === demoModal) demoModal.hidden = true;
+      });
+
+      const demoToast = document.getElementById("bs-demo-toast");
+      let toastTimer: ReturnType<typeof setTimeout> | null = null;
+      document.getElementById("bs-trigger-toast-btn")?.addEventListener("click", () => {
+        if (!demoToast) return;
+        demoToast.classList.add("is-visible", "is-success");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          demoToast.classList.remove("is-visible", "is-success");
+        }, 2200);
+      });
+    </script>
+
+    <style>
+      .bs-source-pill {
+        font-size: 12px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: rgba(16, 179, 240, 0.1);
+        border: 1px solid rgba(16, 179, 240, 0.28);
+        color: #7dd3fc;
+        white-space: nowrap;
+      }
+
+      .bs-workspace {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        min-height: calc(100vh - 61px);
+        display: grid;
+        grid-template-columns: 244px 1fr;
+        align-items: stretch;
+      }
+
+      .bs-sidebar {
+        position: sticky;
+        top: 61px;
+        height: calc(100vh - 61px);
+        padding: 20px 14px;
+        background: rgba(5, 10, 20, 0.72);
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+        box-sizing: border-box;
+      }
+
+      .bs-sidebar-label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: rgba(148, 163, 184, 0.72);
+        padding: 4px 12px 12px;
+      }
+
+      .bs-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .bs-nav-item {
+        appearance: none;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 9px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: rgba(226, 232, 240, 0.74);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        text-align: left;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background 180ms cubic-bezier(0.22, 1, 0.36, 1),
+          border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+          color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .bs-nav-item svg {
+        width: 15px;
+        height: 15px;
+        flex-shrink: 0;
+        color: rgba(148, 163, 184, 0.72);
+      }
+
+      .bs-nav-item:hover {
+        background: rgba(255, 255, 255, 0.04);
+        color: #ffffff;
+      }
+
+      .bs-nav-item.is-active {
+        background: rgba(16, 179, 240, 0.12);
+        border-color: rgba(16, 179, 240, 0.28);
+        color: #7dd3fc;
+      }
+
+      .bs-nav-item.is-active svg {
+        color: #10b3f0;
+      }
+
+      .bs-main {
+        min-width: 0;
+        padding: 32px 40px 64px;
+        max-width: 1040px;
+      }
+
+      .bs-section[hidden] {
+        display: none;
+      }
+
+      .bs-section:not([hidden]) {
+        animation: bsFadeIn 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+
+      @keyframes bsFadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @media (max-width: 860px) {
+        .bs-workspace {
+          grid-template-columns: 1fr;
+        }
+        .bs-sidebar {
+          position: static;
+          height: auto;
+          border-right: none;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .bs-main {
+          padding: 20px 16px 48px;
+        }
+      }
+
+      .bs-section-head {
+        margin-bottom: 20px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .bs-section-head h2 {
+        margin: 6px 0 0;
+        font-family: var(--font-serif);
+        font-size: clamp(2rem, 2.8vw, 2.5rem);
+        font-weight: 400;
+        line-height: 1.08;
+        letter-spacing: var(--font-letter-spacing-display, -0.04em);
+      }
+
+      .bs-list,
+      .bs-color-list {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .bs-row-item,
+      .bs-color-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 16px 4px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .bs-color-row {
+        appearance: none;
+        width: 100%;
+        background: transparent;
+        border-top: none;
+        border-left: none;
+        border-right: none;
+        text-align: left;
+        color: inherit;
+        cursor: pointer;
+        transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .bs-color-row:hover {
+        background: rgba(255, 255, 255, 0.03);
+      }
+
+      .bs-form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 18px;
+      }
+
+      .bs-specimen-logo {
+        height: 32px;
+        width: auto;
+      }
+
+      .bs-specimen-favicon {
+        width: 34px;
+        height: 34px;
+      }
+
+      .bs-specimen-meta {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 4px;
+      }
+
+      .bs-specimen-meta code,
+      .bs-color-row code,
+      .bs-row-item code {
+        font-size: 12px;
+        color: #7dd3fc;
+      }
+
+      .bs-color-swatch {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        flex-shrink: 0;
+      }
+
+      .bs-color-info {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        flex: 1;
+        min-width: 0;
+      }
+
+      .bs-color-info strong {
+        font-size: 13.5px;
+      }
+
+      .bs-color-role,
+      .bs-preset-desc {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: rgba(226, 232, 240, 0.65);
+      }
+
+      .bs-flat-block {
+        padding: 4px 0;
+      }
+
+      .bs-display-sample {
+        margin: 8px 0;
+        font-family: var(--font-serif);
+        font-size: 42px;
+        font-weight: 400;
+        line-height: 1.08;
+        letter-spacing: var(--font-letter-spacing-display, -0.04em);
+      }
+
+      .bs-body-sample {
+        margin: 0;
+        font-size: 14.5px;
+        line-height: 1.6;
+        color: rgba(226, 232, 240, 0.8);
+        max-width: 720px;
+      }
+
+      .bs-control-group + .bs-control-group {
+        margin-top: 24px;
+        padding-top: 24px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .bs-group-label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: rgba(226, 232, 240, 0.72);
+        margin-bottom: 12px;
+      }
+
+      .bs-row-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .bs-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 12.5px;
+        color: rgba(226, 232, 240, 0.82);
+      }
+
+      .bs-preset-top {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .bs-preset-dots {
+        display: inline-flex;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+
+      .bs-preset-dots span {
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+      }
+    </style>
+  </body>
+</html>

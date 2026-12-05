@@ -89,21 +89,14 @@ const { faqs = defaultFaqs, editable = false, hidden = false, dataFunnelBlock } 
       {
         faqs.map((item, idx) => {
           const isOpen = editable ? true : idx === 0;
-          const panelId = `faq-panel-${idx}`;
-          const triggerId = `faq-trigger-${idx}`;
           return (
-            <article
-              class={`faq-item reveal-item ${isOpen ? "is-open" : ""}`}
+            <details
+              class="adaptif-faq faq-item reveal-item"
+              open={isOpen}
               style={`--reveal-delay: ${Math.min(idx * 45, 360)}ms;`}
               role="listitem"
             >
-              <button
-                type="button"
-                id={triggerId}
-                class="faq-trigger"
-                aria-expanded={isOpen ? "true" : "false"}
-                aria-controls={panelId}
-              >
+              <summary class="faq-trigger">
                 <span
                   class="faq-question"
                   {...(editable ? { contenteditable: "true", "data-edit-field": `landingData.faq.${idx}.q` } : {})}
@@ -124,31 +117,24 @@ const { faqs = defaultFaqs, editable = false, hidden = false, dataFunnelBlock } 
                     <path class="icon-vert" d="M8 3.5V12.5" />
                   </svg>
                 </span>
-              </button>
+              </summary>
 
-              <div
-                id={panelId}
-                class="faq-panel"
-                role="region"
-                aria-labelledby={triggerId}
-              >
-                <div class="faq-panel-inner">
-                  <p
-                    class="faq-answer"
-                    {...(editable ? { contenteditable: "true", "data-edit-field": `landingData.faq.${idx}.a` } : {})}
-                  >
-                    {item.answer}
-                  </p>
-                  {item.bullets && item.bullets.length > 0 && (
-                    <ul class="faq-answer-bullets">
-                      {item.bullets.map((bullet) => (
-                        <li>{bullet}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+              <div class="faq-panel-inner">
+                <p
+                  class="faq-answer"
+                  {...(editable ? { contenteditable: "true", "data-edit-field": `landingData.faq.${idx}.a` } : {})}
+                >
+                  {item.answer}
+                </p>
+                {item.bullets && item.bullets.length > 0 && (
+                  <ul class="faq-answer-bullets">
+                    {item.bullets.map((bullet) => (
+                      <li>{bullet}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
-            </article>
+            </details>
           );
         })
       }
@@ -178,32 +164,24 @@ const { faqs = defaultFaqs, editable = false, hidden = false, dataFunnelBlock } 
       items.forEach((item) => observer.observe(item));
     }
 
-    // Accordion toggle
-    const triggers = section.querySelectorAll<HTMLButtonElement>(".faq-trigger");
-    triggers.forEach((btn) => {
-      if (btn.dataset.bound === "true") return;
-      btn.dataset.bound = "true";
+    // Single-open accordion coordination on native <details class="adaptif-faq">
+    const detailsItems = section.querySelectorAll<HTMLDetailsElement>(".faq-item");
+    detailsItems.forEach((det) => {
+      if (det.dataset.bound === "true") return;
+      det.dataset.bound = "true";
 
-      btn.addEventListener("click", (e) => {
+      const summary = det.querySelector("summary");
+      summary?.addEventListener("click", (e) => {
         if ((e.target as HTMLElement | null)?.closest("[contenteditable='true']")) {
-          return;
+          e.preventDefault();
         }
-        const parent = btn.closest(".faq-item");
-        if (!parent) return;
+      });
 
-        const isCurrentlyOpen = parent.classList.contains("is-open");
-
-        // Close others for a clean single-open accordion feel
-        section.querySelectorAll(".faq-item.is-open").forEach((openItem) => {
-          if (openItem !== parent) {
-            openItem.classList.remove("is-open");
-            const openBtn = openItem.querySelector(".faq-trigger");
-            if (openBtn) openBtn.setAttribute("aria-expanded", "false");
-          }
+      det.addEventListener("toggle", () => {
+        if (!det.open) return;
+        section.querySelectorAll<HTMLDetailsElement>(".faq-item[open]").forEach((openItem) => {
+          if (openItem !== det) openItem.open = false;
         });
-
-        parent.classList.toggle("is-open", !isCurrentlyOpen);
-        btn.setAttribute("aria-expanded", String(!isCurrentlyOpen));
       });
     });
   };
@@ -303,8 +281,8 @@ const { faqs = defaultFaqs, editable = false, hidden = false, dataFunnelBlock } 
       rgba(255, 255, 255, 0.035) 0%,
       rgba(255, 255, 255, 0.018) 100%
     );
-    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 16px;
+    padding: 0 26px;
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     box-shadow:
@@ -316,11 +294,7 @@ const { faqs = defaultFaqs, editable = false, hidden = false, dataFunnelBlock } 
       box-shadow 0.3s ease;
   }
 
-  .faq-item:hover {
-    border-color: rgba(72, 200, 255, 0.22);
-  }
-
-  .faq-item.is-open {
+  .faq-item[open] {
     border-color: rgba(72, 200, 255, 0.32);
     background: linear-gradient(
       180deg,
@@ -334,14 +308,9 @@ const { faqs = defaultFaqs, editable = false, hidden = false, dataFunnelBlock } 
 
   .faq-trigger {
     width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    padding: 22px 0;
     gap: 20px;
-    padding: 22px 26px;
     text-align: left;
-    color: var(--color-text-primary);
-    cursor: pointer;
     user-select: text;
   }
 
@@ -355,7 +324,7 @@ const { faqs = defaultFaqs, editable = false, hidden = false, dataFunnelBlock } 
     transition: color 0.25s ease;
   }
 
-  .faq-item.is-open .faq-question {
+  .faq-item[open] .faq-question {
     color: var(--color-text-primary);
   }
 
@@ -382,35 +351,25 @@ const { faqs = defaultFaqs, editable = false, hidden = false, dataFunnelBlock } 
     transition: transform 0.3s var(--ease-spring), opacity 0.2s ease;
   }
 
-  .faq-item.is-open .faq-icon {
+  .faq-item[open] .faq-icon {
     background: rgba(72, 200, 255, 0.18);
     border-color: rgba(72, 200, 255, 0.42);
     color: #7fe2ff;
   }
 
-  .faq-item.is-open .faq-icon .icon-vert {
+  .faq-item[open] .faq-icon .icon-vert {
     transform: rotate(90deg) scaleY(0);
     opacity: 0;
   }
 
-  /* Smooth Grid-Row Accordion Transition */
-  .faq-panel {
-    display: grid;
-    grid-template-rows: 0fr;
-    transition: grid-template-rows 0.38s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .faq-item.is-open .faq-panel {
-    grid-template-rows: 1fr;
-  }
-
   .faq-panel-inner {
-    overflow: hidden;
+    margin: 0;
+    padding: 0 0 24px;
   }
 
   .faq-answer {
     margin: 0;
-    padding: 0 26px 24px;
+    padding: 0;
     font-family: var(--font-family-body);
     font-size: 0.95rem;
     font-weight: 400;

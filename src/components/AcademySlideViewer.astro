@@ -1,5 +1,14 @@
 ---
-import type { AcademyItem, AcademySlide } from "../lib/academyDb";
+import { DEFAULT_SLIDE_THEME_CONFIG, type AcademyItem, type AcademySlide, type SlideThemeConfig } from "../lib/academyDb";
+import {
+  SLIDE_LAYOUT_OPTIONS,
+  SLIDE_SLOT_OPTIONS,
+  SLIDE_SURFACE_MODE_OPTIONS,
+  SLIDE_THREE_BG_OPTIONS,
+  analyzeSlideVisualMood,
+  getSlideLayoutLabel,
+  renderSlideContentHtml
+} from "../lib/slideRenderer";
 
 interface Props {
   item: AcademyItem;
@@ -7,9 +16,23 @@ interface Props {
   autoPrint?: boolean;
   isEditMode?: boolean;
   isPreview?: boolean;
+  canEdit?: boolean;
+  themeConfig?: SlideThemeConfig;
 }
 
-const { item, backHref, autoPrint = false, isEditMode = false, isPreview = false } = Astro.props;
+const {
+  item,
+  backHref,
+  autoPrint = false,
+  isEditMode = false,
+  isPreview = false,
+  canEdit = false,
+  themeConfig = DEFAULT_SLIDE_THEME_CONFIG
+} = Astro.props;
+const editModeHref = `${Astro.url.pathname}?edit=1`;
+const previewModeHref = `${Astro.url.pathname}?preview=1`;
+const shellInlineStyle = `--slide-radius: ${themeConfig.borderRadius}px; --slide-accent: ${themeConfig.accentColor}; --slide-surface-opacity: ${themeConfig.cardOpacity}; --slide-title-scale: ${themeConfig.titleScale};`;
+const defaultCoverBg = item.coverImage || "/images/why-us/our-technology.jpg";
 const customPdfUrl = item.landingData?.customPdfUrl?.trim() || "";
 const themePreset = item.landingData?.themePreset || "obsidian-editorial";
 const slides: AcademySlide[] =
@@ -37,7 +60,7 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     : {};
 ---
 
-<div class="viewer-shell" data-theme-preset={themePreset} data-auto-print={autoPrint ? "true" : "false"} data-edit-mode={isEditMode ? "true" : "false"}>
+<div class="viewer-shell" style={shellInlineStyle} data-theme-preset={themePreset} data-auto-print={autoPrint ? "true" : "false"} data-edit-mode={isEditMode ? "true" : "false"}>
   <!-- Top Controls (hidden in PDF print) -->
   <header class="viewer-topbar no-print">
     <div class="topbar-left">
@@ -60,7 +83,35 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
           <span aria-hidden="true">↗</span>
         </a>
       )}
+      {isEditMode && !customPdfUrl && (
+        <button
+          type="button"
+          class="asv-capture-progress-btn"
+          id="btn-capture-progress"
+          title="Jump to next slide needing a screenshot"
+          hidden
+        >
+          <span class="asv-capture-progress-dot" aria-hidden="true"></span>
+          <span id="capture-progress-text">Captures: 0 / 0</span>
+          <span class="asv-capture-progress-next" id="capture-progress-next">Next →</span>
+        </button>
+      )}
       <span class="slide-counter" id="slide-counter">1 / {customPdfUrl ? "…" : slides.length}</span>
+      {isEditMode && (
+        <span class="slide-sync-pill" id="slide-edit-sync" data-sync-state="saved" aria-live="polite" title="Auto-save active (Cmd+Z / Shift+Z)">
+          <span class="slide-sync-dot"></span>
+          <span class="slide-sync-label">Auto-save on</span>
+        </span>
+      )}
+      {isEditMode ? (
+        <a href={previewModeHref} class="btn-viewer-ghost" data-mode-switch="preview" title="Switch to Preview Mode (Cmd+Shift+E)" style="white-space:nowrap;">
+          Preview Mode
+        </a>
+      ) : canEdit ? (
+        <a href={editModeHref} class="btn-viewer-ghost" data-mode-switch="edit" title="Switch to Edit Mode (Cmd+Shift+E)" style="white-space:nowrap;">
+          Edit Mode
+        </a>
+      ) : null}
       <button type="button" class="btn-viewer-ghost" id="btn-fullscreen" title="Fullscreen">
         Fullscreen
       </button>
@@ -108,20 +159,207 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
       </div>
       <nav class="viewer-strip" aria-label="Slide selector">
         {slides.map((slide, idx) => (
-          <button
-            type="button"
+          <div
+            role="button"
+            tabindex="0"
             class:list={["strip-btn", { "is-active": idx === 0 }]}
             data-goto-slide={idx}
           >
-            <span class="strip-num">{String(idx + 1).padStart(2, "0")}</span>
-            <span class="strip-title">{slide.title}</span>
-          </button>
+            <span class="strip-thumb-frame" aria-hidden="true">
+              <span class="strip-thumb-scale">
+                <article
+                  class:list={["slide-card", "is-active", `layout-${slide.layout}`]}
+                  data-surface-mode={slide.surfaceMode || "dark"}
+                  data-thumb-bg={slide.layout !== "cover" ? (analyzeSlideVisualMood(slide).preset || undefined) : undefined}
+                >
+                  {slide.layout === "cover" ? (
+                    <>
+                      <img class="slide-cover-bg" src={slide.image || defaultCoverBg} alt="" />
+                      <div class="slide-cover-overlay"></div>
+                    </>
+                  ) : (
+                    <div class="slide-glow"></div>
+                  )}
+                  <div class="slide-header-row">
+                    <span class="slide-eyebrow">{slide.eyebrow || item.category}</span>
+                    <span class="slide-brand-mark">ADAPTIF ACADEMY</span>
+                  </div>
+                  <div class="slide-content-area" set:html={renderSlideContentHtml(slide, idx, false, slides)} />
+                  <footer class="slide-footer-row">
+                    <span>{item.title}</span>
+                    {slide.layout !== "cover" && <span>Page {idx + 1}</span>}
+                  </footer>
+                </article>
+              </span>
+            </span>
+            <span class="strip-meta-row">
+              <span class="strip-num">{String(idx + 1).padStart(2, "0")}</span>
+              <span class="strip-title">{slide.title}</span>
+            </span>
+          </div>
         ))}
       </nav>
     </aside>
 
     <!-- Interactive Web Stage (hidden in PDF print) -->
     <main class="viewer-stage" id="viewer-stage">
+    {isEditMode && (
+      <div class="asv-stage-controls-bar no-print" id="asv-stage-controls">
+        {slides.map((slide, idx) => (
+          <div class="asv-slide-ctrl-group" data-ctrl-slide={idx} hidden={idx !== 0}>
+            <div class="asv-surface-pills" role="group" aria-label="Slide surface mode">
+              {SLIDE_SURFACE_MODE_OPTIONS.map((m) => (
+                <button
+                  type="button"
+                  class:list={["asv-surface-btn", { "is-active": (slide.surfaceMode || "dark") === m.value }]}
+                  data-set-surface={m.value}
+                  data-slide-idx={idx}
+                  title={m.label}
+                >
+                  {m.shortLabel}
+                </button>
+              ))}
+            </div>
+            <div class="asv-layout-dropdown" data-layout-dropdown={idx}>
+              <button
+                type="button"
+                class="asv-layout-trigger"
+                data-layout-trigger={idx}
+                aria-expanded="false"
+              >
+                <span>Layout: <strong data-layout-label={idx}>{getSlideLayoutLabel(slide.layout)}</strong></span>
+                <span aria-hidden="true">▾</span>
+              </button>
+              <div class="asv-layout-menu" data-layout-menu={idx} hidden>
+                {SLIDE_LAYOUT_OPTIONS.map((opt) => (
+                  <button
+                    type="button"
+                    class:list={["asv-layout-opt", { "is-active": slide.layout === opt.value }]}
+                    data-set-layout={opt.value}
+                    data-slide-idx={idx}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {slide.layout !== "cover" && slide.layout !== "index" && slide.layout !== "chapter" && (
+              <div class="asv-layout-dropdown" data-slots-dropdown={idx}>
+                <button
+                  type="button"
+                  class:list={["asv-layout-trigger", { "is-modular": Boolean(slide.leftSlot && slide.rightSlot) }]}
+                  data-slots-trigger={idx}
+                  aria-expanded="false"
+                >
+                  <span>
+                    Slots:{" "}
+                    <strong data-slots-label={idx}>
+                      {slide.leftSlot && slide.rightSlot ? `${slide.leftSlot} + ${slide.rightSlot}` : "Auto"}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true">▾</span>
+                </button>
+                <div class="asv-slots-menu" data-slots-menu={idx} hidden>
+                  <div class="asv-slots-col">
+                    <span class="asv-slots-heading">Left Column</span>
+                    <div class="asv-slots-pills">
+                      {SLIDE_SLOT_OPTIONS.map((opt) => (
+                        <button
+                          type="button"
+                          class:list={["asv-slot-opt", { "is-active": slide.leftSlot === opt.value }]}
+                          data-set-slot-side="left"
+                          data-set-slot-val={opt.value}
+                          data-slide-idx={idx}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div class="asv-slots-col">
+                    <span class="asv-slots-heading">Right Column</span>
+                    <div class="asv-slots-pills">
+                      {SLIDE_SLOT_OPTIONS.map((opt) => (
+                        <button
+                          type="button"
+                          class:list={["asv-slot-opt", { "is-active": slide.rightSlot === opt.value }]}
+                          data-set-slot-side="right"
+                          data-set-slot-val={opt.value}
+                          data-slide-idx={idx}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <button type="button" class="asv-slots-reset" data-reset-slots={idx}>
+                    Reset to Fixed Layout
+                  </button>
+                </div>
+              </div>
+            )}
+            <div class="asv-layout-dropdown" data-bg-dropdown={idx}>
+              <button
+                type="button"
+                class:list={["asv-layout-trigger", { "is-modular": Boolean(slide.threePreset && slide.threePreset !== "auto") }]}
+                data-bg-trigger={idx}
+                aria-expanded="false"
+              >
+                <span>
+                  Bg:{" "}
+                  <strong data-bg-label={idx}>
+                    {SLIDE_THREE_BG_OPTIONS.find((o) => o.value === (slide.threePreset || "auto"))?.label || "Auto"}
+                  </strong>
+                </span>
+                <span aria-hidden="true">▾</span>
+              </button>
+              <div class="asv-layout-menu" data-bg-menu={idx} hidden>
+                {SLIDE_THREE_BG_OPTIONS.map((opt) => (
+                  <button
+                    type="button"
+                    class:list={["asv-layout-opt", { "is-active": (slide.threePreset || "auto") === opt.value }]}
+                    data-set-bg={opt.value}
+                    data-slide-idx={idx}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              class:list={["asv-layout-trigger", { "is-modular": (slide.threePreset || "auto") !== "none" }]}
+              data-toggle-slide-bg={idx}
+              title="Toggle animated background on or off"
+            >
+              <span data-bg-toggle-label={idx}>{(slide.threePreset || "auto") === "none" ? "Anim Bg: Off" : "Anim Bg: On"}</span>
+            </button>
+            <button
+              type="button"
+              class="asv-layout-trigger"
+              data-new-slide-bg={idx}
+              title="Generate new animated background"
+            >
+              <span>New Bg</span>
+            </button>
+            <button
+              type="button"
+              class:list={["asv-col-toggle-btn", { "is-remove": Boolean(slide.image || slide.imagePlaceholder) }]}
+              data-toggle-img-col={idx}
+            >
+              {slide.image || slide.imagePlaceholder ? "Remove Image Column" : "+ Add Image Column"}
+            </button>
+          </div>
+        ))}
+        <button type="button" class="asv-col-toggle-btn asv-autostyle-btn" id="btn-auto-style-slides" title="Auto-style all slide layouts">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l1.9 5.8L20 10.7l-5.2 3.3L16.5 20 12 16.6 7.5 20l1.7-6-5.2-3.3 6.1-1.9L12 3z" />
+          </svg>
+          <span>Auto-Style Layouts</span>
+        </button>
+      </div>
+    )}
+    <div class="asv-stage-row">
     <button type="button" class="stage-nav stage-prev" id="btn-prev" aria-label="Previous slide">
       ←
     </button>
@@ -131,134 +369,43 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
         <article
           class:list={["slide-card", `layout-${slide.layout}`, { "is-active": idx === 0 }]}
           data-slide-index={idx}
+          data-surface-mode={slide.surfaceMode || "dark"}
           aria-hidden={idx === 0 ? "false" : "true"}
         >
-          <div class="slide-glow" aria-hidden="true"></div>
+          {slide.layout === "cover" ? (
+            <>
+              <img class="slide-cover-bg" src={slide.image || defaultCoverBg} alt="" />
+              <div class="slide-cover-overlay" aria-hidden="true"></div>
+            </>
+          ) : (
+            <div class="slide-glow" aria-hidden="true"></div>
+          )}
+          {(() => {
+            const mood = analyzeSlideVisualMood(slide);
+            return mood.preset ? (
+              <canvas
+                class="slide-three-bg"
+                data-three-preset={mood.preset}
+                data-three-seed={slide.threeSeed || `${item.slug || item.id}-${slide.id || idx}-${slide.title}`}
+                data-three-speed={mood.speed}
+                data-three-intensity={mood.intensity}
+                data-three-safezone={mood.safeZone}
+                aria-hidden="true"
+              ></canvas>
+            ) : null;
+          })()}
           <div class="slide-header-row">
             <span class="slide-eyebrow" {...ed(idx, "eyebrow")}>{slide.eyebrow || item.category}</span>
             <div class="slide-header-right">
-              {isEditMode && (
-                <button
-                  type="button"
-                  class:list={["asv-col-toggle-btn", { "is-remove": Boolean(slide.image || slide.imagePlaceholder) }]}
-                  data-toggle-img-col={idx}
-                >
-                  {slide.image || slide.imagePlaceholder ? "Remove Image Column" : "+ Add Image Column"}
-                </button>
-              )}
               <span class="slide-brand-mark">ADAPTIF ACADEMY</span>
             </div>
           </div>
 
-          <div class="slide-content-area" data-slide-content={idx}>
-            {(slide.image || slide.imagePlaceholder) ? (
-              <div class="slide-split-wrap">
-                <div class="split-left">
-                  <h2 class="slide-title" {...ed(idx, "title")}>{slide.title}</h2>
-                  {(slide.body || isEditMode) && <p class="slide-body" {...ed(idx, "body")}>{slide.body}</p>}
-                  {slide.bullets.length > 0 && (
-                    <ul class="slide-bullet-list">
-                      {slide.bullets.map((b, bIdx) => (
-                        <li {...ed(idx, "bullet", bIdx)}>{b}</li>
-                      ))}
-                    </ul>
-                  )}
-                  {(slide.callout || isEditMode) && <div class="slide-callout" {...ed(idx, "callout")}>{slide.callout}</div>}
-                </div>
-                <div class="split-right" data-split-right={idx}>
-                  {slide.image ? (
-                    <div class="split-img-box">
-                      <img src={slide.image} alt={slide.title} class="split-img" />
-                      {isEditMode && (
-                        <button type="button" class="asv-img-upload-pill" data-upload-slide-img={idx}>
-                          Change Image
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div class="split-img-placeholder" data-upload-slide-img={isEditMode ? idx : undefined}>
-                      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
-                        <circle cx="9" cy="9" r="2" />
-                        <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
-                      </svg>
-                      <span class="ph-kicker">Visual Placeholder</span>
-                      <p class="ph-caption">{slide.imagePlaceholder}</p>
-                      {isEditMode && <span class="ph-cta">Click to Upload Image</span>}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : slide.layout === "cover" ? (
-              <div class="slide-cover-wrap">
-                <h2 class="slide-title is-cover" {...ed(idx, "title")}>{slide.title}</h2>
-                {(slide.body || isEditMode) && <p class="slide-body is-cover" {...ed(idx, "body")}>{slide.body}</p>}
-                {slide.bullets.length > 0 && (
-                  <div class="slide-pills">
-                    {slide.bullets.map((b, bIdx) => (
-                      <span class="slide-pill" {...ed(idx, "bullet", bIdx)}>{b}</span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : slide.layout === "quote" ? (
-              <div class="slide-quote-wrap">
-                <blockquote class="slide-quote" {...ed(idx, "title")}>{slide.title}</blockquote>
-                {(slide.body || isEditMode) && <p class="slide-body" {...ed(idx, "body")}>{slide.body}</p>}
-              </div>
-            ) : slide.layout === "grid" ? (
-              <div class="slide-grid-wrap">
-                <div class="slide-head-block">
-                  <h2 class="slide-title" {...ed(idx, "title")}>{slide.title}</h2>
-                  {(slide.body || isEditMode) && <p class="slide-body" {...ed(idx, "body")}>{slide.body}</p>}
-                </div>
-                <div class="slide-cards-grid">
-                  {slide.bullets.map((b, bIdx) => (
-                    <div class="slide-mini-card">
-                      <span class="mini-num">0{bIdx + 1}</span>
-                      <p class="mini-text" {...ed(idx, "bullet", bIdx)}>{b}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : slide.layout === "split" ? (
-              <div class="slide-split-wrap">
-                <div class="split-left">
-                  <h2 class="slide-title" {...ed(idx, "title")}>{slide.title}</h2>
-                  {(slide.body || isEditMode) && <p class="slide-body" {...ed(idx, "body")}>{slide.body}</p>}
-                  {(slide.callout || isEditMode) && <div class="slide-callout" {...ed(idx, "callout")}>{slide.callout}</div>}
-                </div>
-                <div class="split-right">
-                  {slide.image ? (
-                    <img src={slide.image} alt={slide.title} class="split-img" />
-                  ) : (
-                    <ul class="slide-bullet-list">
-                      {slide.bullets.map((b, bIdx) => (
-                        <li {...ed(idx, "bullet", bIdx)}>{b}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div class="slide-bullets-wrap">
-                <h2 class="slide-title" {...ed(idx, "title")}>{slide.title}</h2>
-                {(slide.body || isEditMode) && <p class="slide-body" {...ed(idx, "body")}>{slide.body}</p>}
-                {slide.bullets.length > 0 && (
-                  <ul class="slide-bullet-list">
-                    {slide.bullets.map((b, bIdx) => (
-                      <li {...ed(idx, "bullet", bIdx)}>{b}</li>
-                    ))}
-                  </ul>
-                )}
-                {(slide.callout || isEditMode) && <div class="slide-callout" {...ed(idx, "callout")}>{slide.callout}</div>}
-              </div>
-            )}
-          </div>
+          <div class="slide-content-area" data-slide-content={idx} set:html={renderSlideContentHtml(slide, idx, isEditMode, slides)} />
 
           <footer class="slide-footer-row">
             <span>{item.title}</span>
-            <span>Slide {idx + 1} of {slides.length}</span>
+            {slide.layout !== "cover" && <span>Page {idx + 1}</span>}
           </footer>
         </article>
       ))}
@@ -267,6 +414,7 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     <button type="button" class="stage-nav stage-next" id="btn-next" aria-label="Next slide">
       →
     </button>
+    </div>
   </main>
   </div>
   )}
@@ -274,109 +422,28 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
   <!-- Print-Only Exact 16:9 Vector PDF Deck -->
   <section class="print-deck" aria-hidden="true">
     {slides.map((slide, idx) => (
-      <article class:list={["slide-card", "is-print-page", `layout-${slide.layout}`]}>
-        <div class="slide-glow"></div>
+      <article
+        class:list={["slide-card", "is-print-page", `layout-${slide.layout}`]}
+        data-surface-mode={slide.surfaceMode || "dark"}
+      >
+        {slide.layout === "cover" ? (
+          <>
+            <img class="slide-cover-bg" src={slide.image || defaultCoverBg} alt="" />
+            <div class="slide-cover-overlay" aria-hidden="true"></div>
+          </>
+        ) : (
+          <div class="slide-glow"></div>
+        )}
         <div class="slide-header-row">
           <span class="slide-eyebrow">{slide.eyebrow || item.category}</span>
           <span class="slide-brand-mark">ADAPTIF ACADEMY</span>
         </div>
 
-        <div class="slide-content-area">
-          {(slide.image || slide.imagePlaceholder) ? (
-            <div class="slide-split-wrap">
-              <div class="split-left">
-                <h2 class="slide-title">{slide.title}</h2>
-                {slide.body && <p class="slide-body">{slide.body}</p>}
-                {slide.bullets.length > 0 && (
-                  <ul class="slide-bullet-list">
-                    {slide.bullets.map((b) => (
-                      <li>{b}</li>
-                    ))}
-                  </ul>
-                )}
-                {slide.callout && <div class="slide-callout">{slide.callout}</div>}
-              </div>
-              <div class="split-right">
-                {slide.image ? (
-                  <img src={slide.image} alt={slide.title} class="split-img" />
-                ) : (
-                  <div class="split-img-placeholder">
-                    <span class="ph-kicker">Visual Placeholder</span>
-                    <p class="ph-caption">{slide.imagePlaceholder}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : slide.layout === "cover" ? (
-            <div class="slide-cover-wrap">
-              <h2 class="slide-title is-cover">{slide.title}</h2>
-              {slide.body && <p class="slide-body is-cover">{slide.body}</p>}
-              {slide.bullets.length > 0 && (
-                <div class="slide-pills">
-                  {slide.bullets.map((b) => (
-                    <span class="slide-pill">{b}</span>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : slide.layout === "quote" ? (
-            <div class="slide-quote-wrap">
-              <blockquote class="slide-quote">“{slide.title}”</blockquote>
-              {slide.body && <p class="slide-body">{slide.body}</p>}
-            </div>
-          ) : slide.layout === "grid" ? (
-            <div class="slide-grid-wrap">
-              <div class="slide-head-block">
-                <h2 class="slide-title">{slide.title}</h2>
-                {slide.body && <p class="slide-body">{slide.body}</p>}
-              </div>
-              <div class="slide-cards-grid">
-                {slide.bullets.map((b, bIdx) => (
-                  <div class="slide-mini-card">
-                    <span class="mini-num">0{bIdx + 1}</span>
-                    <p class="mini-text">{b}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : slide.layout === "split" ? (
-            <div class="slide-split-wrap">
-              <div class="split-left">
-                <h2 class="slide-title">{slide.title}</h2>
-                {slide.body && <p class="slide-body">{slide.body}</p>}
-                {slide.callout && <div class="slide-callout">{slide.callout}</div>}
-              </div>
-              <div class="split-right">
-                {slide.image ? (
-                  <img src={slide.image} alt={slide.title} class="split-img" />
-                ) : (
-                  <ul class="slide-bullet-list">
-                    {slide.bullets.map((b) => (
-                      <li>{b}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div class="slide-bullets-wrap">
-              <h2 class="slide-title">{slide.title}</h2>
-              {slide.body && <p class="slide-body">{slide.body}</p>}
-              {slide.bullets.length > 0 && (
-                <ul class="slide-bullet-list">
-                  {slide.bullets.map((b) => (
-                    <li>{b}</li>
-                  ))}
-                </ul>
-              )}
-              {slide.callout && <div class="slide-callout">{slide.callout}</div>}
-            </div>
-          )}
-        </div>
+        <div class="slide-content-area" set:html={renderSlideContentHtml(slide, idx, false, slides)} />
 
         <footer class="slide-footer-row">
           <span>{item.title}</span>
-          <span>Slide {idx + 1} of {slides.length}</span>
+          {slide.layout !== "cover" && <span>Page {idx + 1}</span>}
         </footer>
       </article>
     ))}
@@ -386,21 +453,7 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     <input type="file" id="slide-img-file-input" accept="image/*" hidden />
   )}
   {isEditMode && (
-    <div class="slide-edit-bar no-print" id="slide-edit-bar">
-      <div class="slide-edit-info">
-        <span class="slide-edit-dot"></span>
-        <span>Slide &amp; PDF Edit Mode — Click any text on the slide to edit</span>
-      </div>
-      <div class="slide-edit-actions">
-        <span class="slide-edit-toast" id="slide-edit-toast" hidden>Saved!</span>
-        <a href={`${Astro.url.pathname}?preview=1`} class="btn-viewer-ghost">
-          Preview Mode
-        </a>
-        <button type="button" class="btn-download-pdf" id="btn-save-slides">
-          Save Slides / PDF
-        </button>
-      </div>
-    </div>
+    <span class="slide-edit-toast no-print" id="slide-edit-toast" hidden>Saved!</span>
   )}
 
   {isEditMode && (
@@ -470,6 +523,14 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
           }
         });
         document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "e") {
+      const modeLink = document.querySelector<HTMLAnchorElement>("[data-mode-switch]");
+      if (modeLink) {
+        e.preventDefault();
+        modeLink.click();
+      }
+      return;
+    }
           if (e.key === "ArrowLeft") showPage(currentPage - 1);
           if (e.key === "ArrowRight") showPage(currentPage + 1);
         });
@@ -528,9 +589,12 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
 </script>
 
 <script>
+  import { analyzeSlideVisualMood, getSlideLayoutLabel, renderSlideContentHtml, renderSplitRightMarkup } from "../lib/slideRenderer";
+  import { syncCardThreeBg, syncSlideThreeCanvases } from "../lib/slideThreeBg";
+
   const shell = document.querySelector<HTMLElement>(".viewer-shell");
   const slideCards = Array.from(document.querySelectorAll<HTMLElement>(".stage-viewport .slide-card"));
-  const stripBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-goto-slide]"));
+  const stripBtns = Array.from(document.querySelectorAll<HTMLButtonElement>(".viewer-strip [data-goto-slide]"));
   const counterEl = document.getElementById("slide-counter");
   const prevBtn = document.getElementById("btn-prev");
   const nextBtn = document.getElementById("btn-next");
@@ -539,35 +603,136 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
   const stageEl = document.getElementById("viewer-stage");
 
   let activeIndex = 0;
+  let exitTimer: number | null = null;
 
   function showSlide(index: number) {
     if (slideCards.length === 0) return;
+    const prevIndex = activeIndex;
     activeIndex = (index + slideCards.length) % slideCards.length;
 
+    if (exitTimer) {
+      window.clearTimeout(exitTimer);
+      exitTimer = null;
+    }
+
     slideCards.forEach((card, i) => {
-      const isCurrent = i === activeIndex;
-      card.classList.toggle("is-active", isCurrent);
-      card.setAttribute("aria-hidden", String(!isCurrent));
+      card.classList.remove("is-exiting");
+      if (i === prevIndex && prevIndex !== activeIndex) {
+        card.classList.remove("is-active");
+        card.classList.add("is-exiting");
+        card.setAttribute("aria-hidden", "true");
+      } else {
+        const isCurrent = i === activeIndex;
+        card.classList.toggle("is-active", isCurrent);
+        card.setAttribute("aria-hidden", String(!isCurrent));
+      }
     });
 
-    stripBtns.forEach((btn, i) => {
-      btn.classList.toggle("is-active", i === activeIndex);
+    if (prevIndex !== activeIndex && slideCards[prevIndex]) {
+      const exitingCard = slideCards[prevIndex];
+      exitTimer = window.setTimeout(() => {
+        exitingCard.classList.remove("is-exiting");
+      }, 190);
+    }
+
+    stripBtns.forEach((btn) => {
+      const btnIdx = Number(btn.dataset.gotoSlide ?? -1);
+      const isActive = btnIdx === activeIndex;
+      btn.classList.toggle("is-active", isActive);
+      if (isActive) {
+        btn.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+
+    document.querySelectorAll<HTMLElement>(".asv-slide-ctrl-group").forEach((grp) => {
+      grp.hidden = Number(grp.dataset.ctrlSlide) !== activeIndex;
     });
 
     if (counterEl) {
       counterEl.textContent = `${activeIndex + 1} / ${slideCards.length}`;
     }
+
+    if (stageEl) {
+      syncSlideThreeCanvases(stageEl);
+    }
+  }
+
+  if (stageEl) {
+    syncSlideThreeCanvases(stageEl);
   }
 
   prevBtn?.addEventListener("click", () => showSlide(activeIndex - 1));
   nextBtn?.addEventListener("click", () => showSlide(activeIndex + 1));
+
+  // Restore active slide from ?slide=N when switching between Edit Mode and Preview Mode
+  const initialSlideParam = Number(new URLSearchParams(window.location.search).get("slide"));
+  if (Number.isFinite(initialSlideParam) && initialSlideParam >= 1 && slideCards.length > 0) {
+    showSlide(Math.min(Math.max(0, Math.floor(initialSlideParam) - 1), slideCards.length - 1));
+  }
+
+  // Preserve current slide index when toggling between Edit Mode and Preview Mode
+  function buildModeSwitchHref(link: HTMLAnchorElement): string {
+    try {
+      const targetUrl = new URL(link.href, window.location.origin);
+      targetUrl.searchParams.set("slide", String(activeIndex + 1));
+      return targetUrl.pathname + targetUrl.search;
+    } catch {
+      return link.href;
+    }
+  }
+
+  document.querySelectorAll<HTMLAnchorElement>("[data-mode-switch]").forEach((link) => {
+    link.addEventListener("click", () => {
+      link.href = buildModeSwitchHref(link);
+    });
+  });
 
   stripBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
       const idx = Number(btn.dataset.gotoSlide ?? 0);
       showSlide(idx);
     });
+    btn.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        const idx = Number(btn.dataset.gotoSlide ?? 0);
+        showSlide(idx);
+      }
+    });
   });
+
+  // Table of Contents (.index-row) chapter link navigation (delegated so it works after edits too)
+  document.addEventListener("click", (e) => {
+    const row = (e.target as HTMLElement | null)?.closest<HTMLElement>(".index-row[data-goto-slide]");
+    if (!row) return;
+    e.preventDefault();
+    const idx = Number(row.dataset.gotoSlide ?? 0);
+    if (Number.isFinite(idx)) showSlide(idx);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const row = (e.target as HTMLElement | null)?.closest<HTMLElement>(".index-row[data-goto-slide]");
+    if (!row) return;
+    e.preventDefault();
+    const idx = Number(row.dataset.gotoSlide ?? 0);
+    if (Number.isFinite(idx)) showSlide(idx);
+  });
+
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key.toLowerCase() === "e" || e.code === "KeyE")) {
+        const modeLink = document.querySelector<HTMLAnchorElement>("[data-mode-switch]");
+        if (modeLink) {
+          e.preventDefault();
+          e.stopPropagation();
+          window.location.assign(buildModeSwitchHref(modeLink));
+        }
+      }
+    },
+    { capture: true }
+  );
 
   document.addEventListener("keydown", (e) => {
     if ((e.target as HTMLElement | null)?.isContentEditable) return;
@@ -598,158 +763,139 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     });
   }
 
+  // Copy Prompt button on prompt-recipe slides
+  document.addEventListener("click", async (e) => {
+    const copyBtn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-copy-prompt]");
+    if (!copyBtn) return;
+    const idx = copyBtn.dataset.copyPrompt;
+    const codeEl = document.getElementById(`pr-code-${idx}`);
+    if (!codeEl) return;
+    try {
+      await navigator.clipboard.writeText(codeEl.textContent || "");
+      const prev = copyBtn.textContent;
+      copyBtn.textContent = "Copied!";
+      window.setTimeout(() => {
+        copyBtn.textContent = prev || "Copy Prompt";
+      }, 1800);
+    } catch {}
+  });
+
   // Inline Slide & PDF Edit Mode (?edit=1)
   (() => {
     const seedEl = document.getElementById("slide-edit-seed");
     if (!seedEl) return;
     const seed = JSON.parse(seedEl.textContent || "{}");
-    const saveBtn = document.getElementById("btn-save-slides") as HTMLButtonElement | null;
+    const autoStyleBtn = document.getElementById("btn-auto-style-slides") as HTMLButtonElement | null;
     const toastEl = document.getElementById("slide-edit-toast");
+    const syncStatusEl = document.getElementById("slide-edit-sync");
+    const syncLabelEl = syncStatusEl?.querySelector<HTMLElement>(".slide-sync-label");
     const slideImgInput = document.getElementById("slide-img-file-input") as HTMLInputElement | null;
     let activeImgSlideIdx: number | null = null;
 
-    function showToast(msg: string) {
-      if (!toastEl) return;
-      toastEl.textContent = msg;
-      toastEl.hidden = false;
-      window.setTimeout(() => {
-        if (toastEl) toastEl.hidden = true;
-      }, 2600);
+    type UndoEntry = { slides: any[]; activeIdx: number };
+    const undoStack: UndoEntry[] = [];
+    const redoStack: UndoEntry[] = [];
+    const MAX_UNDO = 40;
+    let autoSaveTimer: number | null = null;
+    let isSavingInFlight = false;
+    let pendingResave = false;
+
+    function setSyncState(state: "unsaved" | "saving" | "saved" | "error", label: string) {
+      if (syncStatusEl) syncStatusEl.setAttribute("data-sync-state", state);
+      if (syncLabelEl) syncLabelEl.textContent = label;
     }
 
-    function renderSplitRightMarkup(slide: any, idx: number): string {
-      if (slide.image) {
-        return `
-          <div class="split-img-box">
-            <img src="${String(slide.image).replace(/"/g, "&quot;")}" alt="Slide visual" class="split-img" />
-            <button type="button" class="asv-img-upload-pill" data-upload-slide-img="${idx}">Change Image</button>
-          </div>
-        `;
-      }
-      const ph = String(slide.imagePlaceholder || "Click to upload a visual, diagram, or screenshot").replace(/</g, "&lt;");
-      return `
-        <div class="split-img-placeholder" data-upload-slide-img="${idx}">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
-            <circle cx="9" cy="9" r="2" />
-            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
-          </svg>
-          <span class="ph-kicker">Visual Placeholder</span>
-          <p class="ph-caption">${ph}</p>
-          <span class="ph-cta">Click to Upload Image</span>
-        </div>
-      `;
+    function captureCurrentSnapshot(): UndoEntry {
+      syncEditedDomToSeed();
+      return {
+        slides: JSON.parse(JSON.stringify(seed.slides || [])),
+        activeIdx: activeIndex
+      };
     }
 
-    // Add / Remove Image Column toggle on any slide
-    document.addEventListener("click", (e) => {
-      const toggleBtn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-toggle-img-col]");
-      if (!toggleBtn) return;
-      const idx = Number(toggleBtn.dataset.toggleImgCol);
+    function pushUndoSnapshot() {
+      const snapshot = captureCurrentSnapshot();
+      const last = undoStack[undoStack.length - 1];
+      if (last && JSON.stringify(last.slides) === JSON.stringify(snapshot.slides)) return;
+      undoStack.push(snapshot);
+      if (undoStack.length > MAX_UNDO) undoStack.shift();
+      redoStack.length = 0;
+    }
+
+    function applySnapshot(entry: UndoEntry) {
+      seed.slides = entry.slides;
+      (seed.slides || []).forEach((_: any, i: number) => refreshSlideUiFromSeed(i));
+      showSlide(entry.activeIdx);
+      updateCaptureProgressPill();
+      scheduleAutoSave(200);
+    }
+
+    function refreshSlideUiFromSeed(idx: number) {
       const slide = seed.slides?.[idx];
+      const card = document.querySelector<HTMLElement>(`.stage-viewport .slide-card[data-slide-index="${idx}"]`);
       const contentArea = document.querySelector<HTMLElement>(`[data-slide-content="${idx}"]`);
-      if (!slide || !contentArea) return;
+      const printCard = document.querySelectorAll<HTMLElement>(".print-deck .slide-card")[idx];
+      if (!slide || !card || !contentArea) return;
 
-      const hasImgCol = Boolean(slide.image || slide.imagePlaceholder || contentArea.querySelector("[data-split-right]"));
-      if (hasImgCol) {
-        // Remove right image column & unwrap left content
-        delete slide.image;
-        delete slide.imagePlaceholder;
-        const splitWrap = contentArea.querySelector(".slide-split-wrap");
-        const splitLeft = splitWrap?.querySelector(".split-left");
-        if (splitWrap && splitLeft) {
-          const singleWrap = document.createElement("div");
-          singleWrap.className = "slide-bullets-wrap";
-          while (splitLeft.firstChild) singleWrap.appendChild(splitLeft.firstChild);
-          splitWrap.replaceWith(singleWrap);
-        }
-        toggleBtn.classList.remove("is-remove");
-        toggleBtn.textContent = "+ Add Image Column";
-        showToast("Image column removed (click Save Slides / PDF)");
-      } else {
-        // Add right image column
-        slide.imagePlaceholder = "Visual placeholder: Click to upload a diagram, mockup, or screenshot";
-        const existingWrap = contentArea.firstElementChild as HTMLElement | null;
-        const splitWrap = document.createElement("div");
-        splitWrap.className = "slide-split-wrap";
-        const splitLeft = document.createElement("div");
-        splitLeft.className = "split-left";
-        if (existingWrap) {
-          while (existingWrap.firstChild) splitLeft.appendChild(existingWrap.firstChild);
-        }
-        const splitRight = document.createElement("div");
-        splitRight.className = "split-right";
-        splitRight.dataset.splitRight = String(idx);
-        splitRight.innerHTML = renderSplitRightMarkup(slide, idx);
-        splitWrap.appendChild(splitLeft);
-        splitWrap.appendChild(splitRight);
-        contentArea.innerHTML = "";
-        contentArea.appendChild(splitWrap);
-        toggleBtn.classList.add("is-remove");
-        toggleBtn.textContent = "Remove Image Column";
-        showToast("Image column added — click placeholder to upload");
+      const nextMode = slide.surfaceMode || "dark";
+      card.className = card.className.replace(/\blayout-[a-z-]+\b/g, "").trim() + ` layout-${slide.layout || "bullets"}`;
+      if (idx === activeIndex) card.classList.add("is-active");
+      card.setAttribute("data-surface-mode", nextMode);
+      contentArea.innerHTML = renderSlideContentHtml(slide, idx, true, seed.slides);
+      syncCardThreeBg(card, slide);
+
+      if (printCard) {
+        printCard.className = printCard.className.replace(/\blayout-[a-z-]+\b/g, "").trim() + ` layout-${slide.layout || "bullets"}`;
+        printCard.setAttribute("data-surface-mode", nextMode);
+        const pc = printCard.querySelector<HTMLElement>(".slide-content-area");
+        if (pc) pc.innerHTML = renderSlideContentHtml(slide, idx, false, seed.slides);
       }
-    });
 
-    // Upload image directly onto slide placeholder / image box
-    document.addEventListener("click", (e) => {
-      const uploadTrigger = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-upload-slide-img]");
-      if (!uploadTrigger) return;
-      e.preventDefault();
-      e.stopPropagation();
-      activeImgSlideIdx = Number(uploadTrigger.dataset.uploadSlideImg);
-      slideImgInput?.click();
-    });
-
-    slideImgInput?.addEventListener("change", async () => {
-      const file = slideImgInput.files?.[0];
-      if (!file || activeImgSlideIdx === null) return;
-      const idx = activeImgSlideIdx;
-      const slide = seed.slides?.[idx];
-      if (!slide) return;
-      try {
-        showToast("Uploading image...");
-        const fd = new FormData();
-        fd.append("file", file);
-        const res = await fetch("/api/upload", { method: "POST", body: fd });
-        const data = await res.json();
-        if (!res.ok || !data?.url) throw new Error(data?.error || "Upload failed");
-        slide.image = data.url;
-        const splitRight = document.querySelector<HTMLElement>(`[data-split-right="${idx}"]`);
-        if (splitRight) {
-          splitRight.innerHTML = renderSplitRightMarkup(slide, idx);
-        }
-        showToast("Image uploaded! Click Save Slides / PDF");
-      } catch (err: any) {
-        showToast(err?.message || "Image upload failed");
-      } finally {
-        slideImgInput.value = "";
+      const thumbCard = document.querySelector<HTMLElement>(`[data-goto-slide="${idx}"] .slide-card`);
+      if (thumbCard) {
+        thumbCard.setAttribute("data-surface-mode", nextMode);
+        const mood = analyzeSlideVisualMood(slide);
+        if (mood.preset) thumbCard.setAttribute("data-thumb-bg", mood.preset);
+        else thumbCard.removeAttribute("data-thumb-bg");
       }
-    });
+      const stripTitle = document.querySelector<HTMLElement>(`[data-goto-slide="${idx}"] .strip-title`);
+      if (stripTitle) stripTitle.textContent = slide.title || "";
 
-    function collectEditedSlides() {
-      const updated = JSON.parse(JSON.stringify(seed.slides || []));
-      document.querySelectorAll<HTMLElement>("[data-slide-idx][data-slide-field]").forEach((el) => {
-        const sIdx = Number(el.dataset.slideIdx);
-        const field = el.dataset.slideField || "";
-        const val = (el.textContent || "").trim();
-        if (!updated[sIdx]) return;
-
-        if (field === "bullet") {
-          const bIdx = Number(el.dataset.bulletIdx);
-          if (!Array.isArray(updated[sIdx].bullets)) updated[sIdx].bullets = [];
-          updated[sIdx].bullets[bIdx] = val;
-        } else {
-          updated[sIdx][field] = val;
-        }
+      // Sync top floating controls for this slide
+      document.querySelectorAll<HTMLButtonElement>(`[data-set-surface][data-slide-idx="${idx}"]`).forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.setSurface === nextMode);
       });
-      return updated;
+      const layoutLabel = document.querySelector<HTMLElement>(`[data-layout-label="${idx}"]`);
+      if (layoutLabel) layoutLabel.textContent = getSlideLayoutLabel(slide.layout);
+      const slotsDd = document.querySelector<HTMLElement>(`[data-slots-dropdown="${idx}"]`);
+      if (slotsDd) slotsDd.hidden = slide.layout === "cover" || slide.layout === "index" || slide.layout === "chapter";
+      const slotsLabel = document.querySelector<HTMLElement>(`[data-slots-label="${idx}"]`);
+      if (slotsLabel) slotsLabel.textContent = slide.leftSlot && slide.rightSlot ? `${slide.leftSlot} + ${slide.rightSlot}` : "Auto";
+      const toggleLabel = document.querySelector<HTMLElement>(`[data-bg-toggle-label="${idx}"]`);
+      if (toggleLabel) toggleLabel.textContent = (slide.threePreset || "auto") === "none" ? "Anim Bg: Off" : "Anim Bg: On";
+      const toggleBgBtn = document.querySelector<HTMLButtonElement>(`[data-toggle-slide-bg="${idx}"]`);
+      toggleBgBtn?.classList.toggle("is-modular", (slide.threePreset || "auto") !== "none");
+      const bgLabel = document.querySelector<HTMLElement>(`[data-bg-label="${idx}"]`);
+      if (bgLabel) {
+        const bgText = document.querySelector<HTMLButtonElement>(`[data-set-bg="${slide.threePreset || "auto"}"][data-slide-idx="${idx}"]`)?.textContent?.trim();
+        bgLabel.textContent = bgText || "Auto";
+      }
+      const colBtn = document.querySelector<HTMLButtonElement>(`[data-toggle-img-col="${idx}"]`);
+      if (colBtn) {
+        const hasImg = Boolean(slide.image || slide.imagePlaceholder);
+        colBtn.classList.toggle("is-remove", hasImg);
+        colBtn.textContent = hasImg ? "Remove Image Column" : "+ Add Image Column";
+      }
     }
 
-    saveBtn?.addEventListener("click", async () => {
-      if (!saveBtn || !seed.id) return;
-      saveBtn.disabled = true;
-      saveBtn.textContent = "Saving...";
+    async function persistSlides(silent = true) {
+      if (!seed.id) return;
+      if (isSavingInFlight) {
+        pendingResave = true;
+        return;
+      }
+      isSavingInFlight = true;
+      setSyncState("saving", "Saving...");
       try {
         const updatedSlides = collectEditedSlides();
         const res = await fetch(`/api/academy/items/${seed.id}`, {
@@ -776,22 +922,687 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
             if (pc) pc.textContent = s.callout || "";
           }
         });
-        showToast("Slides & PDF saved!");
+        setSyncState("saved", "Saved");
+        if (!silent) showToast("Slides & PDF saved!");
       } catch (err: any) {
-        showToast(err?.message || "Save failed");
+        setSyncState("error", "Sync error");
+        if (!silent) showToast(err?.message || "Save failed");
       } finally {
-        saveBtn.disabled = false;
-        saveBtn.textContent = "Save Slides / PDF";
+        isSavingInFlight = false;
+        if (pendingResave) {
+          pendingResave = false;
+          void persistSlides(true);
+        }
+      }
+    }
+
+    function scheduleAutoSave(delayMs = 380) {
+      setSyncState("unsaved", "Unsaved...");
+      if (autoSaveTimer) window.clearTimeout(autoSaveTimer);
+      autoSaveTimer = window.setTimeout(() => {
+        autoSaveTimer = null;
+        void persistSlides(true);
+      }, delayMs);
+    }
+
+    // Inline typing: capture undo snapshot on focus and auto-save on input
+    document.addEventListener("focusin", (e) => {
+      const edEl = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-slide-idx][data-slide-field]");
+      if (edEl) pushUndoSnapshot();
+    });
+
+    document.addEventListener("input", (e) => {
+      const edEl = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-slide-idx][data-slide-field]");
+      if (!edEl) return;
+      syncEditedDomToSeed();
+      const sIdx = Number(edEl.dataset.slideIdx);
+      const slide = seed.slides?.[sIdx];
+      if (slide) {
+        const stripTitle = document.querySelector<HTMLElement>(`[data-goto-slide="${sIdx}"] .strip-title`);
+        if (stripTitle && edEl.dataset.slideField === "title") stripTitle.textContent = slide.title || "";
+      }
+      scheduleAutoSave(500);
+    });
+
+    // Global Ctrl/Cmd+Z Undo & Ctrl/Cmd+Shift+Z (or Ctrl+Y) Redo handler
+    document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "e") {
+      const modeLink = document.querySelector<HTMLAnchorElement>("[data-mode-switch]");
+      if (modeLink) {
+        e.preventDefault();
+        modeLink.click();
+      }
+      return;
+    }
+      const key = e.key.toLowerCase();
+      const isMod = e.metaKey || e.ctrlKey;
+      const isUndo = isMod && !e.shiftKey && key === "z";
+      const isRedo = (isMod && e.shiftKey && key === "z") || (e.ctrlKey && !e.metaKey && key === "y");
+
+      if (isUndo) {
+        if (undoStack.length === 0) return;
+        e.preventDefault();
+        const prev = undoStack.pop();
+        if (!prev) return;
+        redoStack.push(captureCurrentSnapshot());
+        if (redoStack.length > MAX_UNDO) redoStack.shift();
+        applySnapshot(prev);
+        showToast("Undone (auto-saving...)");
+        return;
+      }
+
+      if (isRedo) {
+        if (redoStack.length === 0) return;
+        e.preventDefault();
+        const next = redoStack.pop();
+        if (!next) return;
+        undoStack.push(captureCurrentSnapshot());
+        if (undoStack.length > MAX_UNDO) undoStack.shift();
+        applySnapshot(next);
+        showToast("Redone (auto-saving...)");
+      }
+    });
+
+    function syncEditedDomToSeed() {
+      document.querySelectorAll<HTMLElement>("[data-slide-idx][data-slide-field]").forEach((el) => {
+        const sIdx = Number(el.dataset.slideIdx);
+        const field = el.dataset.slideField || "";
+        const val = (el.textContent || "").trim();
+        if (!seed.slides?.[sIdx]) return;
+        if (field === "bullet") {
+          const bIdx = Number(el.dataset.bulletIdx);
+          if (!Array.isArray(seed.slides[sIdx].bullets)) seed.slides[sIdx].bullets = [];
+          seed.slides[sIdx].bullets[bIdx] = val;
+        } else {
+          seed.slides[sIdx][field] = val;
+        }
+      });
+    }
+
+    let liveMoodTimer: number | null = null;
+    stageEl?.addEventListener("input", (e) => {
+      const target = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-slide-idx][data-slide-field]");
+      if (!target) return;
+      const idx = Number(target.dataset.slideIdx);
+      if (liveMoodTimer) window.clearTimeout(liveMoodTimer);
+      liveMoodTimer = window.setTimeout(() => {
+        syncEditedDomToSeed();
+        const card = document.querySelector<HTMLElement>(`.stage-viewport .slide-card[data-slide-index="${idx}"]`);
+        if (card && seed.slides?.[idx]) {
+          syncCardThreeBg(card, seed.slides[idx]);
+        }
+      }, 260);
+    });
+
+    // 1-click Layout Switcher dropdown
+    document.addEventListener("click", (e) => {
+      const target = e.target as HTMLElement | null;
+      const trigger = target?.closest<HTMLButtonElement>("[data-layout-trigger]");
+      if (trigger) {
+        e.stopPropagation();
+        const idx = trigger.dataset.layoutTrigger;
+        const menu = document.querySelector<HTMLElement>(`[data-layout-menu="${idx}"]`);
+        const isOpen = menu && !menu.hidden;
+        document.querySelectorAll<HTMLElement>("[data-layout-menu], [data-slots-menu], [data-bg-menu]").forEach((m) => (m.hidden = true));
+        document.querySelectorAll<HTMLButtonElement>("[data-layout-trigger], [data-slots-trigger], [data-bg-trigger]").forEach((t) =>
+          t.setAttribute("aria-expanded", "false")
+        );
+        if (menu && !isOpen) {
+          menu.hidden = false;
+          trigger.setAttribute("aria-expanded", "true");
+        }
+        return;
+      }
+
+      const slotsTrigger = target?.closest<HTMLButtonElement>("[data-slots-trigger]");
+      if (slotsTrigger) {
+        e.stopPropagation();
+        const idx = slotsTrigger.dataset.slotsTrigger;
+        const menu = document.querySelector<HTMLElement>(`[data-slots-menu="${idx}"]`);
+        const isOpen = menu && !menu.hidden;
+        document.querySelectorAll<HTMLElement>("[data-layout-menu], [data-slots-menu], [data-bg-menu]").forEach((m) => (m.hidden = true));
+        document.querySelectorAll<HTMLButtonElement>("[data-layout-trigger], [data-slots-trigger], [data-bg-trigger]").forEach((t) =>
+          t.setAttribute("aria-expanded", "false")
+        );
+        if (menu && !isOpen) {
+          menu.hidden = false;
+          slotsTrigger.setAttribute("aria-expanded", "true");
+        }
+        return;
+      }
+
+      const slotBtn = target?.closest<HTMLButtonElement>("[data-set-slot-side]");
+      if (slotBtn) {
+        e.stopPropagation();
+        const idx = Number(slotBtn.dataset.slideIdx);
+        const side = slotBtn.dataset.setSlotSide === "left" ? "leftSlot" : "rightSlot";
+        const val = slotBtn.dataset.setSlotVal || "prose";
+        const slide = seed.slides?.[idx];
+        const contentArea = document.querySelector<HTMLElement>(`[data-slide-content="${idx}"]`);
+        const printContent = document.querySelectorAll<HTMLElement>(".print-deck .slide-card .slide-content-area")[idx];
+        const slotsLabel = document.querySelector<HTMLElement>(`[data-slots-label="${idx}"]`);
+        const slotsTriggerEl = document.querySelector<HTMLElement>(`[data-slots-trigger="${idx}"]`);
+        const slotsMenu = document.querySelector<HTMLElement>(`[data-slots-menu="${idx}"]`);
+        if (slide && contentArea) {
+          pushUndoSnapshot();
+          syncEditedDomToSeed();
+          slide[side] = val;
+          if (!slide.leftSlot) slide.leftSlot = "prose";
+          if (!slide.rightSlot) slide.rightSlot = "hairline-list";
+          contentArea.innerHTML = renderSlideContentHtml(slide, idx, true, seed.slides);
+          if (printContent) printContent.innerHTML = renderSlideContentHtml(slide, idx, false, seed.slides);
+          if (slotsLabel) slotsLabel.textContent = `${slide.leftSlot} + ${slide.rightSlot}`;
+          slotsTriggerEl?.classList.add("is-modular");
+          slotsMenu?.querySelectorAll<HTMLButtonElement>("[data-set-slot-side]").forEach((b) => {
+            const bSide = b.dataset.setSlotSide === "left" ? slide.leftSlot : slide.rightSlot;
+            b.classList.toggle("is-active", b.dataset.setSlotVal === bSide);
+          });
+          scheduleAutoSave(200);
+          showToast(`Slots: ${slide.leftSlot} + ${slide.rightSlot}`);
+        }
+        return;
+      }
+
+      const resetSlotsBtn = target?.closest<HTMLButtonElement>("[data-reset-slots]");
+      if (resetSlotsBtn) {
+        e.stopPropagation();
+        const idx = Number(resetSlotsBtn.dataset.resetSlots);
+        const slide = seed.slides?.[idx];
+        const contentArea = document.querySelector<HTMLElement>(`[data-slide-content="${idx}"]`);
+        const printContent = document.querySelectorAll<HTMLElement>(".print-deck .slide-card .slide-content-area")[idx];
+        const slotsLabel = document.querySelector<HTMLElement>(`[data-slots-label="${idx}"]`);
+        const slotsTriggerEl = document.querySelector<HTMLElement>(`[data-slots-trigger="${idx}"]`);
+        const slotsMenu = document.querySelector<HTMLElement>(`[data-slots-menu="${idx}"]`);
+        if (slide && contentArea) {
+          pushUndoSnapshot();
+          syncEditedDomToSeed();
+          delete slide.leftSlot;
+          delete slide.rightSlot;
+          contentArea.innerHTML = renderSlideContentHtml(slide, idx, true, seed.slides);
+          if (printContent) printContent.innerHTML = renderSlideContentHtml(slide, idx, false, seed.slides);
+          if (slotsLabel) slotsLabel.textContent = "Auto";
+          slotsTriggerEl?.classList.remove("is-modular");
+          slotsMenu?.querySelectorAll<HTMLButtonElement>("[data-set-slot-side]").forEach((b) => {
+            b.classList.remove("is-active");
+          });
+          if (slotsMenu) slotsMenu.hidden = true;
+          scheduleAutoSave(200);
+          showToast(`Reset to ${getSlideLayoutLabel(slide.layout)} layout`);
+        }
+        return;
+      }
+
+      const surfaceBtn = target?.closest<HTMLButtonElement>("[data-set-surface]");
+      if (surfaceBtn) {
+        const idx = Number(surfaceBtn.dataset.slideIdx);
+        const nextMode = surfaceBtn.dataset.setSurface || "dark";
+        const slide = seed.slides?.[idx];
+        const card = document.querySelector<HTMLElement>(`.stage-viewport .slide-card[data-slide-index="${idx}"]`);
+        const printCard = document.querySelectorAll<HTMLElement>(".print-deck .slide-card")[idx];
+        if (slide && card) {
+          pushUndoSnapshot();
+          slide.surfaceMode = nextMode;
+          card.setAttribute("data-surface-mode", nextMode);
+          syncCardThreeBg(card, slide);
+          if (printCard) printCard.setAttribute("data-surface-mode", nextMode);
+          const thumbCard = document.querySelector<HTMLElement>(`[data-goto-slide="${idx}"] .slide-card`);
+          if (thumbCard) {
+            thumbCard.setAttribute("data-surface-mode", nextMode);
+            const mood = analyzeSlideVisualMood(slide);
+            if (mood.preset) {
+              thumbCard.setAttribute("data-thumb-bg", mood.preset);
+            } else {
+              thumbCard.removeAttribute("data-thumb-bg");
+            }
+          }
+          document.querySelectorAll<HTMLButtonElement>(`[data-set-surface][data-slide-idx="${idx}"]`).forEach((b) => {
+            b.classList.toggle("is-active", b === surfaceBtn);
+          });
+          scheduleAutoSave(200);
+          showToast(`Surface: ${nextMode}`);
+        }
+        return;
+      }
+
+      const bgTrigger = target?.closest<HTMLButtonElement>("[data-bg-trigger]");
+      if (bgTrigger) {
+        e.stopPropagation();
+        const idx = bgTrigger.dataset.bgTrigger;
+        const menu = document.querySelector<HTMLElement>(`[data-bg-menu="${idx}"]`);
+        const isOpen = menu && !menu.hidden;
+        document.querySelectorAll<HTMLElement>("[data-layout-menu], [data-slots-menu], [data-bg-menu]").forEach((m) => (m.hidden = true));
+        document.querySelectorAll<HTMLButtonElement>("[data-layout-trigger], [data-slots-trigger], [data-bg-trigger]").forEach((t) =>
+          t.setAttribute("aria-expanded", "false")
+        );
+        if (menu && !isOpen) {
+          menu.hidden = false;
+          bgTrigger.setAttribute("aria-expanded", "true");
+        }
+        return;
+      }
+
+      const bgOptBtn = target?.closest<HTMLButtonElement>("[data-set-bg]");
+      if (bgOptBtn) {
+        e.stopPropagation();
+        const idx = Number(bgOptBtn.dataset.slideIdx);
+        const nextBg = bgOptBtn.dataset.setBg || "auto";
+        const slide = seed.slides?.[idx];
+        const card = document.querySelector<HTMLElement>(`.stage-viewport .slide-card[data-slide-index="${idx}"]`);
+        const menu = document.querySelector<HTMLElement>(`[data-bg-menu="${idx}"]`);
+        const labelEl = document.querySelector<HTMLElement>(`[data-bg-label="${idx}"]`);
+        const triggerEl = document.querySelector<HTMLElement>(`[data-bg-trigger="${idx}"]`);
+        if (slide && card) {
+          pushUndoSnapshot();
+          if (nextBg === "auto") {
+            delete slide.threePreset;
+          } else {
+            slide.threePreset = nextBg;
+          }
+          syncCardThreeBg(card, slide);
+          if (labelEl) labelEl.textContent = bgOptBtn.textContent?.trim() || "Auto";
+          triggerEl?.classList.toggle("is-modular", nextBg !== "auto");
+          menu?.querySelectorAll<HTMLButtonElement>("[data-set-bg]").forEach((b) => {
+            b.classList.toggle("is-active", b === bgOptBtn);
+          });
+          if (menu) menu.hidden = true;
+          triggerEl?.setAttribute("aria-expanded", "false");
+          scheduleAutoSave(200);
+          showToast(`Background: ${bgOptBtn.textContent?.trim() || nextBg}`);
+        }
+        return;
+      }
+
+      const optBtn = target?.closest<HTMLButtonElement>("[data-set-layout]");
+      if (optBtn) {
+        const idx = Number(optBtn.dataset.slideIdx);
+        const nextLayout = optBtn.dataset.setLayout || "bullets";
+        const slide = seed.slides?.[idx];
+        const card = document.querySelector<HTMLElement>(`.slide-card[data-slide-index="${idx}"]`);
+        const contentArea = document.querySelector<HTMLElement>(`[data-slide-content="${idx}"]`);
+        const menu = document.querySelector<HTMLElement>(`[data-layout-menu="${idx}"]`);
+        const labelEl = document.querySelector<HTMLElement>(`[data-layout-label="${idx}"]`);
+        const colBtn = document.querySelector<HTMLButtonElement>(`[data-toggle-img-col="${idx}"]`);
+
+        if (slide && card && contentArea) {
+          pushUndoSnapshot();
+          syncEditedDomToSeed();
+          slide.layout = nextLayout;
+          delete slide.leftSlot;
+          delete slide.rightSlot;
+          const slotsLabel = document.querySelector<HTMLElement>(`[data-slots-label="${idx}"]`);
+          const slotsTriggerEl = document.querySelector<HTMLElement>(`[data-slots-trigger="${idx}"]`);
+          if (slotsLabel) slotsLabel.textContent = "Auto";
+          slotsTriggerEl?.classList.remove("is-modular");
+          if (nextLayout !== "split") {
+            delete slide.image;
+            delete slide.imagePlaceholder;
+            if (colBtn) {
+              colBtn.classList.remove("is-remove");
+              colBtn.textContent = "+ Add Image Column";
+            }
+          }
+          card.className = card.className.replace(/\blayout-[a-z-]+\b/g, "").trim() + ` layout-${nextLayout}`;
+          contentArea.innerHTML = renderSlideContentHtml(slide, idx, true, seed.slides);
+          syncCardThreeBg(card, slide);
+          if (labelEl) labelEl.textContent = getSlideLayoutLabel(nextLayout);
+          const slotsDd = document.querySelector<HTMLElement>(`[data-slots-dropdown="${idx}"]`);
+          if (slotsDd) {
+            slotsDd.hidden = nextLayout === "cover" || nextLayout === "index" || nextLayout === "chapter";
+          }
+          menu?.querySelectorAll<HTMLButtonElement>("[data-set-layout]").forEach((b) => {
+            b.classList.toggle("is-active", b === optBtn);
+          });
+          if (menu) menu.hidden = true;
+          updateCaptureProgressPill();
+          scheduleAutoSave(200);
+          showToast(`Layout: ${getSlideLayoutLabel(nextLayout)}`);
+        }
+        return;
+      }
+
+      if (!target?.closest("[data-layout-dropdown]")) {
+        document.querySelectorAll<HTMLElement>("[data-layout-menu]").forEach((m) => (m.hidden = true));
+        document.querySelectorAll<HTMLButtonElement>("[data-layout-trigger]").forEach((t) =>
+          t.setAttribute("aria-expanded", "false")
+        );
+      }
+    });
+
+    function showToast(msg: string) {
+      if (!toastEl) return;
+      toastEl.textContent = msg;
+      toastEl.hidden = false;
+      window.setTimeout(() => {
+        if (toastEl) toastEl.hidden = true;
+      }, 2600);
+    }
+
+    // 1-click Toggle Animated Background (On / Off) & Generate New Background
+    document.addEventListener("click", (e) => {
+      const target = e.target as HTMLElement | null;
+      const toggleBgBtn = target?.closest<HTMLButtonElement>("[data-toggle-slide-bg]");
+      if (toggleBgBtn) {
+        const idx = Number(toggleBgBtn.dataset.toggleSlideBg);
+        const slide = seed.slides?.[idx];
+        const card = document.querySelector<HTMLElement>(`.stage-viewport .slide-card[data-slide-index="${idx}"]`);
+        const bgLabel = document.querySelector<HTMLElement>(`[data-bg-label="${idx}"]`);
+        const toggleLabel = document.querySelector<HTMLElement>(`[data-bg-toggle-label="${idx}"]`);
+        if (slide && card) {
+          pushUndoSnapshot();
+          const isCurrentlyOff = (slide.threePreset || "auto") === "none";
+          slide.threePreset = isCurrentlyOff ? "auto" : "none";
+          syncCardThreeBg(card, slide);
+          if (bgLabel) bgLabel.textContent = isCurrentlyOff ? "Auto" : "Static";
+          if (toggleLabel) toggleLabel.textContent = isCurrentlyOff ? "Anim Bg: On" : "Anim Bg: Off";
+          toggleBgBtn.classList.toggle("is-modular", isCurrentlyOff);
+          const thumbCard = document.querySelector<HTMLElement>(`[data-goto-slide="${idx}"] .slide-card`);
+          if (thumbCard) {
+            const mood = analyzeSlideVisualMood(slide);
+            if (mood.preset) thumbCard.setAttribute("data-thumb-bg", mood.preset);
+            else thumbCard.removeAttribute("data-thumb-bg");
+          }
+          scheduleAutoSave(200);
+          showToast(isCurrentlyOff ? "Animated background ON" : "Animated background OFF");
+        }
+        return;
+      }
+
+      const newBgBtn = target?.closest<HTMLButtonElement>("[data-new-slide-bg]");
+      if (newBgBtn) {
+        const idx = Number(newBgBtn.dataset.newSlideBg);
+        const slide = seed.slides?.[idx];
+        const card = document.querySelector<HTMLElement>(`.stage-viewport .slide-card[data-slide-index="${idx}"]`);
+        const bgLabel = document.querySelector<HTMLElement>(`[data-bg-label="${idx}"]`);
+        const toggleLabel = document.querySelector<HTMLElement>(`[data-bg-toggle-label="${idx}"]`);
+        const toggleBtnEl = document.querySelector<HTMLButtonElement>(`[data-toggle-slide-bg="${idx}"]`);
+        if (slide && card) {
+          pushUndoSnapshot();
+          if ((slide.threePreset || "auto") === "none") {
+            slide.threePreset = "auto";
+          }
+          const existingCanvas = card.querySelector<HTMLCanvasElement>("canvas.slide-three-bg");
+          const curMode = Number(existingCanvas?.dataset.threeMode ?? -1);
+          const step = 1 + Math.floor(Math.random() * 7);
+          const nextMode = curMode >= 0 ? (curMode + step) % 8 : Math.floor(Math.random() * 8);
+          slide.threeSeed = `bg-m${nextMode}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+          syncCardThreeBg(card, slide);
+          if (bgLabel && (slide.threePreset || "auto") === "auto") bgLabel.textContent = "Auto";
+          if (toggleLabel) toggleLabel.textContent = "Anim Bg: On";
+          toggleBtnEl?.classList.add("is-modular");
+          scheduleAutoSave(200);
+          showToast("New animated background generated");
+        }
+        return;
+      }
+
+      const toggleBtn = target?.closest<HTMLButtonElement>("[data-toggle-img-col]");
+      if (!toggleBtn) return;
+      const idx = Number(toggleBtn.dataset.toggleImgCol);
+      const slide = seed.slides?.[idx];
+      const contentArea = document.querySelector<HTMLElement>(`[data-slide-content="${idx}"]`);
+      if (!slide || !contentArea) return;
+
+      const hasImgCol = Boolean(slide.image || slide.imagePlaceholder || contentArea.querySelector("[data-split-right]"));
+      pushUndoSnapshot();
+      if (hasImgCol) {
+        // Remove right image column & unwrap left content
+        delete slide.image;
+        delete slide.imagePlaceholder;
+        const splitWrap = contentArea.querySelector(".slide-split-wrap");
+        const splitLeft = splitWrap?.querySelector(".split-left");
+        if (splitWrap && splitLeft) {
+          const singleWrap = document.createElement("div");
+          singleWrap.className = "slide-bullets-wrap";
+          while (splitLeft.firstChild) singleWrap.appendChild(splitLeft.firstChild);
+          splitWrap.replaceWith(singleWrap);
+        }
+        toggleBtn.classList.remove("is-remove");
+        toggleBtn.textContent = "+ Add Image Column";
+        showToast("Image column removed");
+      } else {
+        // Add right image column
+        slide.imagePlaceholder = "Visual placeholder: Click to upload a diagram, mockup, or screenshot";
+        const existingWrap = contentArea.firstElementChild as HTMLElement | null;
+        const splitWrap = document.createElement("div");
+        splitWrap.className = "slide-split-wrap";
+        const splitLeft = document.createElement("div");
+        splitLeft.className = "split-left";
+        if (existingWrap) {
+          while (existingWrap.firstChild) splitLeft.appendChild(existingWrap.firstChild);
+        }
+        const splitRight = document.createElement("div");
+        splitRight.className = "split-right";
+        splitRight.dataset.splitRight = String(idx);
+        splitRight.innerHTML = renderSplitRightMarkup(slide, idx, true);
+        splitWrap.appendChild(splitLeft);
+        splitWrap.appendChild(splitRight);
+        contentArea.innerHTML = "";
+        contentArea.appendChild(splitWrap);
+        toggleBtn.classList.add("is-remove");
+        toggleBtn.textContent = "Remove Image Column";
+        showToast("Image column added");
+      }
+      updateCaptureProgressPill();
+      scheduleAutoSave(200);
+    });
+
+    // Upload image directly onto slide placeholder / image box
+    document.addEventListener("click", (e) => {
+      const uploadTrigger = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-upload-slide-img]");
+      if (!uploadTrigger) return;
+      e.preventDefault();
+      e.stopPropagation();
+      activeImgSlideIdx = Number(uploadTrigger.dataset.uploadSlideImg);
+      slideImgInput?.click();
+    });
+
+    const captureProgressBtn = document.getElementById("btn-capture-progress") as HTMLButtonElement | null;
+    const captureProgressText = document.getElementById("capture-progress-text");
+    const captureProgressNext = document.getElementById("capture-progress-next");
+
+    function isCaptureCandidate(s: any): boolean {
+      if (!s || s.layout === "cover" || s.layout === "chapter" || s.layout === "index" || s.layout === "cta") return false;
+      if (s.image) return true;
+      if (s.layout === "split" || s.rightSlot === "image") {
+        return Boolean(s.captureInstruction || s.captureUrl || s.imagePlaceholder);
+      }
+      return Boolean(s.captureInstruction || s.captureUrl);
+    }
+
+    function updateCaptureProgressPill() {
+      if (!captureProgressBtn || !captureProgressText) return;
+      const list = Array.isArray(seed.slides) ? seed.slides : [];
+      const candidates = list.filter((s: any) => isCaptureCandidate(s));
+      const total = candidates.length;
+      if (total === 0) {
+        captureProgressBtn.hidden = true;
+        return;
+      }
+      const done = candidates.filter((s: any) => Boolean(s.image)).length;
+      const isComplete = done === total;
+      captureProgressBtn.hidden = false;
+      captureProgressBtn.classList.toggle("is-complete", isComplete);
+      captureProgressText.textContent = isComplete
+        ? `Captures: ${done} / ${total} Ready`
+        : `Captures: ${done} / ${total}`;
+      if (captureProgressNext) {
+        captureProgressNext.hidden = isComplete;
+      }
+    }
+
+    updateCaptureProgressPill();
+
+    captureProgressBtn?.addEventListener("click", () => {
+      const list = Array.isArray(seed.slides) ? seed.slides : [];
+      if (list.length === 0) return;
+      for (let offset = 1; offset <= list.length; offset++) {
+        const candidateIdx = (activeIndex + offset) % list.length;
+        const s = list[candidateIdx];
+        if (isCaptureCandidate(s) && !s.image) {
+          showSlide(candidateIdx);
+          return;
+        }
+      }
+      showToast("All capture briefs have screenshots!");
+    });
+
+    async function uploadSlideImageFile(idx: number, file: File, customName?: string) {
+      const slide = seed.slides?.[idx];
+      if (!slide) return;
+      try {
+        showToast("Uploading screenshot...");
+        const fd = new FormData();
+        if (customName) {
+          fd.append("file", file, customName);
+        } else {
+          fd.append("file", file);
+        }
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok || !data?.url) throw new Error(data?.error || "Upload failed");
+        pushUndoSnapshot();
+        slide.image = data.url;
+        const splitRight = document.querySelector<HTMLElement>(`[data-split-right="${idx}"]`);
+        if (splitRight) {
+          splitRight.innerHTML = renderSplitRightMarkup(slide, idx, true);
+        } else {
+          const contentArea = document.querySelector<HTMLElement>(`[data-slide-content="${idx}"]`);
+          if (contentArea) {
+            contentArea.innerHTML = renderSlideContentHtml(slide, idx, true, seed.slides);
+          }
+        }
+        updateCaptureProgressPill();
+        scheduleAutoSave(150);
+        showToast("Screenshot uploaded!");
+      } catch (err: any) {
+        showToast(err?.message || "Image upload failed");
+      }
+    }
+
+    slideImgInput?.addEventListener("change", async () => {
+      const file = slideImgInput.files?.[0];
+      if (!file || activeImgSlideIdx === null) return;
+      await uploadSlideImageFile(activeImgSlideIdx, file);
+      slideImgInput.value = "";
+    });
+
+    // Drag & drop screenshot directly onto split placeholder / capture brief
+    document.addEventListener("dragover", (e: DragEvent) => {
+      const dropZone = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-drop-slide-img]");
+      if (!dropZone) return;
+      e.preventDefault();
+      dropZone.classList.add("is-drag-over");
+    });
+
+    document.addEventListener("dragleave", (e: DragEvent) => {
+      const dropZone = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-drop-slide-img]");
+      if (!dropZone) return;
+      if (!dropZone.contains(e.relatedTarget as Node | null)) {
+        dropZone.classList.remove("is-drag-over");
+      }
+    });
+
+    document.addEventListener("drop", async (e: DragEvent) => {
+      const dropZone = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-drop-slide-img]");
+      if (!dropZone) return;
+      e.preventDefault();
+      dropZone.classList.remove("is-drag-over");
+      const file = Array.from(e.dataTransfer?.files || []).find((f) => f.type.startsWith("image/"));
+      if (!file) return;
+      const idx = Number(dropZone.dataset.dropSlideImg);
+      if (Number.isFinite(idx)) {
+        await uploadSlideImageFile(idx, file);
+      }
+    });
+
+    // Paste screenshot directly from clipboard (Cmd+V) onto active slide
+    document.addEventListener("paste", async (e: ClipboardEvent) => {
+      const items = Array.from(e.clipboardData?.items || []);
+      const imgItem = items.find((it) => it.type.startsWith("image/"));
+      if (!imgItem) return;
+      const file = imgItem.getAsFile();
+      if (!file) return;
+      if (!seed.slides?.[activeIndex]) return;
+      e.preventDefault();
+      await uploadSlideImageFile(activeIndex, file, `slide-${activeIndex + 1}-paste.png`);
+    });
+
+    function collectEditedSlides() {
+      const updated = JSON.parse(JSON.stringify(seed.slides || []));
+      document.querySelectorAll<HTMLElement>("[data-slide-idx][data-slide-field]").forEach((el) => {
+        const sIdx = Number(el.dataset.slideIdx);
+        const field = el.dataset.slideField || "";
+        const val = (el.textContent || "").trim();
+        if (!updated[sIdx]) return;
+
+        if (field === "bullet") {
+          const bIdx = Number(el.dataset.bulletIdx);
+          if (!Array.isArray(updated[sIdx].bullets)) updated[sIdx].bullets = [];
+          updated[sIdx].bullets[bIdx] = val;
+        } else {
+          updated[sIdx][field] = val;
+        }
+      });
+      return updated;
+    }
+
+    autoStyleBtn?.addEventListener("click", async () => {
+      if (!autoStyleBtn || !seed.id) return;
+      autoStyleBtn.disabled = true;
+      const spanEl = autoStyleBtn.querySelector("span");
+      if (spanEl) spanEl.textContent = "Styling...";
+      try {
+        const res = await fetch("/api/academy/auto-style", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: seed.id })
+        });
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data?.slides)) {
+          throw new Error(data?.error || "Auto-style failed");
+        }
+        seed.slides = data.slides;
+        data.slides.forEach((s: any, idx: number) => {
+          const card = document.querySelector<HTMLElement>(`.stage-viewport .slide-card[data-slide-index="${idx}"]`);
+          const printCard = document.querySelectorAll<HTMLElement>(".print-deck .slide-card")[idx];
+          const contentArea = document.querySelector<HTMLElement>(`[data-slide-content="${idx}"]`);
+          const labelEl = document.querySelector<HTMLElement>(`[data-layout-label="${idx}"]`);
+          const menu = document.querySelector<HTMLElement>(`[data-layout-menu="${idx}"]`);
+          const nextMode = s.surfaceMode || "dark";
+          if (card && contentArea) {
+            card.className = card.className.replace(/\blayout-[a-z-]+\b/g, "").trim() + ` layout-${s.layout}`;
+            card.setAttribute("data-surface-mode", nextMode);
+            contentArea.innerHTML = renderSlideContentHtml(s, idx, true, data.slides);
+            syncCardThreeBg(card, s);
+            card.querySelectorAll<HTMLButtonElement>("[data-set-surface]").forEach((b) => {
+              b.classList.toggle("is-active", b.dataset.setSurface === nextMode);
+            });
+          }
+          if (printCard) {
+            printCard.className = printCard.className.replace(/\blayout-[a-z-]+\b/g, "").trim() + ` layout-${s.layout}`;
+            printCard.setAttribute("data-surface-mode", nextMode);
+          }
+          if (labelEl) labelEl.textContent = getSlideLayoutLabel(s.layout);
+          menu?.querySelectorAll<HTMLButtonElement>("[data-set-layout]").forEach((b) => {
+            b.classList.toggle("is-active", b.dataset.setLayout === s.layout);
+          });
+        });
+        showToast(`Auto-styled ${data.slides.length} slides (${data.engine})!`);
+      } catch (err: any) {
+        showToast(err?.message || "Could not auto-style slides");
+      } finally {
+        autoStyleBtn.disabled = false;
+        if (spanEl) spanEl.textContent = "Auto-Style Layouts";
       }
     });
 
     // Interactive web parallax on active slide (disabled in edit mode & print)
     const viewerShell = document.querySelector<HTMLElement>(".viewer-shell");
     const isEdit = viewerShell?.dataset.editMode === "true";
-    const stageEl = document.getElementById("slides-stage");
-    if (stageEl && !isEdit) {
-      stageEl.addEventListener("pointermove", (e: PointerEvent) => {
-        const activeCard = stageEl.querySelector<HTMLElement>(".slide-card.is-active");
+    const parallaxStageEl = document.getElementById("slides-stage");
+    if (parallaxStageEl && !isEdit) {
+      parallaxStageEl.addEventListener("pointermove", (e: PointerEvent) => {
+        const activeCard = parallaxStageEl.querySelector<HTMLElement>(".slide-card.is-active");
         if (!activeCard) return;
         const rect = activeCard.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
@@ -800,8 +1611,8 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
         activeCard.style.setProperty("--px", (nx * 14).toFixed(2) + "px");
         activeCard.style.setProperty("--py", (ny * 10).toFixed(2) + "px");
       });
-      stageEl.addEventListener("pointerleave", () => {
-        const activeCard = stageEl.querySelector<HTMLElement>(".slide-card.is-active");
+      parallaxStageEl.addEventListener("pointerleave", () => {
+        const activeCard = parallaxStageEl.querySelector<HTMLElement>(".slide-card.is-active");
         if (!activeCard) return;
         activeCard.style.setProperty("--px", "0px");
         activeCard.style.setProperty("--py", "0px");
@@ -889,7 +1700,7 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
 
   .topbar-title {
     margin: 0;
-    font-family: var(--font-family-body, "DM Sans", sans-serif);
+    font-family: var(--font-sans);
     font-size: 0.95rem;
     font-weight: 600;
     letter-spacing: -0.01em;
@@ -943,11 +1754,49 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
   .viewer-stage {
     flex: 1;
     display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 20px 24px 28px;
+    background: radial-gradient(ellipse 60% 50% at 50% 45%, rgba(72, 200, 255, 0.08) 0%, transparent 70%);
+  }
+
+  .asv-stage-controls-bar {
+    width: min(1080px, 100%);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    z-index: 30;
+  }
+
+  .asv-slide-ctrl-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .asv-autostyle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .asv-slide-ctrl-group[hidden] {
+    display: none;
+  }
+
+  .asv-stage-row {
+    width: 100%;
+    display: flex;
     align-items: center;
     justify-content: center;
     gap: 18px;
-    padding: 28px 24px;
-    background: radial-gradient(ellipse 60% 50% at 50% 45%, rgba(72, 200, 255, 0.08) 0%, transparent 70%);
   }
 
   .stage-nav {
@@ -998,6 +1847,26 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     display: flex;
   }
 
+  .slide-card.is-exiting {
+    display: flex;
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    animation: viewerSlideExit 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes viewerSlideExit {
+    from {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translateX(-16px) scale(0.985);
+    }
+  }
+
   .slide-glow {
     position: absolute;
     inset: 0;
@@ -1005,6 +1874,38 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
       radial-gradient(ellipse 65% 45% at 50% 0%, rgba(72, 200, 255, 0.16) 0%, transparent 70%),
       radial-gradient(ellipse 45% 40% at 90% 90%, rgba(43, 127, 255, 0.12) 0%, transparent 65%);
     pointer-events: none;
+  }
+
+  /* Lightweight CSS mirrors of Three.js backgrounds inside sidebar thumbnails */
+  .strip-thumb-scale .slide-card[data-thumb-bg="structure"] .slide-glow {
+    background:
+      radial-gradient(ellipse 65% 55% at 68% 52%, rgba(72, 200, 255, 0.22) 0%, transparent 70%),
+      repeating-linear-gradient(180deg, rgba(72, 200, 255, 0.08) 0px, rgba(72, 200, 255, 0.01) 38px, transparent 38px, transparent 84px);
+  }
+
+  .strip-thumb-scale .slide-card[data-thumb-bg="velocity"] .slide-glow {
+    background:
+      radial-gradient(ellipse 55% 65% at 75% 40%, rgba(72, 200, 255, 0.26) 0%, transparent 65%),
+      repeating-linear-gradient(118deg, rgba(72, 200, 255, 0.14) 0px, rgba(72, 200, 255, 0.02) 48px, transparent 48px, transparent 110px);
+  }
+
+  .strip-thumb-scale .slide-card[data-thumb-bg="flow"] .slide-glow {
+    background:
+      radial-gradient(circle at 22% 28%, rgba(72, 200, 255, 0.22) 0%, transparent 48%),
+      radial-gradient(circle at 76% 68%, rgba(56, 189, 248, 0.24) 0%, transparent 52%),
+      radial-gradient(ellipse 60% 45% at 50% 0%, rgba(43, 127, 255, 0.18) 0%, transparent 70%);
+  }
+
+  .strip-thumb-scale .slide-card[data-thumb-bg="discovery"] .slide-glow {
+    background:
+      conic-gradient(from 140deg at 60% 48%, rgba(72, 200, 255, 0.2), rgba(14, 165, 233, 0.04), rgba(56, 189, 248, 0.22), rgba(72, 200, 255, 0.05), rgba(72, 200, 255, 0.2));
+    opacity: 0.72;
+  }
+
+  .strip-thumb-scale .slide-card[data-thumb-bg="chapter"] .slide-glow {
+    background:
+      repeating-radial-gradient(circle at 58% 48%, rgba(72, 200, 255, 0.16) 0px, rgba(72, 200, 255, 0.16) 3px, transparent 3px, transparent 78px),
+      radial-gradient(ellipse 65% 55% at 58% 48%, rgba(14, 165, 233, 0.22) 0%, transparent 72%);
   }
 
   .slide-header-row,
@@ -1015,6 +1916,10 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     align-items: center;
     justify-content: space-between;
     font-size: 0.78rem;
+  }
+
+  .slide-header-row {
+    z-index: 25;
   }
 
   .slide-eyebrow {
@@ -1045,134 +1950,6 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     flex-direction: column;
     justify-content: center;
     padding: 20px 0;
-  }
-
-  .slide-title {
-    margin: 0 0 14px;
-    font-size: clamp(1.6rem, 2.8vw, 2.5rem);
-    font-weight: 600;
-    line-height: 1.14;
-    letter-spacing: -0.025em;
-    color: var(--color-text-primary);
-  }
-
-  .slide-title.is-cover {
-    font-size: clamp(2rem, 3.6vw, 3.1rem);
-    max-width: 18ch;
-  }
-
-  .slide-body {
-    margin: 0 0 22px;
-    font-size: clamp(0.95rem, 1.35vw, 1.15rem);
-    line-height: 1.55;
-    color: #94a3b8;
-    max-width: 62ch;
-  }
-
-  .slide-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 8px;
-  }
-
-  .slide-pill {
-    padding: 7px 14px;
-    border-radius: 999px;
-    background: rgba(72, 200, 255, 0.1);
-    border: 1px solid rgba(72, 200, 255, 0.28);
-    color: #bae6fd;
-    font-size: 0.85rem;
-    font-weight: 500;
-  }
-
-  .slide-bullet-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: grid;
-    gap: 12px;
-  }
-
-  .slide-bullet-list li {
-    position: relative;
-    padding-left: 22px;
-    font-size: clamp(0.92rem, 1.25vw, 1.08rem);
-    line-height: 1.5;
-    color: #e2e8f0;
-  }
-
-  .slide-bullet-list li::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 9px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #48C8FF;
-  }
-
-  .slide-callout {
-    margin-top: 20px;
-    padding: 14px 18px;
-    border-radius: 12px;
-    background: rgba(72, 200, 255, 0.08);
-    border-left: 3px solid #48C8FF;
-    color: #bae6fd;
-    font-size: 0.94rem;
-  }
-
-  .slide-cards-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-  }
-
-  .slide-mini-card {
-    padding: 16px 18px;
-    border-radius: 14px;
-    background: rgba(8, 18, 44, 0.72);
-    border: 1px solid rgba(72, 200, 255, 0.18);
-  }
-
-  .mini-num {
-    display: block;
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: #48C8FF;
-    margin-bottom: 6px;
-  }
-
-  .mini-text {
-    margin: 0;
-    font-size: 0.95rem;
-    line-height: 1.45;
-    color: #e2e8f0;
-  }
-
-  .slide-split-wrap {
-    display: grid;
-    grid-template-columns: 1.05fr 0.95fr;
-    gap: 28px;
-    align-items: center;
-  }
-
-  .split-img {
-    width: 100%;
-    max-height: 310px;
-    object-fit: cover;
-    border-radius: 14px;
-    border: 1px solid rgba(72, 200, 255, 0.25);
-  }
-
-  .slide-quote {
-    margin: 0 0 18px;
-    font-family: "Instrument Serif", Georgia, serif;
-    font-style: italic;
-    font-size: clamp(1.9rem, 3.4vw, 3rem);
-    line-height: 1.15;
-    color: var(--color-text-primary);
   }
 
   .custom-pdf-stage {
@@ -1272,19 +2049,63 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
   .strip-btn,
   :global(#custom-pdf-strip .strip-btn) {
     display: flex;
-    align-items: flex-start;
-    gap: 10px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
     width: 100%;
     text-align: left;
-    padding: 10px 12px;
+    padding: 8px;
     border-radius: 10px;
     background: rgba(255, 255, 255, 0.02);
     border: 1px solid rgba(255, 255, 255, 0.06);
     color: #94a3b8;
-    font-size: 0.8rem;
-    line-height: 1.35;
+    font-size: 0.76rem;
+    line-height: 1.3;
     cursor: pointer;
     transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  }
+
+  .strip-thumb-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: #030716;
+    container-type: inline-size;
+    pointer-events: none;
+  }
+
+  .strip-thumb-scale {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 960px;
+    height: 540px;
+    transform-origin: top left;
+    transform: scale(calc(100cqw / 960px));
+    pointer-events: none;
+  }
+
+  .strip-thumb-scale .slide-card {
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  .strip-thumb-scale,
+  .strip-thumb-scale * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .strip-meta-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
   }
 
   .strip-btn:hover,
@@ -1295,8 +2116,9 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
 
   .strip-btn.is-active,
   :global(#custom-pdf-strip .strip-btn.is-active) {
-    background: rgba(72, 200, 255, 0.12);
-    border-color: rgba(72, 200, 255, 0.45);
+    background: rgba(72, 200, 255, 0.16);
+    border-color: #48C8FF;
+    box-shadow: 0 0 0 1px rgba(72, 200, 255, 0.35);
     color: var(--color-text-primary);
   }
 
@@ -1307,10 +2129,116 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
   }
 
   .strip-title {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .strip-surface-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: #081120;
+  }
+
+  .strip-surface-dot[data-strip-surface="light"] {
+    background: #f5f9fe;
+    border-color: rgba(15, 23, 42, 0.28);
+  }
+
+  .strip-surface-dot[data-strip-surface="split-light-dark"] {
+    background: linear-gradient(90deg, #f5f9fe 50%, #081120 50%);
+  }
+
+  .strip-surface-dot[data-strip-surface="split-dark-light"] {
+    background: linear-gradient(90deg, #081120 50%, #f5f9fe 50%);
+  }
+
+  .asv-layout-trigger.is-modular {
+    border-color: rgba(72, 200, 255, 0.5);
+    color: #48c8ff;
+  }
+
+  .asv-slots-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 40;
+    width: 310px;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(6, 11, 22, 0.96);
+    border: 1px solid rgba(72, 200, 255, 0.28);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+      0 18px 40px -8px rgba(0, 4, 15, 0.85);
+    backdrop-filter: blur(16px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .asv-slots-menu[hidden] {
+    display: none;
+  }
+
+  .asv-slots-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .asv-slots-heading {
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(235, 242, 252, 0.55);
+  }
+
+  .asv-slots-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .asv-slot-opt {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: rgba(235, 242, 252, 0.78);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .asv-slot-opt.is-active {
+    background: rgba(72, 200, 255, 0.18);
+    border-color: rgba(72, 200, 255, 0.5);
+    color: #48c8ff;
+  }
+
+  .asv-slots-reset {
+    margin-top: 2px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: rgba(235, 242, 252, 0.75);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
   }
 
   .print-deck {
@@ -1518,6 +2446,15 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     gap: 9px;
     font-size: 0.8rem;
     color: #d7e8f7;
+    white-space: nowrap;
+  }
+
+  .slide-edit-shortcuts {
+    font-size: 0.72rem;
+    color: rgba(186, 212, 238, 0.65);
+    padding-left: 8px;
+    border-left: 1px solid rgba(186, 212, 238, 0.22);
+    white-space: nowrap;
   }
 
   .slide-edit-dot {
@@ -1526,6 +2463,7 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     border-radius: 50%;
     background: #48c8ff;
     box-shadow: 0 0 10px #48c8ff;
+    flex-shrink: 0;
   }
 
   .slide-edit-actions {
@@ -1534,10 +2472,69 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     gap: 10px;
   }
 
+  .slide-sync-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(52, 211, 153, 0.28);
+    background: rgba(16, 185, 129, 0.1);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #a7f3d0;
+    white-space: nowrap;
+    transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .slide-sync-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #34d399;
+    flex-shrink: 0;
+    transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .slide-sync-pill[data-sync-state="unsaved"],
+  .slide-sync-pill[data-sync-state="saving"] {
+    border-color: rgba(251, 191, 36, 0.35);
+    background: rgba(245, 158, 11, 0.12);
+    color: #fde68a;
+  }
+
+  .slide-sync-pill[data-sync-state="unsaved"] .slide-sync-dot,
+  .slide-sync-pill[data-sync-state="saving"] .slide-sync-dot {
+    background: #fbbf24;
+  }
+
+  .slide-sync-pill[data-sync-state="error"] {
+    border-color: rgba(248, 113, 113, 0.4);
+    background: rgba(239, 68, 68, 0.14);
+    color: #fecaca;
+  }
+
+  .slide-sync-pill[data-sync-state="error"] .slide-sync-dot {
+    background: #f87171;
+  }
+
   .slide-edit-toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 95;
     font-size: 0.78rem;
     font-weight: 600;
-    color: #4ade80;
+    color: var(--color-status-success, #34D399);
+    background: rgba(4, 9, 26, 0.94);
+    border: 1px solid rgba(52, 211, 153, 0.38);
+    padding: 6px 14px;
+    border-radius: 999px;
+    white-space: nowrap;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
   }
 
   .slide-header-right {
@@ -1618,8 +2615,236 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     color: #7fe2ff;
     font-size: 0.74rem;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  }
+
+  :global(.split-mockup-wrap.is-edit-dropzone) {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-radius: 14px;
+    transition: outline-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :global([data-drop-slide-img].is-drag-over) {
+    outline: 2px dashed #48c8ff;
+    outline-offset: 4px;
+    background: rgba(72, 200, 255, 0.08);
+  }
+
+  :global(.asv-capture-brief) {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px dashed rgba(72, 200, 255, 0.45);
+    background: rgba(8, 16, 32, 0.88);
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+  }
+
+  :global(.asv-capture-brief-head) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  :global(.asv-capture-badge) {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 9999px;
+    background: rgba(72, 200, 255, 0.16);
+    border: 1px solid rgba(72, 200, 255, 0.4);
+    color: #7fe2ff;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  :global(.asv-capture-goto) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    background: rgba(72, 200, 255, 0.18);
+    border: 1px solid rgba(72, 200, 255, 0.55);
+    color: #e0f6ff;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :global(.asv-capture-goto:hover) {
+    background: rgba(72, 200, 255, 0.32);
+    border-color: #7fe2ff;
+  }
+
+  :global(.asv-capture-instruction) {
+    margin: 0;
+    color: rgba(235, 245, 255, 0.92);
+    font-size: 0.78rem;
+    line-height: 1.4;
+  }
+
+  :global(.asv-capture-actions) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+  }
+
+  :global(.asv-capture-hint) {
+    color: rgba(169, 194, 219, 0.75);
+    font-size: 0.7rem;
+  }
+
+  :global(.asv-capture-upload-btn) {
+    appearance: none;
+    padding: 4px 11px;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :global(.asv-capture-upload-btn:hover) {
+    background: rgba(72, 200, 255, 0.24);
+    border-color: rgba(72, 200, 255, 0.55);
+  }
+
+  /* Light-surface variant for Capture Brief card */
+  :global(.slide-card[data-surface-mode="light"] .asv-capture-brief),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .split-right .asv-capture-brief),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .mod-col.is-right .asv-capture-brief) {
+    background: rgba(255, 255, 255, 0.9);
+    border-color: rgba(2, 132, 199, 0.36);
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+  }
+
+  :global(.slide-card[data-surface-mode="light"] .asv-capture-badge),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .split-right .asv-capture-badge),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .mod-col.is-right .asv-capture-badge) {
+    background: rgba(2, 132, 199, 0.1);
+    border-color: rgba(2, 132, 199, 0.35);
+    color: #0369a1;
+  }
+
+  :global(.slide-card[data-surface-mode="light"] .asv-capture-goto),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .split-right .asv-capture-goto),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .mod-col.is-right .asv-capture-goto) {
+    background: rgba(2, 132, 199, 0.1);
+    border-color: rgba(2, 132, 199, 0.42);
+    color: #0369a1;
+  }
+
+  :global(.slide-card[data-surface-mode="light"] .asv-capture-goto:hover),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .split-right .asv-capture-goto:hover),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .mod-col.is-right .asv-capture-goto:hover) {
+    background: rgba(2, 132, 199, 0.18);
+    border-color: #0284c7;
+  }
+
+  :global(.slide-card[data-surface-mode="light"] .asv-capture-instruction),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .split-right .asv-capture-instruction),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .mod-col.is-right .asv-capture-instruction) {
+    color: #0f172a;
+  }
+
+  :global(.slide-card[data-surface-mode="light"] .asv-capture-hint),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .split-right .asv-capture-hint),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .mod-col.is-right .asv-capture-hint) {
+    color: #475569;
+  }
+
+  :global(.slide-card[data-surface-mode="light"] .asv-capture-upload-btn),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .split-right .asv-capture-upload-btn),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .mod-col.is-right .asv-capture-upload-btn) {
+    background: rgba(15, 23, 42, 0.06);
+    border-color: rgba(15, 23, 42, 0.18);
+    color: #0f172a;
+  }
+
+  :global(.slide-card[data-surface-mode="light"] .asv-capture-upload-btn:hover),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .split-right .asv-capture-upload-btn:hover),
+  :global(.slide-card[data-surface-mode="split-dark-light"] .mod-col.is-right .asv-capture-upload-btn:hover) {
+    background: rgba(2, 132, 199, 0.14);
+    border-color: rgba(2, 132, 199, 0.45);
+  }
+
+  .asv-capture-progress-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 9999px;
+    border: 1px solid rgba(248, 113, 113, 0.52);
+    background: rgba(239, 68, 68, 0.14);
+    color: #fecaca;
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .asv-capture-progress-btn:hover {
+    background: rgba(239, 68, 68, 0.24);
+    border-color: rgba(248, 113, 113, 0.8);
+  }
+
+  .asv-capture-progress-btn.is-complete {
+    border-color: rgba(52, 211, 153, 0.5);
+    background: rgba(52, 211, 153, 0.14);
+    color: #a7f3d0;
+  }
+
+  .asv-capture-progress-btn.is-complete:hover {
+    background: rgba(52, 211, 153, 0.22);
+    border-color: rgba(52, 211, 153, 0.75);
+  }
+
+  .asv-capture-progress-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
+    flex-shrink: 0;
+  }
+
+  .asv-capture-progress-btn.is-complete .asv-capture-progress-dot {
+    background: #34d399;
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.75);
+  }
+
+  .asv-capture-progress-next {
+    color: #fca5a5;
+    font-weight: 700;
+  }
+
+  @media print {
+    :global(.asv-capture-brief),
+    :global(.asv-img-upload-pill) {
+      display: none !important;
+    }
   }
 
   :global(.split-img-placeholder) {
@@ -1736,22 +2961,22 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
     }
   }
 
-  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-title,
-  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-body,
-  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-bullet-list li {
-    animation: cbSlideRise 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  .stage-viewport .slide-card.is-active .slide-title,
+  .stage-viewport .slide-card.is-active .slide-body,
+  .stage-viewport .slide-card.is-active .slide-bullet-list li {
+    animation: cbSlideRise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
-  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-body {
-    animation-delay: 45ms;
+  .stage-viewport .slide-card.is-active .slide-body {
+    animation-delay: 55ms;
   }
 
-  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-bullet-list li:nth-child(2) {
-    animation-delay: 65ms;
+  .stage-viewport .slide-card.is-active .slide-bullet-list li:nth-child(2) {
+    animation-delay: 85ms;
   }
 
-  .viewer-shell[data-edit-mode="false"] .slide-card.is-active .slide-bullet-list li:nth-child(3) {
-    animation-delay: 105ms;
+  .stage-viewport .slide-card.is-active .slide-bullet-list li:nth-child(3) {
+    animation-delay: 120ms;
   }
 
   @media print {
@@ -1766,5 +2991,83 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
       animation: none !important;
       transition: none !important;
     }
+  }
+
+  /* 1-Click Layout Switcher Dropdown */
+  .asv-layout-dropdown {
+    position: relative;
+  }
+
+  .asv-layout-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(72, 200, 255, 0.32);
+    color: #e2e8f0;
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 0.72rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 160ms ease, background 160ms ease;
+  }
+
+  .asv-layout-trigger strong {
+    color: #48c8ff;
+    font-weight: 700;
+  }
+
+  .asv-layout-trigger:hover {
+    border-color: rgba(72, 200, 255, 0.65);
+    background: rgba(15, 23, 42, 0.94);
+  }
+
+  .asv-layout-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 40;
+    width: 260px;
+    padding: 8px;
+    border-radius: 12px;
+    background: rgba(7, 13, 27, 0.96);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(72, 200, 255, 0.28);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .asv-layout-menu[hidden] {
+    display: none !important;
+  }
+
+  .asv-layout-opt {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #cbd5e1;
+    border-radius: 7px;
+    padding: 6px 8px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .asv-layout-opt:hover {
+    background: rgba(72, 200, 255, 0.14);
+    border-color: rgba(72, 200, 255, 0.35);
+    color: #ffffff;
+  }
+
+  .asv-layout-opt.is-active {
+    background: rgba(72, 200, 255, 0.22);
+    border-color: var(--color-brand-cyan);
+    color: var(--color-brand-cyan);
   }
 </style>

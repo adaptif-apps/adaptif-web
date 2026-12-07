@@ -1,0 +1,892 @@
+---
+import type { AcademySettings } from "../lib/academyDb";
+
+interface Props {
+  initialSettings: AcademySettings;
+}
+
+const { initialSettings } = Astro.props;
+
+const QUICK_NICHES = [
+  "AI Ad Creative & UGC",
+  "AI Product Photography",
+  "Branding & Design Systems",
+  "E-commerce CRO & Funnels",
+  "AI Workflows & Automation"
+];
+---
+
+<section class="trf-shell" id="acd-trend-finder" aria-label="Course Trend Finder">
+  <div class="trf-header-card">
+    <div class="trf-header-top">
+      <div>
+        <span class="trf-kicker">Market Intelligence Radar</span>
+        <h2 class="trf-heading">Course &amp; Guide Trend Finder</h2>
+        <p class="trf-sub">
+          Research live bestsellers, high-velocity tutorials, and creator-economy hits in your industry, then send any winning topic straight to the AI Generator.
+        </p>
+      </div>
+      <div class="trf-lang-toggle" role="group" aria-label="Output language">
+        <button type="button" class="trf-lang-btn" data-trend-lang="es">ES</button>
+        <button type="button" class="trf-lang-btn is-active" data-trend-lang="en">EN</button>
+      </div>
+    </div>
+
+    <div class="trf-search-row">
+      <div class="trf-input-wrap">
+        <svg class="trf-input-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
+        <input
+          type="text"
+          id="trend-niche-input"
+          class="trf-input"
+          placeholder="e.g. AI Creative Production for E-commerce Brands..."
+          value="AI Ad Creative & UGC"
+        />
+      </div>
+      <button type="button" class="trf-search-btn" id="btn-search-trends">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2v4" />
+          <path d="m16.2 7.8 2.9-2.9" />
+          <path d="M18 12h4" />
+          <path d="m16.2 16.2 2.9 2.9" />
+          <path d="M12 18v4" />
+          <path d="m4.9 19.1 2.9-2.9" />
+          <path d="M2 12h4" />
+          <path d="m4.9 4.9 2.9 2.9" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+        <span id="btn-search-trends-label">Search Market Trends</span>
+      </button>
+    </div>
+
+    <div class="trf-controls-row">
+      <div class="trf-chips-group" aria-label="Quick industry niches">
+        <span class="trf-group-label">Niches:</span>
+        {QUICK_NICHES.map((niche) => (
+          <button type="button" class="trf-niche-chip" data-trend-niche={niche}>
+            {niche}
+          </button>
+        ))}
+      </div>
+
+      <div class="trf-platform-group" role="group" aria-label="Platform signal focus">
+        <button type="button" class="trf-platform-btn is-active" data-trend-platform="all">All Signals</button>
+        <button type="button" class="trf-platform-btn" data-trend-platform="udemy">Udemy &amp; Coursera</button>
+        <button type="button" class="trf-platform-btn" data-trend-platform="creator">Gumroad &amp; Creators</button>
+        <button type="button" class="trf-platform-btn" data-trend-platform="youtube">YouTube Velocity</button>
+      </div>
+    </div>
+
+    {!initialSettings.hasAiApiKey && (
+      <p class="trf-warning">
+        No AI API Key configured yet. Add your Gemini or OpenAI key in Studio Preferences to run live web trend searches.
+      </p>
+    )}
+    <p class="trf-error" id="trend-error" hidden></p>
+  </div>
+
+  <div class="trf-loading" id="trend-loading" hidden>
+    <div class="trf-spinner" aria-hidden="true"></div>
+    <div>
+      <strong>Scanning live market signals...</strong>
+      <p>Checking bestsellers, creator products, and trending tutorials in your niche.</p>
+    </div>
+  </div>
+
+  <div class="trf-results-wrap" id="trend-results-wrap" hidden>
+    <div class="trf-summary-card" id="trend-summary-card">
+      <div class="trf-summary-head">
+        <span class="trf-summary-badge" id="trend-provider-badge">Live Web Search</span>
+        <span class="trf-summary-count" id="trend-count-badge">0 opportunities</span>
+      </div>
+      <p class="trf-summary-text" id="trend-market-summary"></p>
+      <div class="trf-sources-list" id="trend-sources-wrap" hidden></div>
+    </div>
+
+    <div class="trf-grid" id="trend-results-grid"></div>
+  </div>
+
+  <div class="trf-empty-state" id="trend-empty-state">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 3v18h18" />
+      <path d="m19 9-5 5-4-4-3 3" />
+    </svg>
+    <h3>Discover what your market is buying right now</h3>
+    <p>Pick a niche above or type any topic to uncover 6 validated course angles with live online sources.</p>
+  </div>
+</section>
+
+<script>
+  (() => {
+    const nicheInput = document.getElementById("trend-niche-input") as HTMLInputElement | null;
+    const searchBtn = document.getElementById("btn-search-trends") as HTMLButtonElement | null;
+    const searchBtnLabel = document.getElementById("btn-search-trends-label");
+    const errorEl = document.getElementById("trend-error");
+    const loadingEl = document.getElementById("trend-loading");
+    const emptyEl = document.getElementById("trend-empty-state");
+    const resultsWrap = document.getElementById("trend-results-wrap");
+    const summaryTextEl = document.getElementById("trend-market-summary");
+    const providerBadgeEl = document.getElementById("trend-provider-badge");
+    const countBadgeEl = document.getElementById("trend-count-badge");
+    const sourcesWrap = document.getElementById("trend-sources-wrap");
+    const gridEl = document.getElementById("trend-results-grid");
+
+    let activePlatform = "all";
+    let activeLanguage = "en";
+
+    function getActiveKind(): "course" | "guide" {
+      const activeKindBtn = document.querySelector<HTMLButtonElement>("[data-cb-kind].is-active");
+      return activeKindBtn?.dataset.cbKind === "guide" ? "guide" : "course";
+    }
+
+    document.querySelectorAll<HTMLButtonElement>("[data-trend-niche]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        if (nicheInput) {
+          nicheInput.value = chip.dataset.trendNiche || "";
+          nicheInput.focus();
+        }
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-trend-platform]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activePlatform = btn.dataset.trendPlatform || "all";
+        document.querySelectorAll<HTMLButtonElement>("[data-trend-platform]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-trend-lang]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeLanguage = btn.dataset.trendLang === "en" ? "en" : "es";
+        document.querySelectorAll<HTMLButtonElement>("[data-trend-lang]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+      });
+    });
+
+    function escapeHtml(str: string): string {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderResults(data: any) {
+      if (!resultsWrap || !gridEl) return;
+      const trends = Array.isArray(data?.trends) ? data.trends : [];
+      const sources = Array.isArray(data?.groundingSources) ? data.groundingSources : [];
+
+      if (summaryTextEl) {
+        summaryTextEl.textContent = data?.marketSummary || "Live market opportunities identified.";
+      }
+      if (providerBadgeEl) {
+        providerBadgeEl.textContent =
+          data?.provider === "openai"
+            ? "Adaptif Scraper + OpenAI"
+            : data?.provider === "gemini"
+              ? "Adaptif Scraper + Gemini"
+              : "Adaptif Web Scraper";
+      }
+      if (countBadgeEl) {
+        countBadgeEl.textContent = `${trends.length} ${trends.length === 1 ? "opportunity" : "opportunities"}`;
+      }
+
+      if (sourcesWrap) {
+        if (sources.length > 0) {
+          sourcesWrap.hidden = false;
+          sourcesWrap.innerHTML =
+            `<span class="trf-sources-label">Sources:</span>` +
+            sources
+              .slice(0, 6)
+              .map(
+                (s: any) =>
+                  `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" class="trf-source-pill">${escapeHtml(s.title)}</a>`
+              )
+              .join("");
+        } else {
+          sourcesWrap.hidden = true;
+          sourcesWrap.innerHTML = "";
+        }
+      }
+
+      gridEl.innerHTML = "";
+      trends.forEach((trend: any, idx: number) => {
+        const card = document.createElement("article");
+        card.className = "trf-card";
+
+        const modulesHtml = Array.isArray(trend.keyModules)
+          ? trend.keyModules
+              .slice(0, 4)
+              .map((m: string) => `<span class="trf-module-pill">${escapeHtml(m)}</span>`)
+              .join("")
+          : "";
+
+        const refsHtml =
+          Array.isArray(trend.referenceUrls) && trend.referenceUrls.length > 0
+            ? `<div class="trf-card-refs">${trend.referenceUrls
+                .map((u: string) => {
+                  let host = u;
+                  try {
+                    host = new URL(u).hostname.replace(/^www\./, "");
+                  } catch {}
+                  return `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" class="trf-ref-link">${escapeHtml(host)}</a>`;
+                })
+                .join("")}</div>`
+            : "";
+
+        card.innerHTML = `
+          <div class="trf-card-top">
+            <span class="trf-signal-badge">${escapeHtml(trend.demandSignal || "Trending")}</span>
+            <span class="trf-price-pill">${escapeHtml(trend.suggestedPrice || "$99")}</span>
+          </div>
+          <h3 class="trf-card-title">${escapeHtml(trend.title || "Untitled Opportunity")}</h3>
+          <p class="trf-card-angle">${escapeHtml(trend.angle || "")}</p>
+          <p class="trf-card-why">${escapeHtml(trend.whyTrending || "")}</p>
+          <div class="trf-card-meta">
+            <span class="trf-meta-pill">${escapeHtml(trend.platformFocus || "Web")}</span>
+            ${trend.targetAudience ? `<span class="trf-meta-audience">${escapeHtml(trend.targetAudience)}</span>` : ""}
+          </div>
+          ${modulesHtml ? `<div class="trf-card-modules">${modulesHtml}</div>` : ""}
+          ${refsHtml}
+          <div class="trf-card-foot">
+            <button type="button" class="trf-use-btn" data-use-trend-idx="${idx}">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l1.9 5.8L20 10.7l-5.2 3.3L16.5 20 12 16.6 7.5 20l1.7-6-5.2-3.3 6.1-1.9L12 3z" />
+              </svg>
+              <span>Use for Course</span>
+            </button>
+          </div>
+        `;
+
+        const useBtn = card.querySelector<HTMLButtonElement>("[data-use-trend-idx]");
+        useBtn?.addEventListener("click", () => {
+          window.dispatchEvent(
+            new CustomEvent("academy:use-trend", {
+              detail: {
+                trend,
+                kind: getActiveKind()
+              }
+            })
+          );
+        });
+
+        gridEl.appendChild(card);
+      });
+
+      resultsWrap.hidden = false;
+    }
+
+    async function runTrendSearch() {
+      const niche = nicheInput?.value.trim() || "";
+      if (!niche) {
+        if (errorEl) {
+          errorEl.textContent = "Please enter a niche or topic to search.";
+          errorEl.hidden = false;
+        }
+        return;
+      }
+
+      if (errorEl) errorEl.hidden = true;
+      if (emptyEl) emptyEl.hidden = true;
+      if (resultsWrap) resultsWrap.hidden = true;
+      if (loadingEl) loadingEl.hidden = false;
+      if (searchBtn) searchBtn.disabled = true;
+      if (searchBtnLabel) searchBtnLabel.textContent = "Searching...";
+
+      try {
+        const res = await fetch("/api/academy/trends", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            niche,
+            platform: activePlatform,
+            kind: getActiveKind(),
+            language: activeLanguage
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || "Trend search failed");
+        }
+        renderResults(data);
+      } catch (err: any) {
+        if (errorEl) {
+          errorEl.textContent = err?.message || "Could not fetch market trends.";
+          errorEl.hidden = false;
+        }
+        if (emptyEl) emptyEl.hidden = false;
+      } finally {
+        if (loadingEl) loadingEl.hidden = true;
+        if (searchBtn) searchBtn.disabled = false;
+        if (searchBtnLabel) searchBtnLabel.textContent = "Search Market Trends";
+      }
+    }
+
+    searchBtn?.addEventListener("click", runTrendSearch);
+    nicheInput?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runTrendSearch();
+      }
+    });
+  })();
+</script>
+
+<style>
+  .trf-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 4px 0 24px;
+  }
+
+  .trf-shell [hidden] {
+    display: none !important;
+  }
+
+  .trf-header-card {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 16px;
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .trf-header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .trf-kicker {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #00e5ff;
+    margin-bottom: 4px;
+  }
+
+  .trf-heading {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 600;
+    color: #f4f7fb;
+  }
+
+  .trf-sub {
+    margin: 5px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: rgba(235, 242, 252, 0.68);
+    max-width: 720px;
+  }
+
+  .trf-lang-toggle {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 9px;
+    padding: 3px;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+
+  .trf-lang-btn {
+    border: none;
+    background: transparent;
+    color: rgba(235, 242, 252, 0.62);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .trf-lang-btn.is-active {
+    background: rgba(0, 229, 255, 0.16);
+    color: #00e5ff;
+  }
+
+  .trf-search-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .trf-input-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .trf-input-ico {
+    position: absolute;
+    left: 13px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 16px;
+    height: 16px;
+    color: rgba(235, 242, 252, 0.45);
+    pointer-events: none;
+  }
+
+  .trf-input {
+    width: 100%;
+    background: rgba(6, 10, 18, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    padding: 11px 14px 11px 38px;
+    color: #f4f7fb;
+    font-size: 13.5px;
+    outline: none;
+    transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .trf-input:focus {
+    border-color: rgba(0, 229, 255, 0.55);
+    box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.12);
+  }
+
+  .trf-search-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #00e5ff;
+    color: #020810;
+    border: none;
+    border-radius: 10px;
+    padding: 11px 18px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .trf-search-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px rgba(0, 229, 255, 0.25);
+  }
+
+  .trf-search-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  .trf-controls-row {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .trf-chips-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .trf-group-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: rgba(235, 242, 252, 0.52);
+    margin-right: 2px;
+  }
+
+  .trf-niche-chip {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(235, 242, 252, 0.82);
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .trf-niche-chip:hover {
+    background: rgba(0, 229, 255, 0.1);
+    border-color: rgba(0, 229, 255, 0.35);
+    color: #f4f7fb;
+  }
+
+  .trf-platform-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .trf-platform-btn {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(235, 242, 252, 0.65);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .trf-platform-btn.is-active {
+    background: rgba(0, 229, 255, 0.14);
+    border-color: rgba(0, 229, 255, 0.45);
+    color: #00e5ff;
+  }
+
+  .trf-warning {
+    margin: 0;
+    font-size: 12.5px;
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.08);
+    border: 1px solid rgba(251, 191, 36, 0.25);
+    border-radius: 8px;
+    padding: 9px 12px;
+  }
+
+  .trf-error {
+    margin: 0;
+    font-size: 12.5px;
+    color: #f87171;
+    background: rgba(248, 113, 113, 0.08);
+    border: 1px solid rgba(248, 113, 113, 0.25);
+    border-radius: 8px;
+    padding: 9px 12px;
+  }
+
+  .trf-loading {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: rgba(0, 229, 255, 0.05);
+    border: 1px solid rgba(0, 229, 255, 0.22);
+    border-radius: 14px;
+    padding: 18px 20px;
+    color: #f4f7fb;
+  }
+
+  .trf-loading strong {
+    display: block;
+    font-size: 14px;
+  }
+
+  .trf-loading p {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: rgba(235, 242, 252, 0.65);
+  }
+
+  .trf-spinner {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(0, 229, 255, 0.2);
+    border-top-color: #00e5ff;
+    animation: trf-spin 0.8s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes trf-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .trf-results-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .trf-summary-card {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .trf-summary-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .trf-summary-badge {
+    font-size: 11px;
+    font-weight: 700;
+    color: #00e5ff;
+    background: rgba(0, 229, 255, 0.12);
+    border: 1px solid rgba(0, 229, 255, 0.28);
+    border-radius: 999px;
+    padding: 3px 10px;
+    white-space: nowrap;
+  }
+
+  .trf-summary-count {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(235, 242, 252, 0.65);
+    white-space: nowrap;
+  }
+
+  .trf-summary-text {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: rgba(235, 242, 252, 0.85);
+  }
+
+  .trf-sources-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .trf-sources-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(235, 242, 252, 0.5);
+  }
+
+  :global(.trf-source-pill) {
+    font-size: 11px;
+    color: rgba(235, 242, 252, 0.78);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    padding: 3px 8px;
+    text-decoration: none;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: border-color 160ms ease, color 160ms ease;
+  }
+
+  :global(.trf-source-pill:hover) {
+    border-color: rgba(0, 229, 255, 0.45);
+    color: #00e5ff;
+  }
+
+  .trf-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 14px;
+  }
+
+  :global(.trf-card) {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    overflow: hidden;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :global(.trf-card:hover) {
+    transform: translateY(-2px);
+    border-color: rgba(0, 229, 255, 0.3);
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  :global(.trf-card-top) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  :global(.trf-signal-badge) {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #00e5ff;
+    background: rgba(0, 229, 255, 0.12);
+    border: 1px solid rgba(0, 229, 255, 0.25);
+    border-radius: 999px;
+    padding: 3px 9px;
+    white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  :global(.trf-price-pill) {
+    font-size: 11px;
+    font-weight: 700;
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.07);
+    border-radius: 999px;
+    padding: 3px 9px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  :global(.trf-card-title) {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #f4f7fb;
+  }
+
+  :global(.trf-card-angle) {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.45;
+    color: rgba(0, 229, 255, 0.88);
+  }
+
+  :global(.trf-card-why) {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: rgba(235, 242, 252, 0.7);
+  }
+
+  :global(.trf-card-meta) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  :global(.trf-meta-pill) {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(235, 242, 252, 0.85);
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 6px;
+    padding: 3px 8px;
+    white-space: nowrap;
+  }
+
+  :global(.trf-meta-audience) {
+    font-size: 11.5px;
+    color: rgba(235, 242, 252, 0.56);
+  }
+
+  :global(.trf-card-modules) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  :global(.trf-module-pill) {
+    font-size: 11px;
+    color: rgba(235, 242, 252, 0.78);
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    padding: 3px 8px;
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  :global(.trf-card-refs) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  :global(.trf-ref-link) {
+    font-size: 11px;
+    color: #7dd3fc;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    white-space: nowrap;
+  }
+
+  :global(.trf-card-foot) {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  :global(.trf-use-btn) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(0, 229, 255, 0.14);
+    border: 1px solid rgba(0, 229, 255, 0.35);
+    color: #00e5ff;
+    border-radius: 8px;
+    padding: 7px 13px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :global(.trf-use-btn:hover) {
+    background: #00e5ff;
+    color: #020810;
+    transform: translateY(-1px);
+  }
+
+  .trf-empty-state {
+    border: 1px dashed rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    padding: 36px 20px;
+    text-align: center;
+    color: rgba(235, 242, 252, 0.62);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .trf-empty-state h3 {
+    margin: 4px 0 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: #f4f7fb;
+  }
+
+  .trf-empty-state p {
+    margin: 0;
+    font-size: 13px;
+    max-width: 460px;
+  }
+
+  @media (max-width: 720px) {
+    .trf-search-row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+</style>

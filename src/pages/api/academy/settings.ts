@@ -52,7 +52,18 @@ export const PUT: APIRoute = async ({ request }) => {
         body?.aiProvider === "openai" || body?.aiProvider === "gemini"
           ? body.aiProvider
           : undefined,
-      aiApiKey: typeof body?.aiApiKey === "string" ? body.aiApiKey : undefined
+      aiApiKey: typeof body?.aiApiKey === "string" ? body.aiApiKey : undefined,
+      slideThemeConfig:
+        body?.slideThemeConfig && typeof body.slideThemeConfig === "object"
+          ? body.slideThemeConfig
+          : undefined,
+      defaultFunnelOrder: Array.isArray(body?.defaultFunnelOrder)
+        ? body.defaultFunnelOrder
+        : undefined,
+      defaultFunnelVisibility:
+        body?.defaultFunnelVisibility && typeof body.defaultFunnelVisibility === "object"
+          ? body.defaultFunnelVisibility
+          : undefined
     });
 
     return new Response(JSON.stringify({ settings }), {

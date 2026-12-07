@@ -11,6 +11,7 @@ import {
   type PaymentSettings
 } from "../lib/paymentDb";
 import AcademyGeneratorModal from "./AcademyGeneratorModal.astro";
+import AcademyTrendFinder from "./AcademyTrendFinder.astro";
 import StudioHeader from "./StudioHeader.astro";
 import StudioUpsellPanel from "./StudioUpsellPanel.astro";
 
@@ -71,14 +72,6 @@ try {
 
     <!-- Right Unified Editor Pane -->
     <section class="acd-editor-shell-card" aria-label="Academy item editor">
-      {standalone && (
-        <StudioHeader eyebrow="CMS" title="Courses" titleId="acd-module-title" actionsId="acd-header-actions">
-          <Fragment slot="actions">
-            <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-new-guide">+ New Guide</button>
-            <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-new-course">+ New Course</button>
-          </Fragment>
-        </StudioHeader>
-      )}
       <div class="acd-editor-topbar" id="acd-item-title-bar" hidden>
         <div class="acd-title-group">
           <input
@@ -92,30 +85,30 @@ try {
         </div>
 
         <div class="acd-item-actions" id="acd-item-actions">
-          <div class="cms-header-dropdown" id="acd-edit-dropdown">
+          <div class="cms-header-dropdown" id="acd-page-dropdown">
             <button type="button" class="cms-btn cms-dropdown-trigger" aria-expanded="false">
-              Edit ▾
+              Page ▾
             </button>
             <div class="cms-dropdown-menu" hidden>
               <a href="#" target="_blank" rel="noopener noreferrer" id="acd-edit-content" class="cms-dropdown-item">
-                Edit Content ↗
+                Edit ↗
               </a>
-              <a href="#" target="_blank" rel="noopener noreferrer" id="acd-edit-slides" class="cms-dropdown-item">
-                Edit PDF / Slides ↗
+              <a href="#" target="_blank" rel="noopener noreferrer" id="acd-preview-landing" class="cms-dropdown-item">
+                Preview ↗
               </a>
             </div>
           </div>
 
-          <div class="cms-header-dropdown" id="acd-preview-dropdown">
+          <div class="cms-header-dropdown" id="acd-slides-dropdown">
             <button type="button" class="cms-btn cms-dropdown-trigger" aria-expanded="false">
-              Preview ▾
+              Slides ▾
             </button>
             <div class="cms-dropdown-menu" hidden>
-              <a href="#" target="_blank" rel="noopener noreferrer" id="acd-preview-landing" class="cms-dropdown-item">
-                Preview Landing ↗
+              <a href="#" target="_blank" rel="noopener noreferrer" id="acd-edit-slides" class="cms-dropdown-item">
+                Edit ↗
               </a>
               <a href="#" target="_blank" rel="noopener noreferrer" id="acd-preview-slides" class="cms-dropdown-item">
-                Preview Slides / PDF ↗
+                Preview ↗
               </a>
             </div>
           </div>
@@ -131,6 +124,9 @@ try {
         </button>
         <button type="button" class="cms-tab-btn" data-acd-tab="generator" role="tab" aria-selected="false">
           AI Generator
+        </button>
+        <button type="button" class="cms-tab-btn" data-acd-tab="trends" role="tab" aria-selected="false">
+          Trend Finder
         </button>
         <button type="button" class="cms-tab-btn" data-acd-tab="upselling" role="tab" aria-selected="false">
           Upselling
@@ -266,39 +262,6 @@ try {
                   <input type="url" id="gen-tool-url" placeholder="https://..." />
                 </label>
               </div>
-
-              <div class="cb-preset-section" style="margin-top: 18px;">
-                <div class="acd-label-row" style="margin-bottom: 10px;">
-                  <span>Branding &amp; Template Preset</span>
-                  <span class="acd-tip-wrap">
-                    <button type="button" class="acd-tip-btn" aria-label="Branding Preset info">?</button>
-                    <span class="acd-tip-box" role="tooltip">
-                      Applies consistent visual branding across the course promotional landing page, interactive slide viewer, and PDF export.
-                    </span>
-                  </span>
-                </div>
-                <input type="hidden" id="acd-theme-preset" value="obsidian-editorial" />
-                <div class="cb-preset-grid" id="acd-theme-preset-grid">
-                  {COURSE_THEME_PRESETS.map((preset) => (
-                    <button
-                      type="button"
-                      class="cb-preset-card"
-                      data-theme-preset={preset.id}
-                      aria-pressed="false"
-                    >
-                      <span class="cb-preset-swatches" aria-hidden="true">
-                        <span class="cb-swatch" style={`background:${preset.bg};`}></span>
-                        <span class="cb-swatch" style={`background:${preset.surface};`}></span>
-                        <span class="cb-swatch" style={`background:${preset.accent};`}></span>
-                      </span>
-                      <span class="cb-preset-meta">
-                        <strong class="cb-preset-name">{preset.name}</strong>
-                        <span class="cb-preset-tagline">{preset.tagline}</span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
 
             <div class="acd-form-grid" style="margin-top: 16px;">
@@ -341,7 +304,12 @@ try {
         <AcademyGeneratorModal initialSettings={initialSettings} />
       </div>
 
-      <!-- Tab 3: Upselling -->
+      <!-- Tab 3: Trend Finder -->
+      <div class="acd-tab-pane" id="acd-tab-trends" aria-label="Course Trend Finder" hidden>
+        <AcademyTrendFinder initialSettings={initialSettings} />
+      </div>
+
+      <!-- Tab 4: Upselling -->
       <div class="acd-tab-pane" id="acd-tab-upselling" aria-label="Upselling configuration" hidden>
         <StudioUpsellPanel prefix="acd" allowGuide={false} showPlacement={false} />
       </div>
@@ -1164,7 +1132,7 @@ try {
       renderEditor();
     });
 
-    function switchAcdTab(tab: "settings" | "generator" | "upselling") {
+    function switchAcdTab(tab: "settings" | "generator" | "trends" | "upselling") {
       document.querySelectorAll<HTMLButtonElement>("[data-acd-tab]").forEach((btn) => {
         const active = btn.dataset.acdTab === tab;
         btn.classList.toggle("is-active", active);
@@ -1172,16 +1140,49 @@ try {
       });
       const settingsPanel = document.getElementById("acd-tab-settings");
       const genPanel = document.getElementById("acd-tab-generator");
+      const trendsPanel = document.getElementById("acd-tab-trends");
       const upsellPanel = document.getElementById("acd-tab-upselling");
       if (settingsPanel) settingsPanel.hidden = tab !== "settings";
       if (genPanel) genPanel.hidden = tab !== "generator";
+      if (trendsPanel) trendsPanel.hidden = tab !== "trends";
       if (upsellPanel) upsellPanel.hidden = tab !== "upselling";
     }
 
     document.querySelectorAll<HTMLButtonElement>("[data-acd-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        switchAcdTab((btn.dataset.acdTab as "settings" | "generator" | "upselling") || "settings");
+        switchAcdTab((btn.dataset.acdTab as "settings" | "generator" | "trends" | "upselling") || "settings");
       });
+    });
+
+    window.addEventListener("academy:use-trend", (ev: any) => {
+      const trend = ev?.detail?.trend;
+      if (!trend) return;
+      const linksEl = document.getElementById("gen-links") as HTMLTextAreaElement | null;
+      const notesEl = document.getElementById("gen-manual-notes") as HTMLTextAreaElement | null;
+      const enrichEl = document.getElementById("gen-enrich-selected") as HTMLInputElement | null;
+
+      if (enrichEl) {
+        enrichEl.checked = false;
+      }
+      if (linksEl && Array.isArray(trend.referenceUrls)) {
+        linksEl.value = trend.referenceUrls.join("\n");
+      }
+      if (notesEl) {
+        const modulesList = Array.isArray(trend.keyModules) && trend.keyModules.length > 0
+          ? `\n\nKey Modules to Cover:\n- ${trend.keyModules.join("\n- ")}`
+          : "";
+        notesEl.value = [
+          `Course Title Idea: ${trend.title || ""}`,
+          trend.angle ? `Positioning Angle: ${trend.angle}` : "",
+          trend.targetAudience ? `Target Audience: ${trend.targetAudience}` : "",
+          trend.suggestedPrice ? `Suggested Price Tier: ${trend.suggestedPrice}` : "",
+          trend.whyTrending ? `Market Demand Signal: ${trend.whyTrending}` : ""
+        ]
+          .filter(Boolean)
+          .join("\n") + modulesList;
+      }
+      switchAcdTab("generator");
+      notesEl?.focus();
     });
 
     // Header dropdowns (Edit / Preview)
@@ -1228,8 +1229,8 @@ try {
       const titleBarEl = document.getElementById("acd-item-title-bar");
       const itemTitleInput = el("acd-item-title-input") as HTMLInputElement | null;
       const statusBadgeEl = document.getElementById("acd-item-status-badge");
-      const editDd = document.getElementById("acd-edit-dropdown");
-      const previewDd = document.getElementById("acd-preview-dropdown");
+      const editDd = document.getElementById("acd-page-dropdown");
+      const previewDd = document.getElementById("acd-slides-dropdown");
       const delBtn = document.getElementById("btn-delete-acd-item");
       const saveBtn = document.getElementById("btn-save-acd-item");
       const dividerEl = document.getElementById("acd-actions-divider");
@@ -1330,7 +1331,7 @@ try {
         editSlidesLink.href = `/academy/${baseFolder}/${item.slug}/slides?edit=1`;
         editSlidesLink.hidden = false;
       }
-      if (landingPreview) landingPreview.href = `/academy/${baseFolder}/${item.slug}`;
+      if (landingPreview) landingPreview.href = `/academy/${baseFolder}/${item.slug}?preview=1`;
       if (slidesPreview) slidesPreview.href = `/academy/${baseFolder}/${item.slug}/slides?preview=1`;
 
       const pdfStatusEl = document.getElementById("acd-custom-pdf-status");
@@ -1369,14 +1370,6 @@ try {
       }
 
       toggleKindAndStatusUI(item.kind);
-      const activePreset = item.landingData?.themePreset || "obsidian-editorial";
-      const presetInput = document.getElementById("acd-theme-preset") as HTMLInputElement | null;
-      if (presetInput) presetInput.value = activePreset;
-      document.querySelectorAll<HTMLButtonElement>("#acd-theme-preset-grid .cb-preset-card").forEach((card) => {
-        const isSelected = card.dataset.themePreset === activePreset;
-        card.classList.toggle("is-selected", isSelected);
-        card.setAttribute("aria-pressed", isSelected ? "true" : "false");
-      });
       syncUpsellCatalog();
       acdUpsellCtrl.setContext(
         item.kind === "course" ? "course" : "guide",
@@ -1536,20 +1529,6 @@ try {
       document.getElementById(id)?.addEventListener("change", () => setDirty(true));
     });
 
-    document.querySelectorAll<HTMLButtonElement>("#acd-theme-preset-grid .cb-preset-card").forEach((card) => {
-      card.addEventListener("click", () => {
-        const nextPreset = card.dataset.themePreset || "obsidian-editorial";
-        const presetInput = document.getElementById("acd-theme-preset") as HTMLInputElement | null;
-        if (presetInput) presetInput.value = nextPreset;
-        document.querySelectorAll<HTMLButtonElement>("#acd-theme-preset-grid .cb-preset-card").forEach((c) => {
-          const isSelected = c === card;
-          c.classList.toggle("is-selected", isSelected);
-          c.setAttribute("aria-pressed", isSelected ? "true" : "false");
-        });
-        setDirty(true);
-      });
-    });
-
     formEl?.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!selectedId) return;
@@ -1563,7 +1542,7 @@ try {
 
         const nextLandingData = {
           ...(item.landingData || {}),
-          themePreset: (genVal("acd-theme-preset") || item.landingData?.themePreset || "obsidian-editorial") as any,
+          themePreset: (item.landingData?.themePreset || "obsidian-editorial") as any,
           upsell: acdUpsellCtrl.getConfig()
         };
         if (pendingCustomPdfUrl === null) {

@@ -5,17 +5,150 @@ import type { UpsellConfig } from "./upsell";
 export type AcademyKind = "guide" | "course";
 export type AcademyStatus = "draft" | "published" | "scheduled";
 export type CourseAccessMode = "stripe_webhook" | "checkout_redirect" | "open";
-export type SlideLayout = "cover" | "split" | "bullets" | "grid" | "quote" | "cta";
+export type SlideLayout =
+  | "cover"
+  | "split"
+  | "bullets"
+  | "grid"
+  | "quote"
+  | "cta"
+  | "timeline"
+  | "comparison"
+  | "prompt-recipe"
+  | "stat-hero"
+  | "checklist"
+  | "diagram"
+  | "venn"
+  | "chapter"
+  | "pillars"
+  | "spread"
+  | "index"
+  | "chart"
+  | "funnel"
+  | "radar";
+
+export const SLIDE_LAYOUTS: readonly SlideLayout[] = [
+  "cover",
+  "split",
+  "bullets",
+  "grid",
+  "quote",
+  "cta",
+  "timeline",
+  "comparison",
+  "prompt-recipe",
+  "stat-hero",
+  "checklist",
+  "diagram",
+  "venn",
+  "chapter",
+  "pillars",
+  "spread",
+  "index",
+  "chart",
+  "funnel",
+  "radar"
+] as const;
+
+export type SlideSurfaceMode = "dark" | "light" | "split-light-dark" | "split-dark-light";
+
+export type SlideThreeOverride = "auto" | "velocity" | "discovery" | "flow" | "structure" | "none";
+
+export type SlideUiMockupArchetype =
+  | "settings-panel"
+  | "chat-workspace"
+  | "node-workflow"
+  | "prompt-workbench"
+  | "table-dashboard"
+  | "creative-spaces"
+  | "video-storyboard";
+
+export interface SlideUiMockupItem {
+  label: string;
+  value?: string;
+  hint?: string;
+  badge?: string;
+  enabled?: boolean;
+  highlight?: boolean;
+}
+
+export interface SlideUiMockup {
+  archetype: SlideUiMockupArchetype;
+  appTitle: string;
+  activeNav?: string;
+  navItems?: string[];
+  spotlightLabel?: string;
+  items: SlideUiMockupItem[];
+}
+
+export const SLIDE_UI_MOCKUP_ARCHETYPES: readonly SlideUiMockupArchetype[] = [
+  "settings-panel",
+  "chat-workspace",
+  "node-workflow",
+  "prompt-workbench",
+  "table-dashboard",
+  "creative-spaces",
+  "video-storyboard"
+] as const;
+
+export const SLIDE_THREE_OVERRIDES: readonly SlideThreeOverride[] = [
+  "auto",
+  "velocity",
+  "discovery",
+  "flow",
+  "structure",
+  "none"
+] as const;
+
+export type SlideSlotType =
+  | "prose"
+  | "hairline-list"
+  | "kpi"
+  | "venn"
+  | "image"
+  | "prompt-box"
+  | "checklist"
+  | "chart"
+  | "funnel"
+  | "radar";
+
+export const SLIDE_SURFACE_MODES: readonly SlideSurfaceMode[] = [
+  "dark",
+  "light",
+  "split-light-dark",
+  "split-dark-light"
+] as const;
+
+export const SLIDE_SLOT_TYPES: readonly SlideSlotType[] = [
+  "prose",
+  "hairline-list",
+  "kpi",
+  "venn",
+  "image",
+  "prompt-box",
+  "checklist",
+  "chart",
+  "funnel",
+  "radar"
+] as const;
 
 export interface AcademySlide {
   id: string;
   layout: SlideLayout;
+  surfaceMode?: SlideSurfaceMode;
+  threePreset?: SlideThreeOverride;
+  threeSeed?: string;
+  leftSlot?: SlideSlotType;
+  rightSlot?: SlideSlotType;
   eyebrow: string;
   title: string;
   body: string;
   bullets: string[];
   image?: string;
   imagePlaceholder?: string;
+  captureInstruction?: string;
+  captureUrl?: string;
+  uiMockup?: SlideUiMockup;
   callout?: string;
   narrationCue?: string;
 }
@@ -52,6 +185,24 @@ export const FUNNEL_BLOCKS: { key: FunnelBlockKey; label: string; desc: string }
   { key: "closingCta", label: "Closing Offer Banner", desc: "Final conversion card & checklist" },
   { key: "faq", label: "FAQ Accordion", desc: "Objection-handling Q&A section" }
 ];
+
+export const DEFAULT_FUNNEL_ORDER: FunnelBlockKey[] = FUNNEL_BLOCKS.map((b) => b.key);
+
+export function normalizeFunnelOrder(raw?: unknown): FunnelBlockKey[] {
+  const validKeys = new Set<string>(DEFAULT_FUNNEL_ORDER);
+  const out: FunnelBlockKey[] = [];
+  if (Array.isArray(raw)) {
+    for (const k of raw) {
+      if (typeof k === "string" && validKeys.has(k) && !out.includes(k as FunnelBlockKey)) {
+        out.push(k as FunnelBlockKey);
+      }
+    }
+  }
+  for (const k of DEFAULT_FUNNEL_ORDER) {
+    if (!out.includes(k)) out.push(k);
+  }
+  return out;
+}
 
 export function defaultFunnelVisibility(overrides?: Partial<Record<FunnelBlockKey, boolean>>): FunnelVisibility {
   const base: FunnelVisibility = {
@@ -211,6 +362,7 @@ export interface AcademyLandingData {
   faq: { q: string; a: string }[];
   themePreset?: CourseThemePreset;
   funnelVisibility?: FunnelVisibility;
+  funnelOrder?: FunnelBlockKey[];
   funnel?: Partial<CourseFunnelData>;
   customPdfUrl?: string;
   customModules?: { tag: string; title: string; body: string }[];
@@ -245,11 +397,43 @@ export interface AcademyItem {
   updatedAt: string;
 }
 
+export interface SlideThemeConfig {
+  borderRadius: number;
+  accentColor: string;
+  cardOpacity: number;
+  titleScale: number;
+}
+
+export const DEFAULT_SLIDE_THEME_CONFIG: SlideThemeConfig = {
+  borderRadius: 14,
+  accentColor: "#48C8FF",
+  cardOpacity: 0.65,
+  titleScale: 1
+};
+
+export function normalizeSlideThemeConfig(raw?: Partial<SlideThemeConfig> | null): SlideThemeConfig {
+  const r = Number(raw?.borderRadius);
+  const o = Number(raw?.cardOpacity);
+  const s = Number(raw?.titleScale);
+  const accent = typeof raw?.accentColor === "string" && /^#[0-9a-fA-F]{6}$/.test(raw.accentColor.trim())
+    ? raw.accentColor.trim()
+    : DEFAULT_SLIDE_THEME_CONFIG.accentColor;
+  return {
+    borderRadius: Number.isFinite(r) ? Math.min(28, Math.max(4, Math.round(r))) : DEFAULT_SLIDE_THEME_CONFIG.borderRadius,
+    accentColor: accent,
+    cardOpacity: Number.isFinite(o) ? Math.min(0.95, Math.max(0.35, Math.round(o * 100) / 100)) : DEFAULT_SLIDE_THEME_CONFIG.cardOpacity,
+    titleScale: Number.isFinite(s) ? Math.min(1.25, Math.max(0.85, Math.round(s * 100) / 100)) : DEFAULT_SLIDE_THEME_CONFIG.titleScale
+  };
+}
+
 export interface AcademySettings {
   defaultCourseAccessMode: CourseAccessMode;
   hasStripeWebhookSecret: boolean;
   aiProvider: "gemini" | "openai";
   hasAiApiKey: boolean;
+  slideThemeConfig: SlideThemeConfig;
+  defaultFunnelOrder: FunnelBlockKey[];
+  defaultFunnelVisibility: FunnelVisibility;
 }
 
 function getDatabaseUrl(): string | undefined {
@@ -523,6 +707,16 @@ export async function ensureAcademySchema(): Promise<void> {
     `;
 
     await sql`
+      ALTER TABLE academy_settings
+      ADD COLUMN IF NOT EXISTS slide_theme_config JSONB NOT NULL DEFAULT '{}'::jsonb
+    `;
+
+    await sql`
+      ALTER TABLE academy_settings
+      ADD COLUMN IF NOT EXISTS landing_layout_config JSONB NOT NULL DEFAULT '{}'::jsonb
+    `;
+
+    await sql`
       CREATE TABLE IF NOT EXISTS academy_access_tokens (
         token TEXT PRIMARY KEY,
         item_id TEXT NOT NULL,
@@ -637,16 +831,54 @@ function mapItem(row: Record<string, any>): AcademyItem {
     },
     slides: slidesRaw.map((s: any, idx: number) => ({
       id: String(s?.id ?? `slide-${idx + 1}`),
-      layout: (["cover", "split", "bullets", "grid", "quote", "cta"].includes(s?.layout)
+      layout: ((SLIDE_LAYOUTS as readonly string[]).includes(s?.layout)
         ? s.layout
         : "bullets") as SlideLayout,
+      surfaceMode: (SLIDE_SURFACE_MODES as readonly string[]).includes(s?.surfaceMode)
+        ? (s.surfaceMode as SlideSurfaceMode)
+        : undefined,
+      threePreset: (SLIDE_THREE_OVERRIDES as readonly string[]).includes(s?.threePreset)
+        ? (s.threePreset as SlideThreeOverride)
+        : undefined,
+      threeSeed: s?.threeSeed ? String(s.threeSeed) : undefined,
+      leftSlot: (SLIDE_SLOT_TYPES as readonly string[]).includes(s?.leftSlot)
+        ? (s.leftSlot as SlideSlotType)
+        : undefined,
+      rightSlot: (SLIDE_SLOT_TYPES as readonly string[]).includes(s?.rightSlot)
+        ? (s.rightSlot as SlideSlotType)
+        : undefined,
       eyebrow: String(s?.eyebrow ?? ""),
       title: String(s?.title ?? ""),
       body: String(s?.body ?? ""),
       bullets: Array.isArray(s?.bullets) ? s.bullets.map(String) : [],
       image: s?.image ? String(s.image) : undefined,
       imagePlaceholder: s?.imagePlaceholder ? String(s.imagePlaceholder) : undefined,
-      callout: s?.callout ? String(s.callout) : undefined
+      captureInstruction: s?.captureInstruction ? String(s.captureInstruction) : undefined,
+      captureUrl: s?.captureUrl ? String(s.captureUrl) : undefined,
+      uiMockup:
+        s?.uiMockup &&
+        typeof s.uiMockup === "object" &&
+        (SLIDE_UI_MOCKUP_ARCHETYPES as readonly string[]).includes(String(s.uiMockup.archetype))
+          ? {
+              archetype: s.uiMockup.archetype as SlideUiMockupArchetype,
+              appTitle: String(s.uiMockup.appTitle ?? "Workspace"),
+              activeNav: s.uiMockup.activeNav ? String(s.uiMockup.activeNav) : undefined,
+              navItems: Array.isArray(s.uiMockup.navItems) ? s.uiMockup.navItems.map(String).slice(0, 5) : undefined,
+              spotlightLabel: s.uiMockup.spotlightLabel ? String(s.uiMockup.spotlightLabel) : undefined,
+              items: Array.isArray(s.uiMockup.items)
+                ? s.uiMockup.items.slice(0, 5).map((it: any) => ({
+                    label: String(it?.label ?? ""),
+                    value: it?.value !== undefined ? String(it.value) : undefined,
+                    hint: it?.hint ? String(it.hint) : undefined,
+                    badge: it?.badge ? String(it.badge) : undefined,
+                    enabled: typeof it?.enabled === "boolean" ? it.enabled : undefined,
+                    highlight: Boolean(it?.highlight)
+                  }))
+                : []
+            }
+          : undefined,
+      callout: s?.callout ? String(s.callout) : undefined,
+      narrationCue: s?.narrationCue ? String(s.narrationCue) : undefined
     })),
     sortOrder: Number(row.sort_order ?? 0),
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
@@ -827,7 +1059,7 @@ export async function getAcademySettings(): Promise<AcademySettings> {
   await ensureAcademySchema();
   const sql = getSql();
   const rows = await sql`
-    SELECT default_course_access_mode, stripe_webhook_secret, ai_provider, ai_api_key
+    SELECT default_course_access_mode, stripe_webhook_secret, ai_provider, ai_api_key, slide_theme_config, landing_layout_config
     FROM academy_settings WHERE id = 1 LIMIT 1
   `;
   const row = rows[0] ?? {};
@@ -836,11 +1068,18 @@ export async function getAcademySettings(): Promise<AcademySettings> {
       ? row.default_course_access_mode
       : "stripe_webhook";
   const envKey = process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY || "";
+  const landingCfg =
+    row.landing_layout_config && typeof row.landing_layout_config === "object"
+      ? row.landing_layout_config
+      : {};
   return {
     defaultCourseAccessMode: mode,
     hasStripeWebhookSecret: Boolean(row.stripe_webhook_secret),
     aiProvider: row.ai_provider === "openai" ? "openai" : "gemini",
-    hasAiApiKey: Boolean(row.ai_api_key || envKey)
+    hasAiApiKey: Boolean(row.ai_api_key || envKey),
+    slideThemeConfig: normalizeSlideThemeConfig(row.slide_theme_config),
+    defaultFunnelOrder: normalizeFunnelOrder(landingCfg.order),
+    defaultFunnelVisibility: defaultFunnelVisibility(landingCfg.visibility)
   };
 }
 
@@ -870,17 +1109,31 @@ export async function saveAcademySettings(input: {
   stripeWebhookSecret?: string;
   aiProvider?: "gemini" | "openai";
   aiApiKey?: string;
+  slideThemeConfig?: Partial<SlideThemeConfig>;
+  defaultFunnelOrder?: FunnelBlockKey[];
+  defaultFunnelVisibility?: Partial<Record<FunnelBlockKey, boolean>>;
 }): Promise<AcademySettings> {
   await ensureAcademySchema();
   const sql = getSql();
   const current = await getAcademySettings();
   const nextMode = input.defaultCourseAccessMode ?? current.defaultCourseAccessMode;
   const nextProvider = input.aiProvider ?? current.aiProvider;
+  const nextThemeConfig = input.slideThemeConfig
+    ? normalizeSlideThemeConfig({ ...current.slideThemeConfig, ...input.slideThemeConfig })
+    : current.slideThemeConfig;
+  const nextLandingConfig = {
+    order: input.defaultFunnelOrder ? normalizeFunnelOrder(input.defaultFunnelOrder) : current.defaultFunnelOrder,
+    visibility: input.defaultFunnelVisibility
+      ? defaultFunnelVisibility({ ...current.defaultFunnelVisibility, ...input.defaultFunnelVisibility })
+      : current.defaultFunnelVisibility
+  };
 
   await sql`
     UPDATE academy_settings
     SET default_course_access_mode = ${nextMode},
         ai_provider = ${nextProvider},
+        slide_theme_config = ${JSON.stringify(nextThemeConfig)}::jsonb,
+        landing_layout_config = ${JSON.stringify(nextLandingConfig)}::jsonb,
         updated_at = NOW()
     WHERE id = 1
   `;

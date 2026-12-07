@@ -1,6 +1,8 @@
 ---
 import Layout from "../../../../layouts/Layout.astro";
 import AcademySlideViewer from "../../../../components/AcademySlideViewer.astro";
+import AcademyDraftBadge from "../../../../components/AcademyDraftBadge.astro";
+import { hasStudioSession } from "../../../../lib/studioAuth";
 import {
   buildSlidesFromLanding,
   getAcademyItemBySlug,
@@ -11,7 +13,12 @@ import {
 export const prerender = false;
 
 const slug = Astro.params.slug || "";
-const item = await getAcademyItemBySlug(slug, "course", false);
+const isPreview = Astro.url.searchParams.get("preview") === "1";
+const isEditMode = Astro.url.searchParams.get("edit") === "1";
+const isStudio = hasStudioSession(Astro.cookies);
+const canPreviewDraft = isPreview || isEditMode || isStudio;
+const canEdit = isPreview || isStudio || import.meta.env.DEV;
+const item = await getAcademyItemBySlug(slug, "course", canPreviewDraft);
 
 if (!item) {
   return Astro.redirect("/academy/courses");
@@ -31,9 +38,6 @@ if (!isUnlocked && effectiveAccessMode === "checkout_redirect" && Astro.url.sear
 if (!isUnlocked && token) {
   isUnlocked = await verifyAccessToken(item.id, token);
 }
-
-const isPreview = Astro.url.searchParams.get("preview") === "1";
-const isEditMode = Astro.url.searchParams.get("edit") === "1";
 
 if (!isUnlocked && !isPreview && !isEditMode) {
   return Astro.redirect(`/academy/courses/${item.slug}`);
@@ -58,9 +62,12 @@ const derivedItem = {
 <Layout title={`${item.title} — Course Deck | Adaptif Academy`} description={item.subtitle || item.description}>
   <AcademySlideViewer
     item={derivedItem}
-    backHref={`/academy/courses/${item.slug}`}
+    backHref={isPreview || isEditMode ? "/course-builder?tab=course" : `/academy/courses/${item.slug}`}
     autoPrint={autoPrint}
     isEditMode={isEditMode}
     isPreview={isPreview}
+    canEdit={canEdit}
+    themeConfig={settings.slideThemeConfig}
   />
+  <AcademyDraftBadge status={item.status} />
 </Layout>

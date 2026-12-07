@@ -1,6 +1,10 @@
 import type { APIRoute } from "astro";
 import { scrapeAndCaptureUrl } from "../../../lib/courseScraper";
 import {
+  SLIDE_LAYOUTS,
+  SLIDE_SLOT_TYPES,
+  SLIDE_SURFACE_MODES,
+  SLIDE_UI_MOCKUP_ARCHETYPES,
   createAcademyItem,
   defaultFunnelVisibility,
   getAcademyAiCredentials,
@@ -10,8 +14,13 @@ import {
   type AcademyKind,
   type AcademySlide,
   type AcademyStatus,
-  type SlideLayout
+  type SlideLayout,
+  type SlideSlotType,
+  type SlideSurfaceMode,
+  type SlideUiMockup,
+  type SlideUiMockupArchetype
 } from "../../../lib/academyDb";
+import { pickDefaultSurfaceMode } from "../../../lib/slideRenderer";
 
 export const prerender = false;
 
@@ -192,25 +201,67 @@ Return ONLY valid JSON matching this exact schema:
   },
   "slides": [
     {
-      "layout": "cover | split | bullets | grid | quote | cta",
+      "layout": "cover | split | bullets | grid | quote | cta | timeline | comparison | prompt-recipe | stat-hero | checklist | diagram | venn | chapter | pillars | spread | index | chart | funnel | radar",
+      "surfaceMode": "dark | light | split-light-dark | split-dark-light",
+      "leftSlot": "Optional modular left column: prose | kpi | hairline-list | prompt-box",
+      "rightSlot": "Optional modular right column: hairline-list | venn | prompt-box | checklist | image | chart | funnel | radar",
       "eyebrow": "Short section label",
       "title": "Slide headline",
       "body": "1-2 concise sentences",
       "bullets": ["3-4 crisp points (leave empty array for quote)"],
       "callout": "Optional short takeaway tip",
-      "imagePlaceholder": "Optional short description of a helpful visual/diagram/screenshot when layout is 'split' (e.g. 'Diagram of the 4-step AI creative workflow')"
+      "imagePlaceholder": "Optional short description of a helpful visual/diagram/screenshot when layout is 'split' (e.g. 'Diagram of the 4-step AI creative workflow')",
+      "captureInstruction": "Optional actionable capture brief when teaching a real app UI step (e.g. 'Capture required: Mouse over sidepanel menu > Settings > Capabilities and toggle Artifacts ON')",
+      "captureUrl": "Optional direct deep-link URL to that exact software screen (use the curated deep links in Rules, or omit if not a software UI step)"
     }
   ]
 }
 
 Rules:
+- LANGUAGE REQUIREMENT: Write ALL generated output (title, subtitle, description, category, landingData, funnel sections, FAQs, and all slides) in natural, persuasive American English (en-US), even if the input notes, links, or uploaded files are in Spanish or another language.
 - Separate the two outputs cleanly:
   1) "landingData" is conversion-focused sales funnel copy for the public landing page.
   2) "slides" is the ACTUAL COURSE HANDBOOK / PLAYBOOK delivered to buyers (tactical, instructional, step-by-step execution—NOT sales copy).
-- First slide MUST use layout "cover".
-- Last slide MUST use layout "cta" (next-step implementation / launch checklist).
-- Middle slides should alternate between "bullets", "grid", "split", and "quote" for visual rhythm.
-- Include 5 to 6 "split" slides with a clear, descriptive "imagePlaceholder" where a visual diagram, mockup, or screenshot adds clarity.
+- First slide MUST use layout "cover" and surfaceMode "dark".
+- Last slide MUST use layout "cta".
+- Vary "surfaceMode" across slides for editorial contrast: mix "dark", "light", "split-light-dark", and "split-dark-light" (never leave all slides "dark"; use "split-light-dark" or "split-dark-light" on 2-column layouts like "split", "bullets", "comparison", "venn", "stat-hero", and alternate "light" and "dark" across middle slides).
+- IMPORTANT TEMPLATE SELECTION RULE: Do NOT force all available layouts into a single deck. Select ONLY the layouts and modular slot combinations ("leftSlot" + "rightSlot") that genuinely fit each slide's instructional content. You may mix modular 2-column blocks freely (for example: "leftSlot": "prose" + "rightSlot": "funnel", "leftSlot": "kpi" + "rightSlot": "chart", "leftSlot": "hairline-list" + "rightSlot": "radar", or "leftSlot": "prompt-box" + "rightSlot": "checklist") whenever combining two blocks teaches better than a fixed layout.
+- Available slide layouts ("bullets", "grid", "pillars", "spread", "index", "chart", "funnel", "radar", "split", "quote", "timeline", "comparison", "prompt-recipe", "stat-hero", "checklist", "diagram", "venn", "chapter") — use only those that fit naturally:
+  - Use "chart" when comparing 3-5 quantitative benchmarks or growth stages (format bullets as "Label: Value", e.g. "Week 4 (AI Scale): 3.4x").
+  - Use "funnel" for conversion pipelines, filtering stages, or drop-off systems (3-5 bullets formatted as "Stage Name: Metric", e.g. "Hook Hold (3s): 42%").
+  - Use "radar" for multi-dimensional scoring, model comparisons, or creative QA profiles (4-6 bullets formatted as "Axis: Score", e.g. "Visual Realism: 92").
+  - Use "index" optionally near slide 2 as a Table of Contents / Syllabus overview (automatically populated from deck slides).
+  - Use "diagram" for system architectures, multi-tool AI pipelines, or interconnected workflows (3-5 node bullets).
+  - Use "pillars" for 3 foundational principles or advantages (3 bullets formatted as "Short Title: concise explanation").
+  - Use "spread" for editorial introductions or executive summaries (2-3 sentence prose in "body" + 3-4 crisp index points in "bullets").
+  - Use "venn" when showing the convergence or intersection of 3 pillars or disciplines (3 pillar bullets + optional 4th core intersection label).
+  - Use "chapter" for major module/section dividers (put the 2-digit section number in bullets[0] like "02" and 2-3 optional preview topics in bullets[1..3]).
+  - Use "timeline" for step-by-step workflows or sequential phases (3-5 bullets).
+  - Use "comparison" for Before vs. After or Option A vs. Option B (4 bullets: first half = Left/Before, second half = Right/After).
+  - Use "prompt-recipe" when giving a copyable AI prompt, template, or code/formula (put the prompt/formula in "body" or "callout" and key parameters in "bullets").
+  - Use "stat-hero" when highlighting a major benchmark, ROI metric, or key number (put the big metric in "eyebrow" or first 1-3 words of "title", context in "body").
+  - Use "checklist" for actionable QA, launch, or execution checklists (4-6 bullets).
+- Use at most 2 to 3 "chapter" divider slides per deck, and always include at least 1 "diagram" and 1 "stat-hero" slide for visual variety.
+- Include 4 to 6 "split" slides with a clear "imagePlaceholder" ONLY when the slide teaches a real software interface, settings screen, or tool workflow. NEVER add "imagePlaceholder", "captureInstruction", "captureUrl", or "rightSlot": "image" on "cover", "index", "chapter", "cta", "timeline", "diagram", "funnel", "radar", "chart", or "venn" slides.
+- For every "split" slide that references a real software interface, set "captureInstruction" (starting with "Capture required: ..." telling the creator the exact menu, hover state, or panel to screenshot) and "captureUrl" using these verified deep links when applicable (never invent unverified sub-routes):
+  - Claude Capabilities/Settings: https://claude.ai/settings/capabilities
+  - Claude Projects: https://claude.ai/projects
+  - Claude Chat: https://claude.ai/new
+  - ChatGPT / GPT Image 2.5: https://chatgpt.com/
+  - Magnific Spaces: https://magnific.ai/spaces
+  - Magnific App: https://magnific.ai/app
+  - Higgsfield Studio: https://higgsfield.ai/create
+  - Google Flow / Veo: https://labs.google/fx/tools/flow
+  - HeyGen: https://app.heygen.com/
+  - Flux Playground: https://playground.bfl.ai/
+  - OpenAI Codex: https://chatgpt.com/codex
+  - Meta Ads Manager: https://adsmanager.facebook.com/
+  - n8n Workflows: https://app.n8n.cloud/
+  - Runway: https://app.runwayml.com/
+  - Kling AI: https://klingai.com/
+  - ElevenLabs: https://elevenlabs.io/app/speech-synthesis
+  - Midjourney: https://www.midjourney.com/imagine
+  - Figma: https://www.figma.com/files
 - Generate EXACTLY ${targetSlideCount} slides (${isCourse ? "covering the full methodology, parameters, prompts/templates, workflows, examples, and checklists from the source material, plus 9 to 12 curriculum modules in funnel.curriculum.modules" : "clear, actionable, tactical slides covering the core playbook, steps, examples, and checklist"}).
 - Keep each slide punchy and well-structured so every 16:9 slide and vector PDF page fits cleanly without overflowing.`;
 }
@@ -406,32 +457,65 @@ export const POST: APIRoute = async ({ request }) => {
       emit("progress", { percent: 85, label: "Saving course & slides to database..." });
 
       const targetSlideCount = kind === "course" ? 21 : 15;
-      const validLayouts: SlideLayout[] = ["cover", "split", "bullets", "grid", "quote", "cta"];
+      const validLayouts = SLIDE_LAYOUTS;
       let splitImgIdx = 0;
       let slides: AcademySlide[] = Array.isArray(generated?.slides)
         ? generated.slides.map((s: any, idx: number) => {
             const layout = validLayouts.includes(s?.layout) ? s.layout : "bullets";
+            const surfaceMode: SlideSurfaceMode = (SLIDE_SURFACE_MODES as readonly string[]).includes(
+              String(s?.surfaceMode)
+            )
+              ? (String(s.surfaceMode) as SlideSurfaceMode)
+              : pickDefaultSurfaceMode(layout, idx, targetSlideCount);
+            const rawLeftSlot = (SLIDE_SLOT_TYPES as readonly string[]).includes(String(s?.leftSlot))
+              ? (String(s.leftSlot) as SlideSlotType)
+              : undefined;
+            const rawRightSlot = (SLIDE_SLOT_TYPES as readonly string[]).includes(String(s?.rightSlot))
+              ? (String(s.rightSlot) as SlideSlotType)
+              : undefined;
+            const allowSlots = layout !== "cover" && layout !== "index" && layout !== "chapter" && layout !== "cta";
+            const isDuplicateBulletPair =
+              (rawLeftSlot === "hairline-list" && rawRightSlot === "checklist") ||
+              (rawLeftSlot === "checklist" && rawRightSlot === "hairline-list") ||
+              (rawLeftSlot && rawLeftSlot === rawRightSlot);
+            const isDisallowedImgSlot = rawRightSlot === "image" && layout !== "split";
+            const leftSlot = allowSlots && !isDuplicateBulletPair && !isDisallowedImgSlot ? rawLeftSlot : undefined;
+            const rightSlot = allowSlots && !isDuplicateBulletPair && !isDisallowedImgSlot ? rawRightSlot : undefined;
             let slideImg = typeof s?.image === "string" && s.image.startsWith("http") ? s.image : undefined;
             if (!slideImg && layout === "split" && scrapedImageUrls.length > 0) {
               slideImg = scrapedImageUrls[splitImgIdx % scrapedImageUrls.length];
               splitImgIdx++;
             }
+            const captureInstruction =
+              typeof s?.captureInstruction === "string" && s.captureInstruction.trim()
+                ? s.captureInstruction.trim()
+                : undefined;
+            const captureUrl =
+              typeof s?.captureUrl === "string" && /^https?:\/\//i.test(s.captureUrl.trim())
+                ? s.captureUrl.trim()
+                : undefined;
             const placeholder =
-              typeof s?.imagePlaceholder === "string" && s.imagePlaceholder.trim()
-                ? s.imagePlaceholder.trim()
-                : layout === "split" && !slideImg
-                  ? "Visual placeholder: Click to upload a diagram, mockup, or example"
-                  : undefined;
+              layout === "split" || captureInstruction
+                ? typeof s?.imagePlaceholder === "string" && s.imagePlaceholder.trim()
+                  ? s.imagePlaceholder.trim()
+                  : !slideImg
+                    ? "Visual placeholder: Click to upload a diagram or screenshot"
+                    : undefined
+                : undefined;
             return {
               id: `s-${idx + 1}`,
               layout,
+              surfaceMode,
+              ...(leftSlot && rightSlot ? { leftSlot, rightSlot } : {}),
               eyebrow: String(s?.eyebrow ?? ""),
               title: String(s?.title ?? `Slide ${idx + 1}`),
               body: String(s?.body ?? ""),
               bullets: Array.isArray(s?.bullets) ? s.bullets.map(String) : [],
               callout: s?.callout ? String(s.callout) : undefined,
               ...(slideImg ? { image: slideImg } : {}),
-              ...(placeholder ? { imagePlaceholder: placeholder } : {})
+              ...(placeholder ? { imagePlaceholder: placeholder } : {}),
+              ...(captureInstruction ? { captureInstruction } : {}),
+              ...(captureUrl ? { captureUrl } : {})
             };
           })
         : [];
@@ -453,6 +537,7 @@ export const POST: APIRoute = async ({ request }) => {
           base.push({
             id: `s-pad-${padStep}`,
             layout: l,
+            surfaceMode: pickDefaultSurfaceMode(l, base.length, targetSlideCount),
             eyebrow: "EXECUTION FRAMEWORK",
             title: `Action Step ${base.length}: Key Implementation Notes`,
             body: "Apply this checkpoint to keep quality consistent and production moving smoothly.",
@@ -494,6 +579,21 @@ export const POST: APIRoute = async ({ request }) => {
         if (funnelObj.outcomes && !funnelObj.outcomes.image) {
           funnelObj.outcomes.image = scrapedImageUrls[2 % scrapedImageUrls.length];
         }
+      }
+
+      if (slides.length > 0 && slides[0].layout === "cover") {
+        slides[0].surfaceMode = "dark";
+      }
+
+      // Guarantee dark / light / split surface variety if the model defaulted to all-dark
+      const nonDarkCount = slides.filter(
+        (s, idx) => idx > 0 && s.surfaceMode && s.surfaceMode !== "dark"
+      ).length;
+      if (slides.length > 3 && nonDarkCount < Math.floor(slides.length * 0.25)) {
+        slides = slides.map((s, idx) => ({
+          ...s,
+          surfaceMode: pickDefaultSurfaceMode(s.layout, idx, slides.length)
+        }));
       }
 
       const defaultCover =

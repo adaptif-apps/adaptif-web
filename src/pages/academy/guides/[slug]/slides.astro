@@ -1,16 +1,24 @@
 ---
 import Layout from "../../../../layouts/Layout.astro";
 import AcademySlideViewer from "../../../../components/AcademySlideViewer.astro";
+import AcademyDraftBadge from "../../../../components/AcademyDraftBadge.astro";
+import { hasStudioSession } from "../../../../lib/studioAuth";
 import {
   buildSlidesFromLanding,
   getAcademyItemBySlug,
+  getAcademySettings,
   verifyAccessToken,
 } from "../../../../lib/academyDb";
 
 export const prerender = false;
 
 const slug = Astro.params.slug || "";
-const item = await getAcademyItemBySlug(slug, "guide", false);
+const isPreview = Astro.url.searchParams.get("preview") === "1";
+const isEditMode = Astro.url.searchParams.get("edit") === "1";
+const isStudio = hasStudioSession(Astro.cookies);
+const canPreviewDraft = isPreview || isEditMode || isStudio;
+const canEdit = isPreview || isStudio || import.meta.env.DEV;
+const item = await getAcademyItemBySlug(slug, "guide", canPreviewDraft);
 
 if (!item) {
   return Astro.redirect("/academy/guides");
@@ -20,9 +28,6 @@ const queryToken = Astro.url.searchParams.get("access");
 const cookieToken = Astro.cookies.get(`adaptif_academy_${item.slug}`)?.value;
 const token = queryToken || cookieToken || "";
 const isUnlocked = token ? await verifyAccessToken(item.id, token) : false;
-
-const isPreview = Astro.url.searchParams.get("preview") === "1";
-const isEditMode = Astro.url.searchParams.get("edit") === "1";
 
 if (!isUnlocked && !isPreview && !isEditMode) {
   return Astro.redirect(`/academy/guides/${item.slug}#unlock-form`);
@@ -37,6 +42,7 @@ if (queryToken) {
   });
 }
 
+const settings = await getAcademySettings();
 const autoPrint = Astro.url.searchParams.get("print") === "1";
 const derivedItem = {
   ...item,
@@ -47,9 +53,12 @@ const derivedItem = {
 <Layout title={`${item.title} — Slides | Adaptif Academy`} description={item.subtitle || item.description}>
   <AcademySlideViewer
     item={derivedItem}
-    backHref={`/academy/guides/${item.slug}`}
+    backHref={isPreview || isEditMode ? "/course-builder?tab=guide" : `/academy/guides/${item.slug}`}
     autoPrint={autoPrint}
     isEditMode={isEditMode}
     isPreview={isPreview}
+    canEdit={canEdit}
+    themeConfig={settings.slideThemeConfig}
   />
+  <AcademyDraftBadge status={item.status} />
 </Layout>

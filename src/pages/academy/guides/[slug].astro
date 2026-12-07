@@ -3,13 +3,18 @@ import Layout from "../../../layouts/Layout.astro";
 import Header from "../../../components/Header.astro";
 import Footer from "../../../components/Footer.astro";
 import UpsellBanner from "../../../components/UpsellBanner.astro";
+import AcademyDraftBadge from "../../../components/AcademyDraftBadge.astro";
+import { hasStudioSession } from "../../../lib/studioAuth";
 import { getAcademyItemBySlug, listAcademyItems, verifyAccessToken } from "../../../lib/academyDb";
 import { resolveUpsellBanner } from "../../../lib/upsell";
 
 export const prerender = false;
 
 const slug = Astro.params.slug || "";
-const item = await getAcademyItemBySlug(slug, "guide", false);
+const isPreview = Astro.url.searchParams.get("preview") === "1";
+const isEditMode = Astro.url.searchParams.get("edit") === "1";
+const canPreviewDraft = isPreview || isEditMode || hasStudioSession(Astro.cookies);
+const item = await getAcademyItemBySlug(slug, "guide", canPreviewDraft);
 
 if (!item) {
   return Astro.redirect("/academy/guides");
@@ -195,6 +200,7 @@ const resolvedUpsell = resolveUpsellBanner({
     )}
   </main>
   <Footer />
+  <AcademyDraftBadge status={item.status} />
 </Layout>
 
 <script>

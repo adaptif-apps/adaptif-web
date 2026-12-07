@@ -5,10 +5,13 @@ import Footer from "../../../components/Footer.astro";
 import FaqSection from "../../../components/FaqSection.astro";
 import CourseHeroShaderBg from "../../../components/CourseHeroShaderBg.astro";
 import UpsellBanner from "../../../components/UpsellBanner.astro";
+import AcademyDraftBadge from "../../../components/AcademyDraftBadge.astro";
+import { hasStudioSession } from "../../../lib/studioAuth";
 import {
   FUNNEL_BLOCKS,
   buildSlidesFromLanding,
   defaultFunnelVisibility,
+  normalizeFunnelOrder,
   getAcademyItemBySlug,
   getAcademySettings,
   listAcademyItems,
@@ -20,7 +23,10 @@ import { getPaymentSettings } from "../../../lib/paymentDb";
 export const prerender = false;
 
 const slug = Astro.params.slug || "";
-const item = await getAcademyItemBySlug(slug, "course", false);
+const isPreview = Astro.url.searchParams.get("preview") === "1";
+const isEditMode = Astro.url.searchParams.get("edit") === "1";
+const canPreviewDraft = isPreview || isEditMode || hasStudioSession(Astro.cookies);
+const item = await getAcademyItemBySlug(slug, "course", canPreviewDraft);
 
 if (!item) {
   return Astro.redirect("/academy/courses");
@@ -43,12 +49,18 @@ const isUnlocked =
   (effectiveAccessMode === "checkout_redirect" && Astro.url.searchParams.get("checkout") === "success") ||
   (await verifyAccessToken(item.id, queryToken || cookieToken));
 
-const vis = defaultFunnelVisibility(item.landingData.funnelVisibility);
+const vis = defaultFunnelVisibility({
+  ...settings.defaultFunnelVisibility,
+  ...(item.landingData.funnelVisibility || {})
+});
+const blockOrder = normalizeFunnelOrder(item.landingData.funnelOrder || settings.defaultFunnelOrder);
+const orderCss = blockOrder
+  .map((k, idx) => `.course-funnel [data-funnel-block="${k}"] { order: ${idx}; }`)
+  .join("\n");
 const pdfModules =
   Array.isArray(item.slides) && item.slides.length > 0 ? item.slides : buildSlidesFromLanding(item);
 const f = item.landingData.funnel || {};
 const coverImg = item.coverImage || "/images/why-us/our-technology.jpg";
-const isEditMode = Astro.url.searchParams.get("edit") === "1";
 
 const ed = (field: string): Record<string, string> =>
   isEditMode ? { contenteditable: "true", "data-edit-field": field, spellcheck: "false" } : {};
@@ -301,6 +313,7 @@ const themePreset = item.landingData?.themePreset || "obsidian-editorial";
 <Layout title={`${item.title} — Course | Adaptif Academy`} description={item.subtitle || item.description}>
   <Header />
   <main class:list={["course-funnel", { "is-edit-mode": isEditMode }]} data-theme-preset={themePreset}>
+    <style set:html={orderCss}></style>
     <!-- 1. HERO SPLIT -->
     <section class="cf-hero is-visible">
       <CourseHeroShaderBg seed={item.slug} />
@@ -932,6 +945,7 @@ const themePreset = item.landingData?.themePreset || "obsidian-editorial";
     </>
   )}
   <Footer />
+  <AcademyDraftBadge status={item.status} />
 </Layout>
 
 <script>
@@ -1382,6 +1396,8 @@ const themePreset = item.landingData?.themePreset || "obsidian-editorial";
 
 <style>
   .course-funnel {
+    display: flex;
+    flex-direction: column;
     --bg-void: var(--color-void, #010307);
     --cyan-primary: var(--color-brand-cyan, #48c8ff);
     --cyan-soft: #9ce1ff;

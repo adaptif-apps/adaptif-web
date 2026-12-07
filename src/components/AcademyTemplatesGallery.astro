@@ -1,0 +1,2096 @@
+---
+import { FUNNEL_BLOCKS, type AcademySettings, type AcademySlide, type FunnelBlockKey } from "../lib/academyDb";
+import {
+  SLIDE_LAYOUT_OPTIONS,
+  SLIDE_SLOT_OPTIONS,
+  SLIDE_SURFACE_MODE_OPTIONS,
+  analyzeSlideVisualMood,
+  renderSlideContentHtml
+} from "../lib/slideRenderer";
+
+interface Props {
+  initialSettings: AcademySettings;
+}
+
+const { initialSettings } = Astro.props;
+const cfg = initialSettings.slideThemeConfig;
+const funnelOrder = initialSettings.defaultFunnelOrder;
+const funnelVis = initialSettings.defaultFunnelVisibility;
+const orderedBlocks = funnelOrder
+  .map((key) => FUNNEL_BLOCKS.find((b) => b.key === key))
+  .filter((b): b is { key: FunnelBlockKey; label: string; desc: string } => Boolean(b));
+
+const BLOCK_WIREFRAMES: Record<FunnelBlockKey, { tag: string; rows: string[] }> = {
+  valueStrip: { tag: "Trust Bar", rows: ["Instant PDF", "Web Slides", "Templates", "Lifetime Access"] },
+  beforeAfter: { tag: "2-Col Contrast", rows: ["Before: Manual & Slow", "After: Automated System"] },
+  visualComparison: { tag: "Split Proof", rows: ["Before vs. After Visual", "Interactive Slider / Image"] },
+  pillars: { tag: "6-Card Grid", rows: ["01 Pillar", "02 Pillar", "03 Pillar", "04-06 Pillars"] },
+  systemShowcase: { tag: "Full-Width Frame", rows: ["End-to-End Pipeline Visual + Caption"] },
+  explorer: { tag: "Tabbed Preview", rows: ["Tab 1 | Tab 2 | Tab 3", "Visual + Specs Grid"] },
+  toolSpotlight: { tag: "Companion App", rows: ["Included Tool / Template Card + CTA"] },
+  curriculum: { tag: "Topic Grid", rows: ["01 Module", "02 Module", "03 Module", "04-12 Topics"] },
+  modules: { tag: "3-Col Synced", rows: ["Synced with Interactive Slides Deck"] },
+  outcomes: { tag: "Outcomes + Visual", rows: ["4 Target Outcome Bullets", "Vertical Showcase"] },
+  deliverables: { tag: "4-Card Assets", rows: ["Slides", "PDF", "Prompts", "Templates"] },
+  closingCta: { tag: "Conversion Card", rows: ["Final Offer + Checklist + Checkout CTA"] },
+  faq: { tag: "Accordion", rows: ["Objection-Handling Q&A Expandable Rows"] }
+};
+
+const SAMPLE_SLIDES: Record<string, AcademySlide> = {
+  cover: {
+    id: "sample-cover",
+    layout: "cover",
+    eyebrow: "PRO COURSE",
+    title: "AI Creative Production at Scale",
+    body: "The complete agency playbook for shipping high-converting ad systems.",
+    bullets: ["21 Slides", "45 Min", "Interactive PDF"]
+  },
+  split: {
+    id: "sample-split",
+    layout: "split",
+    eyebrow: "VISUAL WORKFLOW",
+    title: "Consistent Character Reference Sheets",
+    body: "Lock facial structure, lighting, and wardrobe across 20+ ad variations without studio reshoots.",
+    bullets: ["3-angle anchor sheet", "Seed lock parameters", "Lighting consistency"],
+    image: "/images/why-us/ai-excellence.jpg"
+  },
+  bullets: {
+    id: "sample-bullets",
+    layout: "bullets",
+    eyebrow: "CORE PRINCIPLES",
+    title: "Anatomy of a High-Converting Hook",
+    body: "The first 3 seconds determine 70% of your thumb-stop rate on Meta and TikTok.",
+    bullets: [
+      "Pattern-interrupt visual frame within 0.4s",
+      "Problem-agitation headline above the fold",
+      "Native UGC pacing with dynamic captions"
+    ],
+    callout: "Always test 5 visual hooks against 1 winning body script."
+  },
+  grid: {
+    id: "sample-grid",
+    layout: "grid",
+    eyebrow: "BENTO SYSTEM",
+    title: "The 4-Pillar AI Creative Stack",
+    body: "Every tool has one clear job inside the production pipeline.",
+    bullets: [
+      "OpenArt: Base frame generation & style lock",
+      "GPT Image: Product placement & relighting",
+      "Seedance: Motion & facial micro-expressions",
+      "ElevenLabs: Natural voice cloning & pacing"
+    ]
+  },
+  quote: {
+    id: "sample-quote",
+    layout: "quote",
+    eyebrow: "STRATEGIC SHIFT",
+    title: "Creative velocity is the last unfair advantage in paid media.",
+    body: "Teams that ship 30 variants per week out-learn teams shipping 3 per month.",
+    bullets: []
+  },
+  cta: {
+    id: "sample-cta",
+    layout: "cta",
+    eyebrow: "NEXT STEPS",
+    title: "Launch Your First AI Ad Batch Today",
+    body: "Follow the 48-hour sprint checklist to publish your first 10 synthetic UGC creatives.",
+    bullets: [
+      "Duplicate the Notion production tracker",
+      "Generate 3 character reference sheets",
+      "Export 10 hooks and launch ABO test"
+    ],
+    callout: "Download the companion PDF & prompt pack from your dashboard."
+  },
+  timeline: {
+    id: "sample-timeline",
+    layout: "timeline",
+    eyebrow: "EXECUTION ROADMAP",
+    title: "From Raw Brief to Live Campaign",
+    body: "A repeatable 4-phase sprint from script ideation to paid media launch.",
+    bullets: [
+      "Extract winning angles & hook scripts",
+      "Generate locked avatar & product frames",
+      "Synthesize voice & lip-sync sequences",
+      "Edit, caption, and deploy 10 variants"
+    ]
+  },
+  comparison: {
+    id: "sample-comparison",
+    layout: "comparison",
+    eyebrow: "THE SHIFT",
+    title: "Traditional Shoot vs. AI System",
+    body: "Why modern performance teams are replacing slow creator logistics.",
+    bullets: [
+      "2-3 week creator shipping & coordination delays",
+      "$3,500+ per studio batch with fixed angles",
+      "Ship 20+ ad variants in under 4 hours",
+      "Infinite hook iteration at near-zero marginal cost"
+    ]
+  },
+  "prompt-recipe": {
+    id: "sample-prompt",
+    layout: "prompt-recipe",
+    eyebrow: "COPYABLE FORMULA",
+    title: "Hyper-Realistic UGC Framing Prompt",
+    body: "Use this exact structure for natural handheld smartphone realism.",
+    bullets: ["9:16 Vertical", "35mm Handheld", "Natural Window Light"],
+    callout: "Handheld iPhone 15 selfie video, 28yo creator in sunlit kitchen, natural skin texture, authentic eye contact, subtle background depth, 4K."
+  },
+  "stat-hero": {
+    id: "sample-stat",
+    layout: "stat-hero",
+    eyebrow: "3.4x ROAS",
+    title: "Creative Testing Velocity Impact",
+    body: "Brands testing 15+ fresh hooks weekly see dramatically lower CPA.",
+    bullets: [
+      "68% faster concept-to-live turnaround",
+      "4.2x more winning hooks discovered per month",
+      "Zero physical product shipping bottlenecks"
+    ]
+  },
+  checklist: {
+    id: "sample-checklist",
+    layout: "checklist",
+    eyebrow: "QA PROTOCOL",
+    title: "Pre-Launch Realism Checklist",
+    body: "Verify these 4 details before pushing synthetic creatives to Meta Ads.",
+    bullets: [
+      "Natural blink cadence & micro-expressions",
+      "Accurate product label & logo sharpness",
+      "Clean audio-to-lip sync within 40ms",
+      "Safe-zone caption placement for Reels"
+    ]
+  },
+  diagram: {
+    id: "sample-diagram",
+    layout: "diagram",
+    eyebrow: "SYSTEM ARCHITECTURE",
+    title: "End-to-End Synthetic Ad Pipeline",
+    body: "How each specialized model feeds the final high-converting asset.",
+    bullets: [
+      "Winning Hook Script & Angle",
+      "Character + Product Keyframes",
+      "Voice + Motion Synthesis",
+      "10 Ready-to-Scale Ad Variants"
+    ]
+  },
+  venn: {
+    id: "sample-venn",
+    layout: "venn",
+    eyebrow: "CONVERGENCE MODEL",
+    title: "Where Creative Meets Performance",
+    body: "High-converting synthetic UGC only happens at the exact intersection of three disciplined pillars.",
+    bullets: [
+      "Scroll-Stopping Hook",
+      "Photoreal Consistency",
+      "Direct-Response Pacing",
+      "3.4x ROAS Sweet Spot"
+    ],
+    callout: "Missing any single circle drops retention below benchmark."
+  },
+  chapter: {
+    id: "sample-chapter",
+    layout: "chapter",
+    eyebrow: "MODULE TRANSITION",
+    title: "Visual Consistency at Scale",
+    body: "How to lock character geometry, lighting, and brand mood across dozens of weekly ad variations.",
+    bullets: [
+      "02",
+      "3-Angle Anchor Sheets",
+      "Seed & Lens Locking",
+      "Cross-Scene Color Grading"
+    ]
+  },
+  pillars: {
+    id: "sample-pillars",
+    layout: "pillars",
+    eyebrow: "CORE ARCHITECTURE",
+    title: "Three Pillars of Synthetic Scale",
+    body: "Every winning campaign relies on three repeatable production standards.",
+    bullets: [
+      "Hook Engineering: Pattern-interrupt first 2 seconds engineered for thumb-stop retention.",
+      "Identity Lock: Multi-angle character sheets that eliminate uncanny drift across scenes.",
+      "Velocity Loops: Weekly batch iteration that lowers CPA before creative fatigue hits."
+    ]
+  },
+  spread: {
+    id: "sample-spread",
+    layout: "spread",
+    eyebrow: "EDITORIAL BRIEF",
+    title: "The Economics of Creative Velocity",
+    body: "Traditional UGC shoots lock brands into slow 3-week cycles and high per-asset costs. By decoupling script testing from physical production, your team can validate 15+ hooks before committing media budget.",
+    bullets: [
+      "01",
+      "Decouple ideation from studio logistics",
+      "Standardize 3-angle avatar anchors",
+      "Ship weekly 10-variant creative sprints",
+      "Kill losers in 48h, scale winners fast"
+    ]
+  },
+  index: {
+    id: "sample-index",
+    layout: "index",
+    eyebrow: "COURSE SYLLABUS",
+    title: "Deck Navigation Index",
+    body: "Automatically synced with your course slides and page numbers for instant navigation and clean PDF reference.",
+    bullets: [
+      "02 | The Synthetic UGC Revolution",
+      "04 | Building Consistent Avatars",
+      "06 | OpenArt & GPT Image Workflow",
+      "09 | ElevenLabs Voice Engineering",
+      "12 | Assembling the 30-Second Ad",
+      "16 | Creative Testing Velocity",
+      "19 | Pre-Launch QA Checklist",
+      "21 | 48-Hour Launch Action Plan"
+    ]
+  },
+  chart: {
+    id: "sample-chart",
+    layout: "chart",
+    eyebrow: "PERFORMANCE DATA",
+    title: "Weekly ROAS Lift Across Iterations",
+    body: "Proportional vector performance tracking across four weekly creative testing sprints.",
+    bullets: [
+      "Week 1 (Static Base): 1.4x",
+      "Week 2 (UGC v1): 2.1x",
+      "Week 3 (Hook Lab): 2.9x",
+      "Week 4 (AI Scale): 3.4x"
+    ],
+    callout: "Hook iteration accounts for 62% of total ROAS lift."
+  },
+  funnel: {
+    id: "sample-funnel",
+    layout: "funnel",
+    eyebrow: "CONVERSION PIPELINE",
+    title: "AI UGC Acquisition Funnel",
+    body: "Track drop-off and conversion leverage from first-frame scroll stop to paid checkout.",
+    bullets: [
+      "Impressions (Top): 100k",
+      "3s Hook Hold: 44%",
+      "Link Click-Through: 4.9%",
+      "Landing Page Opt-In: 2.1%",
+      "Paid Conversion: 0.9%"
+    ],
+    callout: "Doubling the 3s hook hold lowers blended CPA by 38%."
+  },
+  radar: {
+    id: "sample-radar",
+    layout: "radar",
+    eyebrow: "MODEL PROFILE",
+    title: "Creative Quality Radar",
+    body: "Evaluate generated video outputs across five production axes before scaling ad spend.",
+    bullets: [
+      "Hook Retention: 92",
+      "Visual Realism: 88",
+      "Pacing & Cuts: 84",
+      "Audio Sync: 79",
+      "CTA Clarity: 95"
+    ],
+    callout: "Ship only creatives scoring 80+ across all five axes."
+  }
+};
+
+const SLIDE_CATEGORIES: { id: string; label: string; layouts: string[] }[] = [
+  { id: "all", label: "All", layouts: [] },
+  { id: "covers", label: "Covers & Dividers", layouts: ["cover", "chapter", "index"] },
+  { id: "content", label: "Content & Grids", layouts: ["split", "bullets", "grid", "pillars", "spread", "checklist"] },
+  { id: "flows", label: "Flows & Diagrams", layouts: ["timeline", "diagram", "venn", "comparison", "funnel"] },
+  { id: "data", label: "Data & Prompts", layouts: ["stat-hero", "chart", "radar", "prompt-recipe", "quote"] },
+  { id: "ctas", label: "CTAs", layouts: ["cta"] }
+];
+
+function getSlideCategory(layout: string): string {
+  return SLIDE_CATEGORIES.find((c) => c.layouts.includes(layout))?.id || "content";
+}
+
+const ACCENT_SWATCHES = ["#48C8FF", "#10B3F0", "#34D399", "#A78BFA", "#F59E0B"];
+const shellStyle = `--slide-radius: ${cfg.borderRadius}px; --slide-accent: ${cfg.accentColor}; --slide-surface-opacity: ${cfg.cardOpacity}; --slide-title-scale: ${cfg.titleScale};`;
+---
+
+<section class="tg-wrap" id="acd-templates-gallery" aria-label="Slide & Landing Templates Gallery">
+  <div class="tg-compact-topbar">
+    <div class="tg-compact-left">
+      <div class="adaptif-segmented" role="tablist" aria-label="Template category">
+        <button type="button" class="adaptif-segmented-btn is-active" data-tg-mode="slides" role="tab" aria-selected="true">
+          Slide Layouts ({SLIDE_LAYOUT_OPTIONS.length})
+        </button>
+        <button type="button" class="adaptif-segmented-btn" data-tg-mode="landing" role="tab" aria-selected="false">
+          Landing Blocks ({orderedBlocks.length})
+        </button>
+      </div>
+      <span class="tg-compact-meta">Global Design System · Click any slide to inspect</span>
+    </div>
+    <div class="tg-filter-search-wrap" id="tg-top-search-wrap">
+      <input
+        type="search"
+        id="tg-filter-search"
+        class="tg-filter-search"
+        placeholder="Search templates (e.g. cover, chart, index)..."
+        autocomplete="off"
+      />
+    </div>
+  </div>
+
+  <div id="tg-slides-panel">
+  <div class="viewer-shell tg-gallery-shell" id="tg-gallery-shell" style={shellStyle} data-theme-preset="obsidian-editorial">
+    <div class="tg-filter-bar" role="region" aria-label="Filter slide templates">
+      <div class="tg-filter-pills" role="group" aria-label="Template category filter">
+        {SLIDE_CATEGORIES.map((cat) => (
+          <button
+            type="button"
+            class:list={["tg-filter-btn", { "is-active": cat.id === "all" }]}
+            data-tg-filter={cat.id}
+          >
+            {cat.label}
+          </button>
+        ))}
+      </div>
+    </div>
+
+    <div class="tg-grid">
+      {SLIDE_LAYOUT_OPTIONS.map((opt, i) => {
+        const sample = SAMPLE_SLIDES[opt.value] || SAMPLE_SLIDES.bullets;
+        const catId = getSlideCategory(opt.value);
+        return (
+          <div
+            class="tg-item-card"
+            data-tg-open-idx={i}
+            data-tg-cat={catId}
+            data-tg-search={`${opt.label} ${opt.value} ${sample.eyebrow} ${sample.title}`.toLowerCase()}
+            role="button"
+            tabindex="0"
+            aria-label={`Inspect ${opt.label} slide template`}
+          >
+            <div class="tg-item-head">
+              <span class="tg-item-idx">{String(i + 1).padStart(2, "0")}</span>
+              <strong class="tg-item-name">{opt.label}</strong>
+              <code class="tg-item-key">{opt.value}</code>
+            </div>
+            <div class="tg-preview-frame">
+              <div class="tg-preview-scale">
+                <article
+                  class:list={["slide-card", "is-active", "is-gallery-card", `layout-${sample.layout}`]}
+                  data-surface-mode={sample.surfaceMode || "dark"}
+                >
+                  {sample.layout === "cover" ? (
+                    <>
+                      <img class="slide-cover-bg" src={sample.image || "/images/why-us/our-technology.jpg"} alt="" />
+                      <div class="slide-cover-overlay" aria-hidden="true"></div>
+                    </>
+                  ) : (
+                    <div class="slide-glow" aria-hidden="true"></div>
+                  )}
+                  {(() => {
+                    const mood = analyzeSlideVisualMood(sample);
+                    return mood.preset ? (
+                      <canvas
+                        class="slide-three-bg"
+                        data-three-preset={mood.preset}
+                        data-three-speed={mood.speed}
+                        data-three-intensity={mood.intensity}
+                        data-three-safezone={mood.safeZone}
+                        aria-hidden="true"
+                      ></canvas>
+                    ) : null;
+                  })()}
+                  <div class="slide-header-row">
+                    <span class="slide-eyebrow">{sample.eyebrow}</span>
+                    <span class="slide-brand-mark">ADAPTIF ACADEMY</span>
+                  </div>
+                  <div class="slide-content-area" set:html={renderSlideContentHtml(sample, i, false)} />
+                  <footer class="slide-footer-row">
+                    <span>Adaptif Course Template</span>
+                    {sample.layout !== "cover" && <span>Page {i + 1}</span>}
+                  </footer>
+                </article>
+              </div>
+              <span class="tg-expand-pill" aria-hidden="true">Inspect ↗</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+
+    <!-- Interactive Slide Template Lightbox Viewer -->
+    <div class="tg-lightbox" id="tg-lightbox" role="dialog" aria-modal="true" aria-label="Slide Template Viewer" hidden>
+      <div class="tg-lb-backdrop" data-tg-lb-close></div>
+      <div class="tg-lb-dialog">
+        <header class="tg-lb-header">
+          <div class="tg-lb-meta">
+            <button type="button" class="tg-lb-back" data-tg-lb-close>
+              <span aria-hidden="true">←</span>
+              <span>Back</span>
+            </button>
+            <span class="tg-item-idx" id="tg-lb-counter">01 / 12</span>
+            <strong class="tg-lb-name" id="tg-lb-name">Cover</strong>
+            <code class="tg-item-key" id="tg-lb-key">cover</code>
+          </div>
+          <div class="tg-lb-surface-pills" role="group" aria-label="Preview slide surface mode">
+            {SLIDE_SURFACE_MODE_OPTIONS.map((m) => (
+              <button
+                type="button"
+                class:list={["tg-lb-surface-btn", { "is-active": m.value === "dark" }]}
+                data-tg-lb-surface={m.value}
+                title={m.label}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <div class="tg-lb-header-right">
+            <div class="tg-lb-slots-wrap" id="tg-lb-slots-wrap">
+              <button type="button" class="tg-lb-slots-trigger" id="tg-lb-slots-trigger" aria-expanded="false">
+                <span>Slots: <strong id="tg-lb-slots-label">Auto</strong></span>
+                <span aria-hidden="true">▾</span>
+              </button>
+              <div class="tg-lb-slots-menu" id="tg-lb-slots-menu" hidden>
+                <div class="tg-lb-slots-col">
+                  <span class="tg-lb-slots-heading">Left Column</span>
+                  <div class="tg-lb-slots-pills">
+                    {SLIDE_SLOT_OPTIONS.map((opt) => (
+                      <button
+                        type="button"
+                        class="tg-lb-slot-opt"
+                        data-tg-slot-side="left"
+                        data-tg-slot-val={opt.value}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div class="tg-lb-slots-col">
+                  <span class="tg-lb-slots-heading">Right Column</span>
+                  <div class="tg-lb-slots-pills">
+                    {SLIDE_SLOT_OPTIONS.map((opt) => (
+                      <button
+                        type="button"
+                        class="tg-lb-slot-opt"
+                        data-tg-slot-side="right"
+                        data-tg-slot-val={opt.value}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <button type="button" class="tg-lb-slots-reset" id="tg-lb-slots-reset">
+                  Reset to Fixed Layout
+                </button>
+              </div>
+            </div>
+            <button type="button" class="tg-lb-close" id="tg-lb-close" aria-label="Close template viewer">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="tg-lb-workspace">
+          <aside class="tg-lb-sidebar" aria-label="Templates index">
+            <div class="tg-lb-sidebar-head">
+              <span class="tg-lb-sidebar-label">TEMPLATES INDEX</span>
+              <span class="tg-lb-sidebar-count">{SLIDE_LAYOUT_OPTIONS.length}</span>
+            </div>
+            <nav class="tg-lb-strip" id="tg-lb-strip" aria-label="Jump to template">
+              {SLIDE_LAYOUT_OPTIONS.map((opt, i) => {
+                const thumbSample = SAMPLE_SLIDES[opt.value] || SAMPLE_SLIDES.bullets;
+                return (
+                  <div role="button" tabindex="0" class="tg-lb-thumb" data-tg-lb-goto={i} title={opt.label}>
+                    <span class="tg-lb-thumb-frame">
+                      <span class="tg-lb-thumb-scale">
+                        <article
+                          class:list={["slide-card", "is-active", "is-gallery-card", `layout-${thumbSample.layout}`]}
+                          data-surface-mode={thumbSample.surfaceMode || "dark"}
+                        >
+                          {thumbSample.layout === "cover" ? (
+                            <>
+                              <img class="slide-cover-bg" src={thumbSample.image || "/images/why-us/our-technology.jpg"} alt="" />
+                              <div class="slide-cover-overlay" aria-hidden="true"></div>
+                            </>
+                          ) : (
+                            <div class="slide-glow" aria-hidden="true"></div>
+                          )}
+                          <div class="slide-header-row">
+                            <span class="slide-eyebrow">{thumbSample.eyebrow}</span>
+                            <span class="slide-brand-mark">ADAPTIF ACADEMY</span>
+                          </div>
+                          <div class="slide-content-area" set:html={renderSlideContentHtml(thumbSample, i, false)} />
+                          <footer class="slide-footer-row">
+                            <span>Adaptif Course Template</span>
+                            {thumbSample.layout !== "cover" && <span>Page {i + 1}</span>}
+                          </footer>
+                        </article>
+                      </span>
+                    </span>
+                    <span class="tg-lb-thumb-meta">
+                      <span class="tg-lb-thumb-num">{String(i + 1).padStart(2, "0")}</span>
+                      <span class="tg-lb-thumb-label">{opt.label}</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </nav>
+          </aside>
+
+          <div class="tg-lb-stage-row">
+            <button type="button" class="tg-lb-nav" id="tg-lb-prev" aria-label="Previous template">←</button>
+            <div class="tg-lb-frame">
+              <div class="tg-lb-scale" id="tg-lb-stage"></div>
+            </div>
+            <button type="button" class="tg-lb-nav" id="tg-lb-next" aria-label="Next template">→</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <div id="tg-landing-panel" hidden>
+    <div class="tg-toolbar-card">
+      <div class="tg-toolbar-head">
+        <div>
+          <span class="tg-kicker">Modular Landing Architecture</span>
+          <h2 class="tg-title">Landing Page Blocks ({orderedBlocks.length} Sections)</h2>
+          <p class="tg-sub">
+            Reorder or toggle the default sections rendered on course landing pages. Courses without a custom order automatically inherit this sequence.
+          </p>
+        </div>
+        <div class="tg-actions">
+          <button type="button" class="cms-btn" id="btn-reset-landing-layout">Reset Order</button>
+          <button type="button" class="tg-save-btn" id="btn-save-landing-layout">
+            <span id="btn-save-landing-layout-label">Save Global Landing Order</span>
+          </button>
+        </div>
+      </div>
+      <p class="tg-status" id="tg-landing-status" hidden></p>
+    </div>
+
+    <div class="tg-blocks-grid" id="tg-blocks-grid">
+      {orderedBlocks.map((block, idx) => {
+        const wf = BLOCK_WIREFRAMES[block.key];
+        const isActive = funnelVis[block.key] !== false;
+        return (
+          <article class:list={["tg-block-card", { "is-off": !isActive }]} data-block-key={block.key}>
+            <div class="tg-block-head">
+              <div class="tg-block-title-row">
+                <span class="tg-item-idx" data-block-num>{String(idx + 1).padStart(2, "0")}</span>
+                <strong class="tg-item-name">{block.label}</strong>
+                <code class="tg-item-key">{wf.tag}</code>
+              </div>
+              <div class="tg-block-controls">
+                <button type="button" class="tg-move-btn" data-move-block="up" aria-label={`Move ${block.label} up`}>↑</button>
+                <button type="button" class="tg-move-btn" data-move-block="down" aria-label={`Move ${block.label} down`}>↓</button>
+                <button
+                  type="button"
+                  class:list={["tg-vis-toggle", { "is-on": isActive }]}
+                  data-toggle-block-vis
+                  aria-pressed={isActive ? "true" : "false"}
+                >
+                  {isActive ? "Active" : "Hidden"}
+                </button>
+              </div>
+            </div>
+            <p class="tg-block-desc">{block.desc}</p>
+            <div class="tg-wireframe">
+              {wf.rows.map((r) => (
+                <span class="tg-wf-pill">{r}</span>
+              ))}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  </div>
+  <script
+    type="application/json"
+    id="tg-samples-seed"
+    set:html={JSON.stringify(SLIDE_LAYOUT_OPTIONS.map((opt) => SAMPLE_SLIDES[opt.value] || SAMPLE_SLIDES.bullets))}
+  />
+</section>
+
+<script>
+  import { renderSlideContentHtml } from "../lib/slideRenderer";
+  import { syncSlideThreeCanvases, unmountSlideThreeCanvases } from "../lib/slideThreeBg";
+  (() => {
+    const shell = document.getElementById("tg-gallery-shell") as HTMLElement | null;
+    const radiusInput = document.getElementById("tg-radius") as HTMLInputElement | null;
+    const opacityInput = document.getElementById("tg-opacity") as HTMLInputElement | null;
+    const scaleInput = document.getElementById("tg-scale") as HTMLInputElement | null;
+    const accentInput = document.getElementById("tg-accent") as HTMLInputElement | null;
+
+    const radiusVal = document.getElementById("tg-radius-val");
+    const opacityVal = document.getElementById("tg-opacity-val");
+    const scaleVal = document.getElementById("tg-scale-val");
+    const accentVal = document.getElementById("tg-accent-val");
+
+    const saveBtn = document.getElementById("btn-save-slide-theme") as HTMLButtonElement | null;
+    const saveLabel = document.getElementById("btn-save-slide-theme-label");
+    const resetBtn = document.getElementById("btn-reset-slide-theme") as HTMLButtonElement | null;
+    const statusEl = document.getElementById("tg-save-status");
+
+    function applyLiveTokens() {
+      if (!shell) return;
+      const r = radiusInput?.value || "14";
+      const o = opacityInput?.value || "0.65";
+      const s = scaleInput?.value || "1";
+      const a = accentInput?.value || "#48C8FF";
+
+      shell.style.setProperty("--slide-radius", `${r}px`);
+      shell.style.setProperty("--slide-surface-opacity", o);
+      shell.style.setProperty("--slide-title-scale", s);
+      shell.style.setProperty("--slide-accent", a);
+
+      if (radiusVal) radiusVal.textContent = `${r}px`;
+      if (opacityVal) opacityVal.textContent = `${Math.round(Number(o) * 100)}%`;
+      if (scaleVal) scaleVal.textContent = `${Number(s).toFixed(2)}x`;
+      if (accentVal) accentVal.textContent = a;
+    }
+
+    radiusInput?.addEventListener("input", applyLiveTokens);
+    opacityInput?.addEventListener("input", applyLiveTokens);
+    scaleInput?.addEventListener("input", applyLiveTokens);
+
+    document.querySelectorAll<HTMLButtonElement>("[data-tg-swatch]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const hex = btn.dataset.tgSwatch || "#48C8FF";
+        if (accentInput) accentInput.value = hex;
+        document.querySelectorAll<HTMLButtonElement>("[data-tg-swatch]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+        applyLiveTokens();
+      });
+    });
+
+    resetBtn?.addEventListener("click", () => {
+      if (radiusInput) radiusInput.value = "14";
+      if (opacityInput) opacityInput.value = "0.65";
+      if (scaleInput) scaleInput.value = "1";
+      if (accentInput) accentInput.value = "#48C8FF";
+      document.querySelectorAll<HTMLButtonElement>("[data-tg-swatch]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.tgSwatch === "#48C8FF");
+      });
+      applyLiveTokens();
+      if (statusEl) {
+        statusEl.textContent = "Reset to Adaptif Brand defaults (click Save Global Styles to apply).";
+        statusEl.hidden = false;
+      }
+    });
+
+    saveBtn?.addEventListener("click", async () => {
+      if (!saveBtn) return;
+      saveBtn.disabled = true;
+      if (saveLabel) saveLabel.textContent = "Saving...";
+      try {
+        const res = await fetch("/api/academy/settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            slideThemeConfig: {
+              borderRadius: Number(radiusInput?.value || 14),
+              cardOpacity: Number(opacityInput?.value || 0.65),
+              titleScale: Number(scaleInput?.value || 1),
+              accentColor: accentInput?.value || "#48C8FF"
+            }
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error || "Failed to save global slide styles");
+        if (statusEl) {
+          statusEl.textContent = "Global slide styles saved and applied to all courses & PDFs.";
+          statusEl.hidden = false;
+        }
+      } catch (err: any) {
+        if (statusEl) {
+          statusEl.textContent = err?.message || "Save failed.";
+          statusEl.hidden = false;
+        }
+      } finally {
+        saveBtn.disabled = false;
+        if (saveLabel) saveLabel.textContent = "Save Global Styles";
+      }
+    });
+
+    // Sub-mode switcher: Slide Layouts vs Landing Blocks
+    const slidesPanel = document.getElementById("tg-slides-panel");
+    const landingPanel = document.getElementById("tg-landing-panel");
+    const TG_MODE_KEY = "adaptif_tg_mode";
+    const topSearchWrap = document.getElementById("tg-top-search-wrap");
+    function applyTgMode(mode: string, persist = true) {
+      const nextMode = mode === "landing" ? "landing" : "slides";
+      document.querySelectorAll<HTMLButtonElement>("[data-tg-mode]").forEach((b) => {
+        const active = (b.dataset.tgMode || "slides") === nextMode;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      if (slidesPanel) slidesPanel.hidden = nextMode !== "slides";
+      if (landingPanel) landingPanel.hidden = nextMode !== "landing";
+      if (topSearchWrap) topSearchWrap.hidden = nextMode !== "slides";
+      if (persist) {
+        try { localStorage.setItem(TG_MODE_KEY, nextMode); } catch {}
+      }
+    }
+    document.querySelectorAll<HTMLButtonElement>("[data-tg-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => applyTgMode(btn.dataset.tgMode || "slides", true));
+    });
+    try {
+      const savedTgMode = localStorage.getItem(TG_MODE_KEY);
+      if (savedTgMode === "landing") applyTgMode("landing", false);
+    } catch {}
+
+    // Landing Blocks reordering & visibility
+    const blocksGrid = document.getElementById("tg-blocks-grid");
+    const saveLandingBtn = document.getElementById("btn-save-landing-layout") as HTMLButtonElement | null;
+    const saveLandingLabel = document.getElementById("btn-save-landing-layout-label");
+    const resetLandingBtn = document.getElementById("btn-reset-landing-layout") as HTMLButtonElement | null;
+    const landingStatusEl = document.getElementById("tg-landing-status");
+
+    function renumberBlocks() {
+      if (!blocksGrid) return;
+      Array.from(blocksGrid.children).forEach((card, i) => {
+        const numEl = card.querySelector("[data-block-num]");
+        if (numEl) numEl.textContent = String(i + 1).padStart(2, "0");
+      });
+    }
+
+    blocksGrid?.addEventListener("click", (e) => {
+      const target = e.target as HTMLElement | null;
+      const moveBtn = target?.closest<HTMLButtonElement>("[data-move-block]");
+      if (moveBtn && blocksGrid) {
+        const card = moveBtn.closest<HTMLElement>(".tg-block-card");
+        if (!card) return;
+        if (moveBtn.dataset.moveBlock === "up" && card.previousElementSibling) {
+          blocksGrid.insertBefore(card, card.previousElementSibling);
+          renumberBlocks();
+        } else if (moveBtn.dataset.moveBlock === "down" && card.nextElementSibling) {
+          blocksGrid.insertBefore(card.nextElementSibling, card);
+          renumberBlocks();
+        }
+        return;
+      }
+
+      const visBtn = target?.closest<HTMLButtonElement>("[data-toggle-block-vis]");
+      if (visBtn) {
+        const card = visBtn.closest<HTMLElement>(".tg-block-card");
+        const nextOn = !visBtn.classList.contains("is-on");
+        visBtn.classList.toggle("is-on", nextOn);
+        visBtn.setAttribute("aria-pressed", nextOn ? "true" : "false");
+        visBtn.textContent = nextOn ? "Active" : "Hidden";
+        card?.classList.toggle("is-off", !nextOn);
+      }
+    });
+
+    resetLandingBtn?.addEventListener("click", () => {
+      const defaultKeys = [
+        "valueStrip", "beforeAfter", "visualComparison", "pillars", "systemShowcase",
+        "explorer", "toolSpotlight", "curriculum", "modules", "outcomes",
+        "deliverables", "closingCta", "faq"
+      ];
+      if (!blocksGrid) return;
+      defaultKeys.forEach((k) => {
+        const card = blocksGrid.querySelector<HTMLElement>(`[data-block-key="${k}"]`);
+        if (card) {
+          blocksGrid.appendChild(card);
+          card.classList.remove("is-off");
+          const visBtn = card.querySelector<HTMLButtonElement>("[data-toggle-block-vis]");
+          if (visBtn) {
+            visBtn.classList.add("is-on");
+            visBtn.setAttribute("aria-pressed", "true");
+            visBtn.textContent = "Active";
+          }
+        }
+      });
+      renumberBlocks();
+      if (landingStatusEl) {
+        landingStatusEl.textContent = "Reset to default order (click Save Global Landing Order to persist).";
+        landingStatusEl.hidden = false;
+      }
+    });
+
+    saveLandingBtn?.addEventListener("click", async () => {
+      if (!saveLandingBtn || !blocksGrid) return;
+      saveLandingBtn.disabled = true;
+      if (saveLandingLabel) saveLandingLabel.textContent = "Saving...";
+      try {
+        const order: string[] = [];
+        const visibility: Record<string, boolean> = {};
+        Array.from(blocksGrid.querySelectorAll<HTMLElement>(".tg-block-card")).forEach((card) => {
+          const key = card.dataset.blockKey;
+          if (!key) return;
+          order.push(key);
+          visibility[key] = !card.classList.contains("is-off");
+        });
+        const res = await fetch("/api/academy/settings", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            defaultFunnelOrder: order,
+            defaultFunnelVisibility: visibility
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error || "Failed to save landing order");
+        if (landingStatusEl) {
+          landingStatusEl.textContent = "Global landing section order saved.";
+          landingStatusEl.hidden = false;
+        }
+      } catch (err: any) {
+        if (landingStatusEl) {
+          landingStatusEl.textContent = err?.message || "Save failed.";
+          landingStatusEl.hidden = false;
+        }
+      } finally {
+        saveLandingBtn.disabled = false;
+        if (saveLandingLabel) saveLandingLabel.textContent = "Save Global Landing Order";
+      }
+    });
+
+    // Slide Template Lightbox Viewer
+    const lightbox = document.getElementById("tg-lightbox");
+    const lbStage = document.getElementById("tg-lb-stage");
+    const lbCounter = document.getElementById("tg-lb-counter");
+    const lbName = document.getElementById("tg-lb-name");
+    const lbKey = document.getElementById("tg-lb-key");
+    const lbPrev = document.getElementById("tg-lb-prev") as HTMLButtonElement | null;
+    const lbNext = document.getElementById("tg-lb-next") as HTMLButtonElement | null;
+    const lbClose = document.getElementById("tg-lb-close");
+    const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-tg-open-idx]"));
+    const samplesSeedEl = document.getElementById("tg-samples-seed");
+    const samplesSeed: any[] = samplesSeedEl ? JSON.parse(samplesSeedEl.textContent || "[]") : [];
+    const lbSlotsWrap = document.getElementById("tg-lb-slots-wrap");
+    const lbSlotsTrigger = document.getElementById("tg-lb-slots-trigger");
+    const lbSlotsMenu = document.getElementById("tg-lb-slots-menu");
+    const lbSlotsLabel = document.getElementById("tg-lb-slots-label");
+    const lbSlotsReset = document.getElementById("tg-lb-slots-reset");
+    let activeLbIdx = 0;
+    let activeLbSurface = "dark";
+    let activeLbLeftSlot = "";
+    let activeLbRightSlot = "";
+
+    function applyLightboxSurface() {
+      const lbCard = lbStage?.querySelector<HTMLElement>(".slide-card");
+      if (lbCard) lbCard.setAttribute("data-surface-mode", activeLbSurface);
+      if (lbStage) syncSlideThreeCanvases(lbStage);
+      document.querySelectorAll<HTMLButtonElement>("[data-tg-lb-surface]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.tgLbSurface === activeLbSurface);
+      });
+    }
+
+    function syncLightboxSlotsUI() {
+      const hasSlots = Boolean(activeLbLeftSlot && activeLbRightSlot);
+      if (lbSlotsLabel) {
+        lbSlotsLabel.textContent = hasSlots ? `${activeLbLeftSlot} + ${activeLbRightSlot}` : "Auto";
+      }
+      lbSlotsTrigger?.classList.toggle("is-modular", hasSlots);
+      document.querySelectorAll<HTMLButtonElement>("[data-tg-slot-side]").forEach((btn) => {
+        const val = btn.dataset.tgSlotSide === "left" ? activeLbLeftSlot : activeLbRightSlot;
+        btn.classList.toggle("is-active", Boolean(hasSlots && btn.dataset.tgSlotVal === val));
+      });
+    }
+
+    function applyLightboxSlots() {
+      const lbContent = lbStage?.querySelector<HTMLElement>(".slide-content-area");
+      const sample = samplesSeed[activeLbIdx];
+      if (!lbContent || !sample) return;
+      if (activeLbLeftSlot && activeLbRightSlot) {
+        lbContent.innerHTML = renderSlideContentHtml(
+          { ...sample, leftSlot: activeLbLeftSlot as any, rightSlot: activeLbRightSlot as any },
+          activeLbIdx,
+          false
+        );
+      } else {
+        lbContent.innerHTML = renderSlideContentHtml(sample, activeLbIdx, false);
+      }
+      syncLightboxSlotsUI();
+    }
+
+    function renderLightboxAt(idx: number) {
+      if (!cards.length || !lbStage) return;
+      activeLbIdx = ((idx % cards.length) + cards.length) % cards.length;
+      const card = cards[activeLbIdx];
+      const slideArticle = card.querySelector<HTMLElement>(".is-gallery-card");
+      const name = card.querySelector(".tg-item-name")?.textContent || "";
+      const key = card.querySelector(".tg-item-key")?.textContent || "";
+      activeLbLeftSlot = "";
+      activeLbRightSlot = "";
+      if (lbSlotsWrap) lbSlotsWrap.hidden = key === "cover";
+      if (lbSlotsMenu) lbSlotsMenu.hidden = true;
+      lbSlotsTrigger?.setAttribute("aria-expanded", "false");
+
+      if (slideArticle) {
+        unmountSlideThreeCanvases(lbStage);
+        lbStage.innerHTML = "";
+        const cloned = slideArticle.cloneNode(true) as HTMLElement;
+        cloned.classList.add("is-active");
+        lbStage.appendChild(cloned);
+        applyLightboxSurface();
+        syncLightboxSlotsUI();
+        syncSlideThreeCanvases(lbStage);
+      }
+      if (lbCounter) {
+        lbCounter.textContent = `${String(activeLbIdx + 1).padStart(2, "0")} / ${cards.length}`;
+      }
+      if (lbName) lbName.textContent = name;
+      if (lbKey) lbKey.textContent = key;
+
+      document.querySelectorAll<HTMLElement>("[data-tg-lb-goto]").forEach((btn) => {
+        const isCurrent = Number(btn.dataset.tgLbGoto) === activeLbIdx;
+        btn.classList.toggle("is-active", isCurrent);
+        if (isCurrent) {
+          btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+        }
+      });
+    }
+
+    lbSlotsTrigger?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!lbSlotsMenu) return;
+      const willOpen = lbSlotsMenu.hidden;
+      lbSlotsMenu.hidden = !willOpen;
+      lbSlotsTrigger.setAttribute("aria-expanded", willOpen ? "true" : "false");
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-tg-slot-side]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const side = btn.dataset.tgSlotSide;
+        const val = btn.dataset.tgSlotVal || "prose";
+        if (side === "left") {
+          activeLbLeftSlot = val;
+          if (!activeLbRightSlot) activeLbRightSlot = "hairline-list";
+        } else {
+          activeLbRightSlot = val;
+          if (!activeLbLeftSlot) activeLbLeftSlot = "prose";
+        }
+        applyLightboxSlots();
+      });
+    });
+
+    lbSlotsReset?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      activeLbLeftSlot = "";
+      activeLbRightSlot = "";
+      applyLightboxSlots();
+      if (lbSlotsMenu) lbSlotsMenu.hidden = true;
+      lbSlotsTrigger?.setAttribute("aria-expanded", "false");
+    });
+
+    document.addEventListener("click", (e) => {
+      if (lbSlotsMenu && !lbSlotsMenu.hidden && !(e.target as HTMLElement | null)?.closest("#tg-lb-slots-wrap")) {
+        lbSlotsMenu.hidden = true;
+        lbSlotsTrigger?.setAttribute("aria-expanded", "false");
+      }
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-tg-lb-surface]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeLbSurface = btn.dataset.tgLbSurface || "dark";
+        applyLightboxSurface();
+      });
+    });
+
+    function openLightbox(idx: number) {
+      renderLightboxAt(idx);
+      if (lightbox) {
+        document.body.classList.add("tg-lb-active");
+        lightbox.hidden = false;
+        requestAnimationFrame(() => {
+          lightbox.classList.add("is-open");
+          if (lbStage) syncSlideThreeCanvases(lbStage);
+        });
+      }
+    }
+
+    function closeLightbox() {
+      if (!lightbox) return;
+      document.body.classList.remove("tg-lb-active");
+      if (lbStage) unmountSlideThreeCanvases(lbStage);
+      lightbox.classList.remove("is-open");
+      window.setTimeout(() => {
+        if (lightbox && !lightbox.classList.contains("is-open")) {
+          lightbox.hidden = true;
+        }
+      }, 210);
+    }
+
+    cards.forEach((card) => {
+      card.addEventListener("click", () => {
+        openLightbox(Number(card.dataset.tgOpenIdx || 0));
+      });
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openLightbox(Number(card.dataset.tgOpenIdx || 0));
+        }
+      });
+    });
+
+    lbPrev?.addEventListener("click", () => renderLightboxAt(activeLbIdx - 1));
+    lbNext?.addEventListener("click", () => renderLightboxAt(activeLbIdx + 1));
+    lbClose?.addEventListener("click", closeLightbox);
+    document.querySelectorAll("[data-tg-lb-close]").forEach((el) => el.addEventListener("click", closeLightbox));
+    document.querySelectorAll<HTMLElement>("[data-tg-lb-goto]").forEach((btn) => {
+      btn.addEventListener("click", () => renderLightboxAt(Number(btn.dataset.tgLbGoto || 0)));
+      btn.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          renderLightboxAt(Number(btn.dataset.tgLbGoto || 0));
+        }
+      });
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (!lightbox || lightbox.hidden) return;
+      if (e.key === "Escape") closeLightbox();
+      else if (e.key === "ArrowLeft") renderLightboxAt(activeLbIdx - 1);
+      else if (e.key === "ArrowRight") renderLightboxAt(activeLbIdx + 1);
+    });
+
+    // Category & search filters for slide templates
+    let activeFilterCat = "all";
+    const filterSearchInput = document.getElementById("tg-filter-search") as HTMLInputElement | null;
+
+    function applyTemplateFilters() {
+      const q = (filterSearchInput?.value || "").trim().toLowerCase();
+      cards.forEach((card) => {
+        const cat = card.dataset.tgCat || "";
+        const haystack = card.dataset.tgSearch || "";
+        const matchCat = activeFilterCat === "all" || cat === activeFilterCat;
+        const matchSearch = !q || haystack.includes(q);
+        card.hidden = !(matchCat && matchSearch);
+      });
+    }
+
+    document.querySelectorAll<HTMLButtonElement>("[data-tg-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeFilterCat = btn.dataset.tgFilter || "all";
+        document.querySelectorAll<HTMLButtonElement>("[data-tg-filter]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+        applyTemplateFilters();
+      });
+    });
+
+    filterSearchInput?.addEventListener("input", applyTemplateFilters);
+  })();
+</script>
+
+<style>
+  .tg-compact-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+
+  .tg-compact-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .tg-compact-meta {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: rgba(235, 242, 252, 0.56);
+    white-space: nowrap;
+  }
+
+  .tg-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 4px 0 28px;
+  }
+
+  .tg-mode-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .tg-blocks-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+  }
+
+  .tg-block-card {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: opacity 180ms ease, border-color 180ms ease;
+  }
+
+  .tg-block-card.is-off {
+    opacity: 0.52;
+  }
+
+  .tg-block-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tg-block-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .tg-block-controls {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .tg-move-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #e2e8f0;
+    border-radius: 6px;
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .tg-move-btn:hover {
+    border-color: rgba(72, 200, 255, 0.45);
+    color: #48C8FF;
+  }
+
+  .tg-vis-toggle {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: rgba(235, 242, 252, 0.65);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tg-vis-toggle.is-on {
+    background: rgba(52, 211, 153, 0.14);
+    border-color: rgba(52, 211, 153, 0.4);
+    color: #34D399;
+  }
+
+  .tg-block-desc {
+    margin: 0;
+    font-size: 12.5px;
+    color: rgba(235, 242, 252, 0.68);
+  }
+
+  .tg-wireframe {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px;
+    border-radius: 10px;
+    background: rgba(6, 10, 18, 0.72);
+    border: 1px dashed rgba(72, 200, 255, 0.2);
+  }
+
+  .tg-wf-pill {
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    color: rgba(235, 242, 252, 0.75);
+    background: rgba(72, 200, 255, 0.08);
+    border: 1px solid rgba(72, 200, 255, 0.18);
+    border-radius: 6px;
+    padding: 3px 8px;
+    white-space: nowrap;
+  }
+
+  .tg-toolbar-card {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 16px;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .tg-toolbar-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .tg-kicker {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-brand-cyan, #48C8FF);
+    margin-bottom: 4px;
+  }
+
+  .tg-title {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 600;
+    color: #f4f7fb;
+  }
+
+  .tg-sub {
+    margin: 4px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: rgba(235, 242, 252, 0.68);
+    max-width: 680px;
+  }
+
+  .tg-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .tg-save-btn {
+    background: var(--color-brand-cyan, #48C8FF);
+    color: var(--color-void, #010307);
+    border: none;
+    border-radius: 8px;
+    padding: 8px 15px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tg-save-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(72, 200, 255, 0.35);
+  }
+
+  .tg-controls-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  @media (max-width: 900px) {
+    .tg-controls-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 560px) {
+    .tg-controls-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .tg-control-box {
+    background: rgba(6, 10, 18, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .tg-control-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: rgba(235, 242, 252, 0.72);
+  }
+
+  .tg-control-label strong {
+    color: var(--color-brand-cyan, #48C8FF);
+    font-family: var(--font-sans);
+    font-size: 11px;
+  }
+
+  .tg-range {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    outline: none;
+    cursor: pointer;
+  }
+
+  .tg-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #48C8FF;
+    border: 2px solid #010307;
+    box-shadow: 0 0 10px rgba(72, 200, 255, 0.65);
+    cursor: pointer;
+  }
+
+  .tg-swatches {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .tg-swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 150ms ease, border-color 150ms ease;
+  }
+
+  .tg-swatch.is-active {
+    transform: scale(1.15);
+    border-color: #ffffff;
+  }
+
+  .tg-status {
+    margin: 0;
+    font-size: 12.5px;
+    color: #34D399;
+  }
+
+  .tg-gallery-shell {
+    background: transparent !important;
+    padding: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .tg-filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+  }
+
+  .tg-filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tg-filter-btn {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(235, 242, 252, 0.72);
+    border-radius: 999px;
+    padding: 6px 13px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tg-filter-btn:hover {
+    border-color: rgba(72, 200, 255, 0.35);
+    color: #f8fafc;
+  }
+
+  .tg-filter-btn.is-active {
+    background: rgba(72, 200, 255, 0.16);
+    border-color: #48C8FF;
+    color: #48C8FF;
+  }
+
+  .tg-filter-search {
+    background: rgba(6, 10, 18, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 9px;
+    padding: 7px 12px;
+    color: #f4f7fb;
+    font-size: 12.5px;
+    min-width: 240px;
+    outline: none;
+    transition: border-color 160ms ease;
+  }
+
+  .tg-filter-search:focus {
+    border-color: rgba(72, 200, 255, 0.55);
+  }
+
+  .tg-item-card[hidden] {
+    display: none !important;
+  }
+
+  .tg-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    gap: 16px;
+  }
+
+  .tg-item-card {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    cursor: pointer;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tg-item-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(72, 200, 255, 0.42);
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .tg-expand-pill {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    z-index: 5;
+    font-size: 11px;
+    font-weight: 700;
+    color: #f8fafc;
+    background: rgba(4, 9, 26, 0.85);
+    border: 1px solid rgba(72, 200, 255, 0.4);
+    border-radius: 999px;
+    padding: 4px 10px;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 160ms ease, transform 160ms ease;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  .tg-item-card:hover .tg-expand-pill {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .tg-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: flex;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tg-lightbox.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .tg-lightbox[hidden] {
+    display: none !important;
+  }
+
+  .tg-lb-backdrop {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 80% 50% at 50% 0%, rgba(72, 200, 255, 0.08), transparent 60%),
+      #020510;
+  }
+
+  .tg-lb-dialog {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    transform: scale(0.985);
+    transition: opacity 210ms cubic-bezier(0.22, 1, 0.36, 1), transform 210ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tg-lightbox.is-open .tg-lb-dialog {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .tg-lb-header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 24px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(3, 8, 22, 0.92);
+    backdrop-filter: blur(12px);
+    flex-shrink: 0;
+  }
+
+  .tg-lb-workspace {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .tg-lb-sidebar {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(3, 8, 20, 0.92);
+    overflow-y: auto;
+    padding: 16px 14px 20px;
+    gap: 10px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(72, 200, 255, 0.3) transparent;
+  }
+
+  .tg-lb-sidebar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .tg-lb-sidebar-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: #48C8FF;
+  }
+
+  .tg-lb-sidebar-count {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #64748b;
+  }
+
+  .tg-lb-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    justify-self: start;
+  }
+
+  .tg-lb-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #e2e8f0;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tg-lb-back:hover {
+    background: rgba(72, 200, 255, 0.14);
+    border-color: rgba(72, 200, 255, 0.45);
+    color: #48C8FF;
+  }
+
+  .tg-lb-surface-pills {
+    justify-self: center;
+  }
+
+  .tg-lb-header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-self: end;
+  }
+
+  .tg-lb-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: #f8fafc;
+  }
+
+  .tg-lb-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #e2e8f0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: border-color 150ms ease, color 150ms ease;
+  }
+
+  .tg-lb-close:hover {
+    border-color: rgba(72, 200, 255, 0.5);
+    color: #48C8FF;
+  }
+
+  .tg-lb-slots-wrap {
+    position: relative;
+  }
+
+  .tg-lb-slots-wrap[hidden] {
+    display: none;
+  }
+
+  .tg-lb-slots-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(8, 14, 28, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: rgba(235, 242, 252, 0.85);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tg-lb-slots-trigger.is-modular {
+    border-color: rgba(72, 200, 255, 0.5);
+    color: #48C8FF;
+  }
+
+  .tg-lb-slots-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 50;
+    width: 310px;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(6, 11, 22, 0.96);
+    border: 1px solid rgba(72, 200, 255, 0.28);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+      0 18px 40px -8px rgba(0, 4, 15, 0.85);
+    backdrop-filter: blur(16px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .tg-lb-slots-menu[hidden] {
+    display: none;
+  }
+
+  .tg-lb-slots-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .tg-lb-slots-heading {
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(235, 242, 252, 0.55);
+  }
+
+  .tg-lb-slots-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .tg-lb-slot-opt {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: rgba(235, 242, 252, 0.78);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tg-lb-slot-opt.is-active {
+    background: rgba(72, 200, 255, 0.18);
+    border-color: rgba(72, 200, 255, 0.5);
+    color: #48C8FF;
+  }
+
+  .tg-lb-slots-reset {
+    margin-top: 2px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: rgba(235, 242, 252, 0.75);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .tg-lb-stage-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 24px 28px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .tg-lb-nav {
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f8fafc;
+    font-size: 16px;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 160ms ease, border-color 160ms ease;
+  }
+
+  .tg-lb-nav:hover {
+    background: rgba(72, 200, 255, 0.16);
+    border-color: rgba(72, 200, 255, 0.5);
+    color: #48C8FF;
+  }
+
+  .tg-lb-frame {
+    position: relative;
+    width: min(1040px, 100%);
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 14px;
+    border: 1px solid rgba(72, 200, 255, 0.25);
+    container-type: inline-size;
+  }
+
+  .tg-lb-scale {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 960px;
+    height: 540px;
+    transform-origin: top left;
+    transform: scale(calc(100cqw / 960px));
+  }
+
+  .tg-lb-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .tg-lb-thumb {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    cursor: pointer;
+    text-align: left;
+    color: #94a3b8;
+    transition: background 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tg-lb-thumb:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: #e2e8f0;
+  }
+
+  .tg-lb-thumb.is-active {
+    background: rgba(72, 200, 255, 0.12);
+    border-color: rgba(72, 200, 255, 0.45);
+    color: #f8fafc;
+  }
+
+  .tg-lb-thumb-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: #040914;
+    container-type: inline-size;
+    pointer-events: none;
+  }
+
+  .tg-lb-thumb-scale {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 960px;
+    height: 540px;
+    transform: scale(calc(100cqw / 960px));
+    transform-origin: top left;
+    pointer-events: none;
+  }
+
+  .tg-lb-thumb-scale .slide-card {
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  .tg-lb-thumb-meta {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .tg-lb-thumb-num {
+    font-family: var(--font-sans);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #48C8FF;
+    flex-shrink: 0;
+  }
+
+  .tg-lb-thumb-label {
+    font-family: var(--font-sans);
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: inherit;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tg-item-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tg-item-idx {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 700;
+    color: #48C8FF;
+    background: rgba(72, 200, 255, 0.12);
+    border-radius: 6px;
+    padding: 2px 7px;
+    white-space: nowrap;
+  }
+
+  .tg-item-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #f4f7fb;
+  }
+
+  .tg-item-key {
+    margin-left: auto;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    color: rgba(235, 242, 252, 0.5);
+  }
+
+  .tg-preview-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    container-type: inline-size;
+  }
+
+  .tg-preview-scale {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 960px;
+    height: 540px;
+    transform-origin: top left;
+    transform: scale(calc(100cqw / 960px));
+    pointer-events: none;
+  }
+
+  .is-gallery-card {
+    position: relative !important;
+    width: 960px !important;
+    height: 540px !important;
+    padding: 32px 40px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    opacity: 1 !important;
+    pointer-events: none !important;
+    border-radius: 14px;
+    border: 1px solid rgba(72, 200, 255, 0.24);
+  }
+
+  .is-gallery-card .slide-glow {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 65% 45% at 50% 0%, rgba(72, 200, 255, 0.14) 0%, transparent 70%),
+      radial-gradient(ellipse 45% 40% at 90% 90%, rgba(43, 127, 255, 0.1) 0%, transparent 65%);
+    pointer-events: none;
+  }
+
+  .is-gallery-card .slide-header-row,
+  .is-gallery-card .slide-footer-row {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.78rem;
+  }
+
+  .is-gallery-card .slide-footer-row {
+    color: var(--slide-text-muted);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding-top: 12px;
+  }
+
+  .is-gallery-card .slide-content-area {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 12px 0;
+  }
+
+  .is-gallery-card :global(.slide-title) {
+    margin: 0 0 10px;
+    font-size: calc(2.15rem * var(--slide-title-scale, 1));
+    line-height: 1.12;
+  }
+
+  .is-gallery-card :global(.slide-body) {
+    margin: 0;
+    font-size: 0.98rem;
+    line-height: 1.5;
+  }
+
+  .is-gallery-card :global(.slide-callout) {
+    margin-top: 14px;
+    padding: 11px 15px;
+    border-radius: 10px;
+    font-size: 0.88rem;
+  }
+
+  .is-gallery-card :global(.slide-bullet-list) {
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.92rem;
+  }
+
+  .is-gallery-card :global(.slide-bullet-list li) {
+    position: relative;
+    padding-left: 18px;
+  }
+
+  .is-gallery-card :global(.slide-bullet-list li::before) {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 8px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--slide-accent, #48C8FF);
+  }
+
+  .is-gallery-card :global(.slide-pills) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .is-gallery-card :global(.slide-pill) {
+    font-size: 0.78rem;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(72, 200, 255, 0.12);
+    border: 1px solid rgba(72, 200, 255, 0.28);
+    color: var(--slide-text);
+    white-space: nowrap;
+  }
+
+  .is-gallery-card :global(.slide-split-wrap) {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 24px;
+    align-items: center;
+  }
+
+  .is-gallery-card :global(.split-img-placeholder) {
+    border: 1px dashed rgba(72, 200, 255, 0.35);
+    border-radius: 14px;
+    padding: 24px;
+    text-align: center;
+    background: rgba(72, 200, 255, 0.04);
+    color: var(--slide-text-secondary);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+</style>

@@ -50,6 +50,10 @@ export function verifyStudioSessionToken(token: string | undefined): boolean {
   }
 }
 
+export function hasStudioSession(cookies: AstroCookies): boolean {
+  return verifyStudioSessionToken(cookies.get(COOKIE_NAME)?.value);
+}
+
 export function issueStudioSessionCookie(cookies: AstroCookies): void {
   cookies.set(COOKIE_NAME, createStudioSessionToken(), {
     httpOnly: true,

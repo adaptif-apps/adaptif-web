@@ -1,0 +1,608 @@
+---
+const BG_PRESETS = [
+  {
+    key: "flow",
+    name: "Abyssal Silk Waves",
+    role: "Mode 0 · Auto Generative",
+    desc: "Domain-warped organic silk waves driven deterministically by each slide's seed."
+  },
+  {
+    key: "velocity",
+    name: "Volumetric Aurora Caustics",
+    role: "Mode 1 · Auto Generative",
+    desc: "Layered ridge light caustics with calm atmospheric depth in dark and light modes."
+  },
+  {
+    key: "structure",
+    name: "Topographic Contour Rings",
+    role: "Mode 2 · Auto Generative",
+    desc: "Concentric warped contour rings radiating softly behind editorial typography."
+  },
+  {
+    key: "discovery",
+    name: "Orbital Nebula Flow",
+    role: "Mode 3 · Auto Generative",
+    desc: "Rotational orbital flow fields tailored per slide seed with dual-mode palettes."
+  }
+] as const;
+
+const UI_ARCHETYPES: { key: string; name: string; role: string; mockup: SlideUiMockup }[] = [
+  {
+    key: "creative-spaces",
+    name: "Creative Spaces",
+    role: "Magnific Spaces / Higgsfield",
+    mockup: {
+      archetype: "creative-spaces",
+      appTitle: "Magnific Spaces · Image Node",
+      spotlightLabel: "FRONT VIEW",
+      items: [
+        { label: "FRONT VIEW", value: "Subject Reference Frame", badge: "Mystic 2.5", highlight: true },
+        { label: "SIDE VIEW" },
+        { label: "BACK VIEW" },
+        { label: "THREE-QUARTER" },
+        { label: "CLOSE-UP" },
+        { label: "HERO" }
+      ]
+    }
+  },
+  {
+    key: "settings-panel",
+    name: "Settings Panel",
+    role: "Claude / App Configuration",
+    mockup: {
+      archetype: "settings-panel",
+      appTitle: "Claude · Settings",
+      activeNav: "Capabilities",
+      navItems: ["General", "Capabilities", "Connectors", "Privacy"],
+      spotlightLabel: "Enable Artifacts",
+      items: [
+        { label: "Artifacts", hint: "Render live React & HTML previews", enabled: true, highlight: true },
+        { label: "Project Knowledge", hint: "Persist brand docs across turns", enabled: true },
+        { label: "Extended Thinking", value: "Auto", enabled: false }
+      ]
+    }
+  },
+  {
+    key: "chat-workspace",
+    name: "Chat Workspace",
+    role: "Claude Projects / Assistants",
+    mockup: {
+      archetype: "chat-workspace",
+      appTitle: "Claude · Project Space",
+      spotlightLabel: "Artifact Ready",
+      items: [
+        { label: "Knowledge", value: "brand-voice-guide.md", badge: "Attached" },
+        { label: "Prompt", value: "Generate 5 direct-response UGC hooks for cold traffic." },
+        { label: "Generated Artifact", value: "Hook Matrix · 5 Variants", badge: "Ready", highlight: true }
+      ]
+    }
+  },
+  {
+    key: "node-workflow",
+    name: "Node Workflow",
+    role: "n8n / Make / Automation",
+    mockup: {
+      archetype: "node-workflow",
+      appTitle: "Automation · Pipeline",
+      spotlightLabel: "Active Step",
+      items: [
+        { label: "Webhook Trigger", hint: "New brief submitted", badge: "Input" },
+        { label: "Claude Sonnet Node", hint: "Synthesize 10 ad scripts", badge: "Process", highlight: true },
+        { label: "Export to Slide Deck", hint: "Sync slides & PDF", badge: "Output" }
+      ]
+    }
+  },
+  {
+    key: "prompt-workbench",
+    name: "Prompt Workbench",
+    role: "System Prompts & Parameters",
+    mockup: {
+      archetype: "prompt-workbench",
+      appTitle: "Workbench · Prompt Studio",
+      activeNav: "System",
+      navItems: ["System", "User", "Schema"],
+      spotlightLabel: "System Role",
+      items: [
+        { label: "System Role", value: "Act as a senior performance creative director.", highlight: true },
+        { label: "Model", value: "Claude 3.7 Sonnet" },
+        { label: "Output Format", value: "Strict JSON Schema" }
+      ]
+    }
+  },
+  {
+    key: "table-dashboard",
+    name: "Performance Table",
+    role: "Ads Manager / Analytics",
+    mockup: {
+      archetype: "table-dashboard",
+      appTitle: "Campaign · Benchmarks",
+      spotlightLabel: "Top Variant",
+      items: [
+        { label: "Week 1 · Static Control", value: "1.4x", badge: "Baseline" },
+        { label: "Week 3 · AI Hook Lab", value: "3.4x", badge: "Winner", highlight: true },
+        { label: "Week 4 · Scaled Batch", value: "2.9x", badge: "Active" }
+      ]
+    }
+  },
+  {
+    key: "video-storyboard",
+    name: "Video Storyboard",
+    role: "Ad Pacing & Audio Track",
+    mockup: {
+      archetype: "video-storyboard",
+      appTitle: "30s Ad Sequence · Timeline",
+      spotlightLabel: "00:00 – 00:30",
+      items: [
+        { label: "00:00–00:03", value: "Visual Pattern-Interrupt Hook", badge: "HOOK", highlight: true },
+        { label: "00:03–00:12", value: "Creator Problem & Agitation", badge: "STORY" },
+        { label: "00:12–00:24", value: "Product Demo & Lip-Sync", badge: "PROOF" },
+        { label: "00:24–00:30", value: "Direct Response CTA", badge: "CTA" }
+      ]
+    }
+  }
+];
+---
+
+<section class="ag-gallery" id="ag-animations-gallery">
+  <div class="ag-section" id="ag-section-backgrounds">
+    <div class="ag-section-head">
+      <div>
+        <span class="ag-eyebrow">THREE.JS GLSL SHADERS</span>
+        <h2 class="ag-title">Generative Slide Backgrounds</h2>
+        <p class="ag-sub">Seed-driven WebGL shaders automatically generated per slide in dark, light, and split surfaces.</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <button type="button" class="ag-inspect-btn" id="ag-randomize-seeds">
+          Randomize Seeds
+        </button>
+        <div class="adaptif-segmented" role="tablist" aria-label="Animation surface mode">
+          <button type="button" class="adaptif-segmented-btn is-active" data-ag-surface="dark" role="tab" aria-selected="true">
+            Dark
+          </button>
+          <button type="button" class="adaptif-segmented-btn" data-ag-surface="light" role="tab" aria-selected="false">
+            Light
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="ag-bg-grid">
+      {BG_PRESETS.map((bg) => (
+        <article class="ag-bg-card" data-ag-bg-card={bg.key}>
+          <div class="ag-bg-stage">
+            <canvas
+              class="slide-three-bg"
+              data-three-preset={bg.key}
+              data-three-speed="1"
+              data-three-intensity="0.95"
+              aria-hidden="true"
+            ></canvas>
+          </div>
+          <footer class="ag-card-foot">
+            <div class="ag-card-meta">
+              <div class="ag-card-title-row">
+                <strong class="ag-card-name">{bg.name}</strong>
+                <span class="ag-pill">{bg.key}</span>
+              </div>
+              <span class="ag-card-desc">{bg.desc}</span>
+            </div>
+            <button type="button" class="ag-inspect-btn" data-ag-inspect={bg.key} data-ag-name={bg.name}>
+              Inspect
+            </button>
+          </footer>
+        </article>
+      ))}
+    </div>
+  </div>
+
+  <div class="ag-lightbox" id="ag-lightbox" hidden role="dialog" aria-modal="true" aria-label="Background shader preview">
+    <div class="ag-lb-backdrop" id="ag-lb-backdrop"></div>
+    <div class="ag-lb-dialog">
+      <header class="ag-lb-head">
+        <div class="ag-lb-title-group">
+          <strong id="ag-lb-name">Spectral Tiles</strong>
+          <span class="ag-pill" id="ag-lb-key">structure</span>
+        </div>
+        <button type="button" class="ag-inspect-btn" id="ag-lb-close">Close</button>
+      </header>
+      <div class="ag-lb-stage" id="ag-lb-stage"></div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { mountSlideThreeCanvas, unmountSlideThreeCanvases, type SlideThreePreset } from "../lib/slideThreeBg";
+
+  const root = document.getElementById("ag-animations-gallery");
+  const lightbox = document.getElementById("ag-lightbox");
+  const lbBackdrop = document.getElementById("ag-lb-backdrop");
+  const lbClose = document.getElementById("ag-lb-close");
+  const lbStage = document.getElementById("ag-lb-stage");
+  const lbName = document.getElementById("ag-lb-name");
+  const lbKey = document.getElementById("ag-lb-key");
+  const bgSection = document.getElementById("ag-section-backgrounds");
+  const surfaceBtns = document.querySelectorAll<HTMLButtonElement>("[data-ag-surface]");
+  const randomizeBtn = document.getElementById("ag-randomize-seeds");
+  let activeSurface: "dark" | "light" = "dark";
+  let seedSalt = "default";
+
+  function mountGalleryCanvases() {
+    if (!root) return;
+    root.querySelectorAll<HTMLCanvasElement>(".ag-bg-stage canvas.slide-three-bg").forEach((canvas) => {
+      const preset = (canvas.dataset.threePreset as SlideThreePreset) || "flow";
+      mountSlideThreeCanvas(canvas, preset, { surfaceMode: activeSurface, seed: `${preset}-${seedSalt}` });
+    });
+  }
+
+  randomizeBtn?.addEventListener("click", () => {
+    seedSalt = String(Math.random()).slice(2, 8);
+    mountGalleryCanvases();
+  });
+
+  surfaceBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeSurface = btn.dataset.agSurface === "light" ? "light" : "dark";
+      surfaceBtns.forEach((b) => {
+        const isAct = b.dataset.agSurface === activeSurface;
+        b.classList.toggle("is-active", isAct);
+        b.setAttribute("aria-selected", isAct ? "true" : "false");
+      });
+      bgSection?.classList.toggle("is-light-mode", activeSurface === "light");
+      lbStage?.classList.toggle("is-light-mode", activeSurface === "light");
+      mountGalleryCanvases();
+    });
+  });
+
+  function unmountGalleryCanvases() {
+    if (!root) return;
+    unmountSlideThreeCanvases(root);
+  }
+
+  window.addEventListener("cb:tab-change", (e: Event) => {
+    const mode = (e as CustomEvent)?.detail?.mode;
+    if (mode === "animations") {
+      requestAnimationFrame(() => mountGalleryCanvases());
+    } else {
+      unmountGalleryCanvases();
+    }
+  });
+
+  // Also mount on initial load if animations tab is already active
+  const mainEl = document.querySelector<HTMLElement>(".cb-main");
+  if (mainEl?.getAttribute("data-cb-active-tab") === "animations") {
+    requestAnimationFrame(() => mountGalleryCanvases());
+  }
+
+  function openBgLightbox(preset: SlideThreePreset, name: string) {
+    if (!lightbox || !lbStage) return;
+    unmountSlideThreeCanvases(lbStage);
+    lbStage.innerHTML = "";
+    const canvas = document.createElement("canvas");
+    canvas.className = "slide-three-bg";
+    canvas.dataset.threePreset = preset;
+    canvas.dataset.threeSpeed = "1";
+    canvas.dataset.threeIntensity = "0.95";
+    canvas.setAttribute("aria-hidden", "true");
+    lbStage.appendChild(canvas);
+    if (lbName) lbName.textContent = name;
+    if (lbKey) lbKey.textContent = preset;
+    document.body.classList.add("tg-lb-active");
+    lightbox.hidden = false;
+    requestAnimationFrame(() => {
+      lightbox.classList.add("is-open");
+      lbStage.classList.toggle("is-light-mode", activeSurface === "light");
+      mountSlideThreeCanvas(canvas, preset, { surfaceMode: activeSurface });
+    });
+  }
+
+  function closeBgLightbox() {
+    if (!lightbox) return;
+    document.body.classList.remove("tg-lb-active");
+    if (lbStage) unmountSlideThreeCanvases(lbStage);
+    lightbox.classList.remove("is-open");
+    window.setTimeout(() => {
+      if (lightbox && !lightbox.classList.contains("is-open")) {
+        lightbox.hidden = true;
+      }
+    }, 200);
+  }
+
+  root?.querySelectorAll<HTMLButtonElement>("[data-ag-inspect]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const preset = (btn.dataset.agInspect as SlideThreePreset) || "structure";
+      const name = btn.dataset.agName || preset;
+      openBgLightbox(preset, name);
+    });
+  });
+
+  lbBackdrop?.addEventListener("click", closeBgLightbox);
+  lbClose?.addEventListener("click", closeBgLightbox);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && lightbox && !lightbox.hidden) {
+      closeBgLightbox();
+    }
+  });
+</script>
+
+<style>
+  .ag-gallery {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .ag-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+  }
+
+  .ag-section[hidden] {
+    display: none !important;
+  }
+
+  .ag-section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .ag-section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .ag-eyebrow {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: #48c8ff;
+    margin-bottom: 4px;
+  }
+
+  .ag-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    color: #f1f5f9;
+  }
+
+  .ag-sub {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: #94a3b8;
+  }
+
+  .ag-bg-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .ag-ui-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  @media (max-width: 1100px) {
+    .ag-bg-grid,
+    .ag-ui-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 760px) {
+    .ag-bg-grid,
+    .ag-ui-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .ag-bg-card,
+  .ag-ui-card {
+    border-radius: 14px;
+    border: 1px solid rgba(72, 200, 255, 0.16);
+    background: rgba(6, 13, 26, 0.85);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .ag-bg-card:hover,
+  .ag-ui-card:hover {
+    border-color: rgba(72, 200, 255, 0.42);
+    transform: translateY(-2px);
+  }
+
+  .ag-bg-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #030816;
+    overflow: hidden;
+  }
+
+  .ag-bg-stage .slide-three-bg,
+  .ag-lb-stage .slide-three-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .ag-section.is-light-mode .ag-bg-stage,
+  .ag-lb-stage.is-light-mode {
+    background: #f4f8fd;
+    border-color: rgba(15, 23, 42, 0.14);
+  }
+
+  .ag-ui-stage {
+    padding: 16px;
+    background: #050c1b;
+    flex: 1;
+    display: flex;
+    align-items: center;
+  }
+
+  .ag-ui-card.is-entering .ag-ui-stage :global(.um-shell) {
+    animation: agMockupEnter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .ag-ui-card.is-entering .ag-ui-stage :global(.is-highlighted) {
+    animation: agHighlightPulse 420ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+  }
+
+  @keyframes agMockupEnter {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes agHighlightPulse {
+    from {
+      box-shadow: 0 0 0 0 rgba(72, 200, 255, 0);
+    }
+    to {
+      box-shadow: 0 0 0 1px rgba(72, 200, 255, 0.4), 0 8px 20px rgba(72, 200, 255, 0.14);
+    }
+  }
+
+  .ag-card-foot {
+    padding: 12px 14px;
+    border-top: 1px solid rgba(72, 200, 255, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .ag-card-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .ag-card-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .ag-card-name {
+    font-size: 13px;
+    color: #f1f5f9;
+  }
+
+  .ag-card-desc {
+    font-size: 11.5px;
+    color: #94a3b8;
+  }
+
+  .ag-pill {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: #48c8ff;
+    background: rgba(72, 200, 255, 0.1);
+    border: 1px solid rgba(72, 200, 255, 0.25);
+  }
+
+  .ag-inspect-btn,
+  .ag-replay-all-btn {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(72, 200, 255, 0.32);
+    background: rgba(72, 200, 255, 0.1);
+    color: #e2e8f0;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 160ms ease, border-color 160ms ease;
+  }
+
+  .ag-inspect-btn:hover,
+  .ag-replay-all-btn:hover {
+    background: rgba(72, 200, 255, 0.22);
+    border-color: #48c8ff;
+  }
+
+  .ag-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 1250;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .ag-lightbox.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .ag-lightbox[hidden] {
+    display: none !important;
+  }
+
+  .ag-lb-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(2, 6, 15, 0.88);
+    backdrop-filter: blur(10px);
+  }
+
+  .ag-lb-dialog {
+    position: relative;
+    z-index: 1;
+    width: min(1080px, 100%);
+    border-radius: 16px;
+    border: 1px solid rgba(72, 200, 255, 0.26);
+    background: #040a17;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ag-lb-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(72, 200, 255, 0.14);
+  }
+
+  .ag-lb-title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #f1f5f9;
+  }
+
+  .ag-lb-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #030816;
+  }
+</style>

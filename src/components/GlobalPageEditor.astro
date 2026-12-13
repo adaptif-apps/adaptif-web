@@ -1140,7 +1140,7 @@ const { currentPath, overrides, isEditMode, pages = [] } = Astro.props;
                 text: el.textContent || "",
               };
             } else {
-              overrides[key] = { ...(overrides[key] || {}), text: el.textContent || "" };
+              overrides[key] = { ...(overrides[key] || {}), text: el.innerText || "" };
             }
             markDirty();
           });
@@ -1260,6 +1260,10 @@ const { currentPath, overrides, isEditMode, pages = [] } = Astro.props;
           const clickable = target.closest<HTMLElement>("a, button[data-cms-key]");
           if (!clickable) {
             if (!target.closest("#gce-link-popover")) closePopover();
+            return;
+          }
+
+          if (clickable.matches("[role='tab'], .cf-tab-btn")) {
             return;
           }
 

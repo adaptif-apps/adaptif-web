@@ -75,6 +75,22 @@ const colorTokens = [
             <span>Light</span>
           </button>
         </div>
+        <div class="bs-header-actions">
+          <button type="button" class="cms-btn" id="bs-reset-all-btn" title="Reset all visual edits">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="13" height="13" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+            <span>Reset</span>
+          </button>
+          <button type="button" class="cms-btn cms-btn--primary" id="bs-export-css-btn" title="Copy edited CSS tokens & overrides">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="13" height="13" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            <span>Export CSS</span>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -955,6 +971,155 @@ const colorTokens = [
         </div>
       </section>
       </main>
+
+      <aside class="bs-inspector" id="bs-inspector" aria-label="Visual Element Inspector">
+        <div class="bs-inspector-head">
+          <div class="bs-inspector-title-wrap">
+            <span class="bs-inspector-eyebrow">Inspector</span>
+            <h2 class="bs-inspector-title" id="bs-inspector-title">Select an element</h2>
+          </div>
+          <button type="button" class="bs-inspector-reset" id="bs-reset-el-btn" hidden title="Reset this element">Reset</button>
+        </div>
+
+        <div class="bs-inspector-empty" id="bs-inspector-empty">
+          <p>Click any element in the style sheet (a color swatch, button, heading, badge, card, or input) to edit its properties live.</p>
+          <div class="bs-inspector-quick">
+            <span class="bs-inspector-eyebrow">Quick Global Tokens</span>
+            <button type="button" class="bs-quick-token" data-quick-token="--bg">Background (<code>--bg</code>)</button>
+            <button type="button" class="bs-quick-token" data-quick-token="--ink">Primary Ink (<code>--ink</code>)</button>
+            <button type="button" class="bs-quick-token" data-quick-token="--accent">Accent (<code>--accent</code>)</button>
+          </div>
+        </div>
+
+        <div class="bs-inspector-body" id="bs-inspector-body" hidden>
+          <div class="bs-prop-group" id="bs-group-colors">
+            <div class="bs-prop-group-head">
+              <span>Colors</span>
+              <span class="bs-contrast-badge" id="bs-contrast-badge" hidden>AA 4.5:1</span>
+            </div>
+            <label class="bs-prop-row">
+              <span>Background</span>
+              <div class="bs-color-input-wrap">
+                <input type="color" id="bs-prop-bg-picker" aria-label="Background color picker" />
+                <input type="text" id="bs-prop-bg-text" class="bs-input-sm" placeholder="auto" aria-label="Background color hex" />
+              </div>
+            </label>
+            <label class="bs-prop-row">
+              <span>Text Color</span>
+              <div class="bs-color-input-wrap">
+                <input type="color" id="bs-prop-color-picker" aria-label="Text color picker" />
+                <input type="text" id="bs-prop-color-text" class="bs-input-sm" placeholder="auto" aria-label="Text color hex" />
+              </div>
+            </label>
+            <label class="bs-prop-row">
+              <span>Border Color</span>
+              <div class="bs-color-input-wrap">
+                <input type="color" id="bs-prop-border-picker" aria-label="Border color picker" />
+                <input type="text" id="bs-prop-border-text" class="bs-input-sm" placeholder="auto" aria-label="Border color hex" />
+              </div>
+            </label>
+          </div>
+
+          <div class="bs-prop-group" id="bs-group-type">
+            <div class="bs-prop-group-head"><span>Typography</span></div>
+            <label class="bs-prop-row">
+              <span>Font</span>
+              <select id="bs-prop-font" class="bs-select-sm">
+                <option value="">Inherit</option>
+                <option value="'Instrument Serif', Georgia, serif">Instrument Serif</option>
+                <option value="'Roboto', system-ui, sans-serif">Roboto</option>
+                <option value="system-ui, -apple-system, sans-serif">System Sans</option>
+                <option value="ui-monospace, SFMono-Regular, monospace">Monospace</option>
+              </select>
+            </label>
+            <label class="bs-prop-row">
+              <span>Size (px)</span>
+              <div class="bs-range-wrap">
+                <input type="range" id="bs-prop-size-range" min="10" max="96" step="1" />
+                <input type="number" id="bs-prop-size-num" class="bs-input-xs" min="8" max="140" />
+              </div>
+            </label>
+            <label class="bs-prop-row">
+              <span>Weight</span>
+              <select id="bs-prop-weight" class="bs-select-sm">
+                <option value="">Inherit</option>
+                <option value="300">300 Light</option>
+                <option value="400">400 Regular</option>
+                <option value="500">500 Medium</option>
+                <option value="600">600 Semibold</option>
+                <option value="700">700 Bold</option>
+              </select>
+            </label>
+            <label class="bs-prop-row">
+              <span>Line Height</span>
+              <div class="bs-range-wrap">
+                <input type="range" id="bs-prop-lh-range" min="0.8" max="2.4" step="0.05" />
+                <input type="number" id="bs-prop-lh-num" class="bs-input-xs" min="0.8" max="3" step="0.05" />
+              </div>
+            </label>
+            <label class="bs-prop-row">
+              <span>Tracking (em)</span>
+              <div class="bs-range-wrap">
+                <input type="range" id="bs-prop-ls-range" min="-0.08" max="0.25" step="0.005" />
+                <input type="number" id="bs-prop-ls-num" class="bs-input-xs" min="-0.1" max="0.4" step="0.005" />
+              </div>
+            </label>
+          </div>
+
+          <div class="bs-prop-group" id="bs-group-spacing">
+            <div class="bs-prop-group-head"><span>Spacing &amp; Shape</span></div>
+            <label class="bs-prop-row">
+              <span>Padding X (px)</span>
+              <div class="bs-range-wrap">
+                <input type="range" id="bs-prop-px-range" min="0" max="64" step="1" />
+                <input type="number" id="bs-prop-px-num" class="bs-input-xs" min="0" max="120" />
+              </div>
+            </label>
+            <label class="bs-prop-row">
+              <span>Padding Y (px)</span>
+              <div class="bs-range-wrap">
+                <input type="range" id="bs-prop-py-range" min="0" max="48" step="1" />
+                <input type="number" id="bs-prop-py-num" class="bs-input-xs" min="0" max="100" />
+              </div>
+            </label>
+            <label class="bs-prop-row">
+              <span>Radius (px)</span>
+              <div class="bs-range-wrap">
+                <input type="range" id="bs-prop-radius-range" min="0" max="48" step="1" />
+                <input type="number" id="bs-prop-radius-num" class="bs-input-xs" min="0" max="999" />
+              </div>
+            </label>
+            <label class="bs-prop-row">
+              <span>Border (px)</span>
+              <div class="bs-range-wrap">
+                <input type="range" id="bs-prop-bw-range" min="0" max="6" step="1" />
+                <input type="number" id="bs-prop-bw-num" class="bs-input-xs" min="0" max="12" />
+              </div>
+            </label>
+          </div>
+
+          <div class="bs-prop-group" id="bs-group-effects">
+            <div class="bs-prop-group-head"><span>Effects</span></div>
+            <label class="bs-prop-row">
+              <span>Shadow</span>
+              <select id="bs-prop-shadow" class="bs-select-sm">
+                <option value="">Inherit</option>
+                <option value="none">None</option>
+                <option value="0 2px 8px rgba(0, 0, 0, 0.14)">Subtle</option>
+                <option value="0 10px 30px rgba(0, 0, 0, 0.25)">Elevated</option>
+                <option value="0 0 24px rgba(107, 138, 255, 0.28)">Accent Glow</option>
+              </select>
+            </label>
+            <label class="bs-prop-row">
+              <span>Opacity</span>
+              <div class="bs-range-wrap">
+                <input type="range" id="bs-prop-opacity-range" min="0.1" max="1" step="0.05" />
+                <input type="number" id="bs-prop-opacity-num" class="bs-input-xs" min="0.1" max="1" step="0.05" />
+              </div>
+            </label>
+          </div>
+        </div>
+      </aside>
     </div>
 
     <div class="adaptif-modal-backdrop" id="bs-demo-modal" hidden>
@@ -1147,6 +1312,335 @@ const colorTokens = [
         toastTimer = setTimeout(() => {
           demoToast.classList.remove("is-visible", "is-success");
         }, 2200);
+      });
+
+      // ── Visual Brand Style Editor & Inspector ──
+      const EDITOR_STORAGE_KEY = "adaptif-brand-editor-v1";
+      const bsMain = document.querySelector(".bs-main") as HTMLElement | null;
+      const inspectorTitle = document.getElementById("bs-inspector-title");
+      const inspectorEmpty = document.getElementById("bs-inspector-empty");
+      const inspectorBody = document.getElementById("bs-inspector-body");
+      const resetElBtn = document.getElementById("bs-reset-el-btn") as HTMLButtonElement | null;
+      const resetAllBtn = document.getElementById("bs-reset-all-btn") as HTMLButtonElement | null;
+      const exportCssBtn = document.getElementById("bs-export-css-btn") as HTMLButtonElement | null;
+      const contrastBadge = document.getElementById("bs-contrast-badge");
+
+      type EditorState = {
+        tokens: Record<string, string>;
+        elements: Record<string, Record<string, string>>;
+      };
+
+      const loadState = (): EditorState => {
+        try {
+          const raw = localStorage.getItem(EDITOR_STORAGE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch {}
+        return { tokens: {}, elements: {} };
+      };
+
+      const saveState = (state: EditorState) => {
+        try {
+          localStorage.setItem(EDITOR_STORAGE_KEY, JSON.stringify(state));
+        } catch {}
+      };
+
+      let editorState: EditorState = loadState();
+      let selectedEl: HTMLElement | null = null;
+      let selectedToken: string | null = null;
+
+      // Assign stable IDs to editable elements
+      const EDITABLE_SELECTOR =
+        ".bs-swatch, .cms-btn, .adaptif-btn, .adaptif-badge, .adaptif-pill, .adaptif-card, .adaptif-input, .adaptif-select, h1, h2, h3, p";
+
+      const initEditableIds = () => {
+        if (!bsMain) return;
+        const nodes = bsMain.querySelectorAll<HTMLElement>(EDITABLE_SELECTOR);
+        nodes.forEach((el, idx) => {
+          if (!el.dataset.bsEid) {
+            el.dataset.bsEid = `el-${idx}`;
+          }
+        });
+      };
+
+      const applySavedState = () => {
+        Object.entries(editorState.tokens).forEach(([k, v]) => {
+          document.documentElement.style.setProperty(k, v);
+        });
+        if (!bsMain) return;
+        Object.entries(editorState.elements).forEach(([eid, styles]) => {
+          const el = bsMain.querySelector<HTMLElement>(`[data-bs-eid="${eid}"]`);
+          if (!el) return;
+          Object.entries(styles).forEach(([prop, val]) => {
+            el.style.setProperty(prop, val);
+          });
+        });
+      };
+
+      const rgbToHex = (rgb: string): string => {
+        if (!rgb || rgb === "transparent" || rgb === "rgba(0, 0, 0, 0)") return "#000000";
+        if (rgb.startsWith("#")) return rgb.slice(0, 7);
+        const m = rgb.match(/\d+/g);
+        if (!m || m.length < 3) return "#000000";
+        return (
+          "#" +
+          m
+            .slice(0, 3)
+            .map((x) => parseInt(x, 10).toString(16).padStart(2, "0"))
+            .join("")
+        );
+      };
+
+      const luminance = (hex: string): number => {
+        const clean = hex.replace("#", "");
+        const r = parseInt(clean.slice(0, 2), 16) / 255;
+        const g = parseInt(clean.slice(2, 4), 16) / 255;
+        const b = parseInt(clean.slice(4, 6), 16) / 255;
+        const a = [r, g, b].map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+        return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+      };
+
+      const updateContrast = (bgHex: string, fgHex: string) => {
+        if (!contrastBadge) return;
+        const l1 = luminance(bgHex);
+        const l2 = luminance(fgHex);
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        contrastBadge.hidden = false;
+        const level = ratio >= 7 ? "AAA" : ratio >= 4.5 ? "AA" : "Fail";
+        contrastBadge.textContent = `${level} ${ratio.toFixed(1)}:1`;
+        contrastBadge.dataset.level = ratio >= 4.5 ? "pass" : "fail";
+      };
+
+      const getElLabel = (el: HTMLElement): string => {
+        const tag = el.tagName.toLowerCase();
+        const cls = Array.from(el.classList).find((c) => !c.startsWith("bs-selected")) || "";
+        const text = (el.textContent || "").trim().slice(0, 22);
+        return cls ? `.${cls} (${tag})` : text ? `${tag} · "${text}"` : tag;
+      };
+
+      // Inspector inputs
+      const bgPicker = document.getElementById("bs-prop-bg-picker") as HTMLInputElement | null;
+      const bgText = document.getElementById("bs-prop-bg-text") as HTMLInputElement | null;
+      const colorPicker = document.getElementById("bs-prop-color-picker") as HTMLInputElement | null;
+      const colorText = document.getElementById("bs-prop-color-text") as HTMLInputElement | null;
+      const borderPicker = document.getElementById("bs-prop-border-picker") as HTMLInputElement | null;
+      const borderText = document.getElementById("bs-prop-border-text") as HTMLInputElement | null;
+
+      const fontSelect = document.getElementById("bs-prop-font") as HTMLSelectElement | null;
+      const sizeRange = document.getElementById("bs-prop-size-range") as HTMLInputElement | null;
+      const sizeNum = document.getElementById("bs-prop-size-num") as HTMLInputElement | null;
+      const weightSelect = document.getElementById("bs-prop-weight") as HTMLSelectElement | null;
+      const lhRange = document.getElementById("bs-prop-lh-range") as HTMLInputElement | null;
+      const lhNum = document.getElementById("bs-prop-lh-num") as HTMLInputElement | null;
+      const lsRange = document.getElementById("bs-prop-ls-range") as HTMLInputElement | null;
+      const lsNum = document.getElementById("bs-prop-ls-num") as HTMLInputElement | null;
+
+      const pxRange = document.getElementById("bs-prop-px-range") as HTMLInputElement | null;
+      const pxNum = document.getElementById("bs-prop-px-num") as HTMLInputElement | null;
+      const pyRange = document.getElementById("bs-prop-py-range") as HTMLInputElement | null;
+      const pyNum = document.getElementById("bs-prop-py-num") as HTMLInputElement | null;
+      const radiusRange = document.getElementById("bs-prop-radius-range") as HTMLInputElement | null;
+      const radiusNum = document.getElementById("bs-prop-radius-num") as HTMLInputElement | null;
+      const bwRange = document.getElementById("bs-prop-bw-range") as HTMLInputElement | null;
+      const bwNum = document.getElementById("bs-prop-bw-num") as HTMLInputElement | null;
+
+      const shadowSelect = document.getElementById("bs-prop-shadow") as HTMLSelectElement | null;
+      const opacityRange = document.getElementById("bs-prop-opacity-range") as HTMLInputElement | null;
+      const opacityNum = document.getElementById("bs-prop-opacity-num") as HTMLInputElement | null;
+
+      const populateInspector = (el: HTMLElement) => {
+        const cs = getComputedStyle(el);
+        const bgHex = rgbToHex(cs.backgroundColor);
+        const fgHex = rgbToHex(cs.color);
+        const bdHex = rgbToHex(cs.borderColor);
+
+        if (bgPicker) bgPicker.value = bgHex;
+        if (bgText) bgText.value = cs.backgroundColor === "rgba(0, 0, 0, 0)" ? "transparent" : bgHex;
+        if (colorPicker) colorPicker.value = fgHex;
+        if (colorText) colorText.value = fgHex;
+        if (borderPicker) borderPicker.value = bdHex;
+        if (borderText) borderText.value = bdHex;
+        updateContrast(bgHex, fgHex);
+
+        const fs = Math.round(parseFloat(cs.fontSize) || 16);
+        if (sizeRange) sizeRange.value = String(fs);
+        if (sizeNum) sizeNum.value = String(fs);
+        if (weightSelect) weightSelect.value = cs.fontWeight || "";
+        const lh = parseFloat(cs.lineHeight) ? +(parseFloat(cs.lineHeight) / fs).toFixed(2) : 1.4;
+        if (lhRange) lhRange.value = String(lh);
+        if (lhNum) lhNum.value = String(lh);
+        const ls = parseFloat(cs.letterSpacing) ? +(parseFloat(cs.letterSpacing) / fs).toFixed(3) : 0;
+        if (lsRange) lsRange.value = String(ls);
+        if (lsNum) lsNum.value = String(ls);
+
+        const px = Math.round(parseFloat(cs.paddingLeft) || 0);
+        const py = Math.round(parseFloat(cs.paddingTop) || 0);
+        const rad = Math.round(parseFloat(cs.borderRadius) || 0);
+        const bw = Math.round(parseFloat(cs.borderWidth) || 0);
+        if (pxRange) pxRange.value = String(px);
+        if (pxNum) pxNum.value = String(px);
+        if (pyRange) pyRange.value = String(py);
+        if (pyNum) pyNum.value = String(py);
+        if (radiusRange) radiusRange.value = String(rad);
+        if (radiusNum) radiusNum.value = String(rad);
+        if (bwRange) bwRange.value = String(bw);
+        if (bwNum) bwNum.value = String(bw);
+
+        const op = parseFloat(cs.opacity) || 1;
+        if (opacityRange) opacityRange.value = String(op);
+        if (opacityNum) opacityNum.value = String(op);
+        if (shadowSelect) shadowSelect.value = "";
+        if (fontSelect) fontSelect.value = "";
+      };
+
+      const setProp = (prop: string, val: string) => {
+        if (selectedToken) {
+          document.documentElement.style.setProperty(selectedToken, val);
+          editorState.tokens[selectedToken] = val;
+          saveState(editorState);
+          return;
+        }
+        if (!selectedEl) return;
+        selectedEl.style.setProperty(prop, val);
+        const eid = selectedEl.dataset.bsEid;
+        if (eid) {
+          editorState.elements[eid] = editorState.elements[eid] || {};
+          editorState.elements[eid][prop] = val;
+          saveState(editorState);
+        }
+        if (bgPicker && colorPicker) {
+          updateContrast(bgPicker.value, colorPicker.value);
+        }
+      };
+
+      const selectElement = (el: HTMLElement) => {
+        selectedToken = null;
+        if (selectedEl) selectedEl.classList.remove("bs-selected");
+        selectedEl = el;
+        selectedEl.classList.add("bs-selected");
+        if (inspectorTitle) inspectorTitle.textContent = getElLabel(el);
+        if (inspectorEmpty) inspectorEmpty.hidden = true;
+        if (inspectorBody) inspectorBody.hidden = false;
+        if (resetElBtn) resetElBtn.hidden = false;
+        populateInspector(el);
+      };
+
+      initEditableIds();
+      applySavedState();
+
+      bsMain?.addEventListener("click", (e) => {
+        const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(EDITABLE_SELECTOR);
+        if (!target || !bsMain.contains(target)) return;
+        e.preventDefault();
+        selectElement(target);
+      });
+
+      document.querySelectorAll<HTMLButtonElement>("[data-quick-token]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const tok = btn.dataset.quickToken;
+          if (!tok) return;
+          if (selectedEl) selectedEl.classList.remove("bs-selected");
+          selectedEl = null;
+          selectedToken = tok;
+          if (inspectorTitle) inspectorTitle.textContent = `Global Token · ${tok}`;
+          if (inspectorEmpty) inspectorEmpty.hidden = true;
+          if (inspectorBody) inspectorBody.hidden = false;
+          if (resetElBtn) resetElBtn.hidden = false;
+          const val = rgbToHex(getComputedStyle(document.documentElement).getPropertyValue(tok).trim());
+          if (bgPicker) bgPicker.value = val;
+          if (bgText) bgText.value = val;
+        });
+      });
+
+      // Bind color inputs
+      const bindColor = (picker: HTMLInputElement | null, text: HTMLInputElement | null, prop: string) => {
+        picker?.addEventListener("input", () => {
+          if (text) text.value = picker.value;
+          setProp(prop, picker.value);
+        });
+        text?.addEventListener("change", () => {
+          if (picker && /^#[0-9a-f]{6}$/i.test(text.value)) picker.value = text.value;
+          setProp(prop, text.value);
+        });
+      };
+      bindColor(bgPicker, bgText, "background-color");
+      bindColor(colorPicker, colorText, "color");
+      bindColor(borderPicker, borderText, "border-color");
+
+      // Bind range + number pairs
+      const bindRange = (range: HTMLInputElement | null, num: HTMLInputElement | null, prop: string, unit = "") => {
+        const sync = (v: string) => {
+          if (range) range.value = v;
+          if (num) num.value = v;
+          setProp(prop, `${v}${unit}`);
+        };
+        range?.addEventListener("input", () => sync(range.value));
+        num?.addEventListener("input", () => sync(num.value));
+      };
+      bindRange(sizeRange, sizeNum, "font-size", "px");
+      bindRange(lhRange, lhNum, "line-height", "");
+      bindRange(lsRange, lsNum, "letter-spacing", "em");
+      bindRange(radiusRange, radiusNum, "border-radius", "px");
+      bindRange(bwRange, bwNum, "border-width", "px");
+      bindRange(opacityRange, opacityNum, "opacity", "");
+
+      const bindPadding = (range: HTMLInputElement | null, num: HTMLInputElement | null, props: string[]) => {
+        const sync = (v: string) => {
+          if (range) range.value = v;
+          if (num) num.value = v;
+          props.forEach((p) => setProp(p, `${v}px`));
+        };
+        range?.addEventListener("input", () => sync(range.value));
+        num?.addEventListener("input", () => sync(num.value));
+      };
+      bindPadding(pxRange, pxNum, ["padding-left", "padding-right"]);
+      bindPadding(pyRange, pyNum, ["padding-top", "padding-bottom"]);
+
+      fontSelect?.addEventListener("change", () => fontSelect.value && setProp("font-family", fontSelect.value));
+      weightSelect?.addEventListener("change", () => weightSelect.value && setProp("font-weight", weightSelect.value));
+      shadowSelect?.addEventListener("change", () => shadowSelect.value && setProp("box-shadow", shadowSelect.value));
+
+      resetElBtn?.addEventListener("click", () => {
+        if (selectedToken) {
+          document.documentElement.style.removeProperty(selectedToken);
+          delete editorState.tokens[selectedToken];
+          saveState(editorState);
+          return;
+        }
+        if (!selectedEl) return;
+        const eid = selectedEl.dataset.bsEid;
+        if (eid && editorState.elements[eid]) {
+          Object.keys(editorState.elements[eid]).forEach((p) => selectedEl?.style.removeProperty(p));
+          delete editorState.elements[eid];
+          saveState(editorState);
+          populateInspector(selectedEl);
+        }
+      });
+
+      resetAllBtn?.addEventListener("click", () => {
+        localStorage.removeItem(EDITOR_STORAGE_KEY);
+        window.location.reload();
+      });
+
+      exportCssBtn?.addEventListener("click", async () => {
+        const lines: string[] = [];
+        if (Object.keys(editorState.tokens).length) {
+          lines.push(":root {");
+          Object.entries(editorState.tokens).forEach(([k, v]) => lines.push(`  ${k}: ${v};`));
+          lines.push("}");
+        }
+        Object.entries(editorState.elements).forEach(([eid, styles]) => {
+          lines.push(`[data-bs-eid="${eid}"] {`);
+          Object.entries(styles).forEach(([p, v]) => lines.push(`  ${p}: ${v};`));
+          lines.push("}");
+        });
+        const css = lines.length ? lines.join("\n") : "/* No custom overrides yet */";
+        await navigator.clipboard.writeText(css);
+        const orig = exportCssBtn.querySelector("span")?.textContent;
+        const span = exportCssBtn.querySelector("span");
+        if (span) span.textContent = "Copied!";
+        setTimeout(() => {
+          if (span && orig) span.textContent = orig;
+        }, 1600);
       });
     </script>
 
@@ -1727,8 +2221,24 @@ const colorTokens = [
         min-height: 0;
         overflow: hidden;
         display: grid;
-        grid-template-columns: var(--adaptif-sidebar-width, 260px) 1fr;
+        grid-template-columns: var(--adaptif-sidebar-width, 260px) 1fr 310px;
         align-items: stretch;
+      }
+
+      .bs-header-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: 10px;
+      }
+
+      .bs-header-actions .cms-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+        font-size: 0.78rem;
+        padding: 6px 11px;
       }
 
       .bs-sidebar {
@@ -1795,6 +2305,235 @@ const colorTokens = [
           overflow-y: visible;
           padding: 20px 16px 48px;
         }
+        .bs-inspector {
+          height: auto;
+          border-left: none;
+          border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+      }
+
+      /* ── Visual Element Inspector (Right Panel) ── */
+      .bs-inspector {
+        height: 100%;
+        min-height: 0;
+        overflow-y: auto;
+        border-left: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(15, 23, 42, 0.45);
+        padding: 20px 18px 40px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      :global(html[data-bs-theme="light"]) .bs-inspector {
+        background: rgba(248, 250, 252, 0.85);
+        border-left-color: rgba(15, 23, 42, 0.1);
+      }
+
+      .bs-inspector-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      :global(html[data-bs-theme="light"]) .bs-inspector-head {
+        border-bottom-color: rgba(15, 23, 42, 0.1);
+      }
+
+      .bs-inspector-eyebrow {
+        display: block;
+        font-size: 0.68rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: rgba(148, 163, 184, 0.8);
+      }
+
+      .bs-inspector-title {
+        margin: 2px 0 0;
+        font-family: var(--font-sans, "Roboto", system-ui, sans-serif);
+        font-size: 0.88rem;
+        font-weight: 600;
+        letter-spacing: 0;
+        line-height: 1.3;
+        word-break: break-word;
+      }
+
+      .bs-inspector-reset {
+        background: transparent;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: inherit;
+        border-radius: 6px;
+        padding: 4px 9px;
+        font-size: 0.72rem;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 160ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .bs-inspector-reset:hover {
+        background: rgba(255, 255, 255, 0.08);
+      }
+
+      .bs-inspector-empty {
+        font-size: 0.82rem;
+        line-height: 1.55;
+        color: rgba(148, 163, 184, 0.9);
+      }
+
+      .bs-inspector-quick {
+        margin-top: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .bs-quick-token {
+        text-align: left;
+        background: transparent;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: inherit;
+        border-radius: 7px;
+        padding: 8px 10px;
+        font-size: 0.78rem;
+        cursor: pointer;
+        transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .bs-quick-token:hover {
+        border-color: rgba(107, 138, 255, 0.55);
+        background: rgba(107, 138, 255, 0.08);
+      }
+
+      .bs-prop-group {
+        padding: 12px 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      :global(html[data-bs-theme="light"]) .bs-prop-group {
+        border-bottom-color: rgba(15, 23, 42, 0.08);
+      }
+
+      .bs-prop-group:last-child {
+        border-bottom: none;
+      }
+
+      .bs-prop-group-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.72rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: rgba(148, 163, 184, 0.85);
+      }
+
+      .bs-contrast-badge {
+        font-size: 0.68rem;
+        padding: 2px 6px;
+        border-radius: 999px;
+        background: rgba(34, 197, 94, 0.16);
+        color: #4ade80;
+        white-space: nowrap;
+      }
+
+      .bs-contrast-badge[data-level="fail"] {
+        background: rgba(239, 68, 68, 0.16);
+        color: #f87171;
+      }
+
+      .bs-prop-row {
+        display: grid;
+        grid-template-columns: 92px 1fr;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.78rem;
+      }
+
+      .bs-color-input-wrap {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .bs-color-input-wrap input[type="color"] {
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 6px;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      .bs-range-wrap {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .bs-range-wrap input[type="range"] {
+        flex: 1;
+        min-width: 0;
+        accent-color: #6b8aff;
+      }
+
+      .bs-input-sm,
+      .bs-input-xs,
+      .bs-select-sm {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: inherit;
+        border-radius: 6px;
+        padding: 4px 7px;
+        font-size: 0.76rem;
+        min-width: 0;
+      }
+
+      :global(html[data-bs-theme="light"]) .bs-input-sm,
+      :global(html[data-bs-theme="light"]) .bs-input-xs,
+      :global(html[data-bs-theme="light"]) .bs-select-sm {
+        background: rgba(15, 23, 42, 0.04);
+        border-color: rgba(15, 23, 42, 0.14);
+      }
+
+      .bs-input-sm {
+        width: 100%;
+      }
+
+      .bs-input-xs {
+        width: 64px;
+        text-align: right;
+      }
+
+      .bs-select-sm {
+        width: 100%;
+      }
+
+      .bs-main [data-bs-editable],
+      .bs-main .bs-swatch,
+      .bs-main .cms-btn,
+      .bs-main .adaptif-btn,
+      .bs-main .adaptif-badge,
+      .bs-main .adaptif-pill,
+      .bs-main h1,
+      .bs-main h2,
+      .bs-main h3,
+      .bs-main p {
+        cursor: pointer;
+        transition: outline-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .bs-main .bs-selected {
+        outline: 2px solid #6b8aff !important;
+        outline-offset: 3px;
       }
 
       .bs-section-head {

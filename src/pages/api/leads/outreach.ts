@@ -14,6 +14,7 @@ import {
   updateLeadOutreachStatus,
 } from "../../../lib/leadsDb";
 import { getKlaviyoConfig, syncLeadItemToKlaviyo } from "../../../lib/klaviyoDb";
+import { getClickUpConfig, updateClickUpTaskPipeline } from "../../../lib/clickupDb";
 import { buildOutreachEmailHtml, plainTextToRichHtml } from "../../../lib/leadsEmailTemplate";
 import { renderSignatureNamePng } from "../../../lib/renderSignatureNamePng";
 
@@ -100,14 +101,16 @@ export const POST: APIRoute = async ({ request }) => {
       const result = await updateLeadOutreachStatus(leadId, status);
 
       let klaviyoAutoSynced = false;
+      let clickupSynced = false;
       try {
-        const [scrapeSettings, klaviyoCfg] = await Promise.all([
+        const [scrapeSettings, klaviyoCfg, clickupCfg] = await Promise.all([
           getScrapeSettings(),
           getKlaviyoConfig(),
+          getClickUpConfig(),
         ]);
         const ks = scrapeSettings.klaviyoSync;
+        const lead = await getLeadById(leadId);
         if (ks?.autoSyncEnabled && klaviyoCfg.apiKey && ks.triggerStatuses.includes(status)) {
-          const lead = await getLeadById(leadId);
           if (
             lead &&
             lead.email &&
@@ -120,11 +123,20 @@ export const POST: APIRoute = async ({ request }) => {
             klaviyoAutoSynced = true;
           }
         }
+        if (lead?.clickupTaskId && clickupCfg.apiToken) {
+          const cuRes = await updateClickUpTaskPipeline(
+            lead.clickupTaskId,
+            status,
+            clickupCfg,
+            scrapeSettings.pipelineStatuses
+          ).catch(() => ({ updated: false }));
+          clickupSynced = Boolean(cuRes.updated);
+        }
       } catch (kErr) {
-        console.warn("[api/leads/outreach] Klaviyo auto-sync skipped:", kErr);
+        console.warn("[api/leads/outreach] CRM auto-sync skipped:", kErr);
       }
 
-      return new Response(JSON.stringify({ ok: true, klaviyoAutoSynced, ...result }), {
+      return new Response(JSON.stringify({ ok: true, klaviyoAutoSynced, clickupSynced, ...result }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });

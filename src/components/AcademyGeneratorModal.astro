@@ -20,16 +20,43 @@ const { initialSettings } = Astro.props;
           accept=".txt,.md,.csv,.tsv,.json,.doc,.docx,.ppt,.pptx,.pdf,.xlsx,.png,.jpg,.jpeg,.webp"
           hidden
         />
-        <div class="gen-drop-icon" aria-hidden="true">↑</div>
+        <div class="gen-drop-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+        </div>
         <p class="gen-drop-title">Drag &amp; drop files here, or <button type="button" class="gen-browse-link" id="btn-browse-files">browse</button></p>
-        <p class="gen-drop-sub">Supports Slides (.pptx), Docs (.pdf/.docx/.txt/.md), Sheets (.csv/.xlsx), and Images (.png/.jpg/.webp) — scrapes embedded images automatically</p>
+        <p class="gen-drop-sub">Supports Slides (.pptx), Docs (.pdf/.docx/.txt/.md), Sheets (.csv/.xlsx), and Images (.png/.jpg/.webp). Scrapes embedded images automatically.</p>
         <div class="gen-file-chips" id="gen-file-chips"></div>
       </div>
 
-      <!-- 2. Informative Links + 3. Manual Info -->
+      <!-- 2. Inline Trend Finder -> Auto-fills Links & Notes -->
+      <div class="gen-trend-bar">
+        <div class="gen-trend-bar-row">
+          <input
+            type="text"
+            id="gen-trend-niche"
+            class="cb-cap-input gen-trend-input"
+            placeholder="Topic or niche to research (e.g. AI Workflow Automation, Claude Code)..."
+          />
+          <button type="button" class="cms-btn gen-trend-btn" id="btn-gen-trend-finder">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 3v18h18" />
+              <path d="m19 9-5 5-4-4-3 3" />
+            </svg>
+            <span id="btn-gen-trend-label">Trend Finder</span>
+          </button>
+        </div>
+        <div class="gen-trend-pills" id="gen-trend-pills" hidden></div>
+        <p class="gen-error" id="gen-trend-error" hidden></p>
+      </div>
+
+      <!-- 3. Informative Links + Manual Info -->
       <div class="gen-two-col">
         <label class="gen-field">
-          <span>Informative Links (YouTube videos, articles, docs — one per line)</span>
+          <span>Informative Links (YouTube videos, articles, docs, one per line)</span>
           <textarea
             id="gen-links"
             rows="4"
@@ -62,7 +89,7 @@ const { initialSettings } = Astro.props;
             <button type="button" class="adaptif-segmented-btn" data-cap-vp="mobile">Mobile</button>
           </div>
           <input type="text" id="cap-selector" class="cb-cap-input cb-cap-selector" placeholder="CSS selector (optional)" />
-          <button type="button" class="adaptif-btn adaptif-btn--dark adaptif-btn--sm" id="btn-cap-run">
+          <button type="button" class="cms-btn" id="btn-cap-run">
             Capture UI
           </button>
         </div>
@@ -112,8 +139,6 @@ const { initialSettings } = Astro.props;
 </section>
 
 <script>
-  import JSZip from "jszip";
-
   (() => {
     const genCard = document.getElementById("acd-gen-card");
     const runBtn = document.getElementById("btn-run-generate") as HTMLButtonElement | null;
@@ -298,6 +323,7 @@ const { initialSettings } = Astro.props;
           scrapedImageFiles.push(file);
         } else if (lower.endsWith(".docx") || lower.endsWith(".pptx")) {
           try {
+            const { default: JSZip } = await import("jszip");
             const zip = await JSZip.loadAsync(file);
             const xmlPaths = Object.keys(zip.files)
               .filter((p) =>
@@ -671,6 +697,125 @@ const { initialSettings } = Astro.props;
         capCopyUrlBtn.textContent = "Copy Image URL";
       }, 1500);
     });
+
+    // Inline Trend Finder -> populates Informative Links & Manual Information & Notes
+    const trendNicheInput = document.getElementById("gen-trend-niche") as HTMLInputElement | null;
+    const trendRunBtn = document.getElementById("btn-gen-trend-finder") as HTMLButtonElement | null;
+    const trendRunLabel = document.getElementById("btn-gen-trend-label");
+    const trendPillsWrap = document.getElementById("gen-trend-pills");
+    const trendErrEl = document.getElementById("gen-trend-error");
+    let inlineTrendResults: any[] = [];
+    let inlineTrendSources: { title?: string; url?: string }[] = [];
+
+    function applyInlineTrend(trend: any, sources: { title?: string; url?: string }[]) {
+      const linksEl = document.getElementById("gen-links") as HTMLTextAreaElement | null;
+      const notesEl = document.getElementById("gen-manual-notes") as HTMLTextAreaElement | null;
+      const enrichEl = document.getElementById("gen-enrich-selected") as HTMLInputElement | null;
+      if (enrichEl) enrichEl.checked = false;
+
+      const urls = new Set<string>();
+      if (Array.isArray(trend?.referenceUrls)) {
+        trend.referenceUrls.forEach((u: string) => {
+          if (typeof u === "string" && u.startsWith("http")) urls.add(u);
+        });
+      }
+      if (Array.isArray(sources)) {
+        sources.forEach((s) => {
+          if (typeof s?.url === "string" && s.url.startsWith("http") && urls.size < 6) {
+            urls.add(s.url);
+          }
+        });
+      }
+      if (linksEl) {
+        linksEl.value = Array.from(urls).join("\n");
+      }
+      if (notesEl) {
+        const modulesList = Array.isArray(trend?.keyModules) && trend.keyModules.length > 0
+          ? `\n\nKey Modules to Cover:\n- ${trend.keyModules.join("\n- ")}`
+          : "";
+        notesEl.value = [
+          `Course Title Idea: ${trend?.title || ""}`,
+          trend?.angle ? `Positioning Angle: ${trend.angle}` : "",
+          trend?.targetAudience ? `Target Audience: ${trend.targetAudience}` : "",
+          trend?.suggestedPrice ? `Suggested Price Tier: ${trend.suggestedPrice}` : "",
+          trend?.whyTrending ? `Market Demand Signal: ${trend.whyTrending}` : ""
+        ]
+          .filter(Boolean)
+          .join("\n") + modulesList;
+        notesEl.focus();
+      }
+    }
+
+    trendNicheInput?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        trendRunBtn?.click();
+      }
+    });
+
+    trendRunBtn?.addEventListener("click", async () => {
+      const niche = (trendNicheInput?.value || "").trim() || "AI Workflows & Automation";
+      if (trendNicheInput && !trendNicheInput.value.trim()) trendNicheInput.value = niche;
+      if (trendErrEl) {
+        trendErrEl.hidden = true;
+        trendErrEl.textContent = "";
+      }
+      trendRunBtn.disabled = true;
+      if (trendRunLabel) trendRunLabel.textContent = "Scanning...";
+      try {
+        const activeKind = document.querySelector<HTMLElement>("[data-acd-kind].is-active")?.dataset.acdKind || "course";
+        const res = await fetch("/api/academy/trends", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            niche,
+            kind: activeKind,
+            platformFocus: "all",
+            language: "en"
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.error || "Trend search failed.");
+        }
+        inlineTrendResults = Array.isArray(data.trends) ? data.trends : [];
+        inlineTrendSources = Array.isArray(data.sources) ? data.sources : [];
+        if (inlineTrendResults.length === 0) {
+          throw new Error("No live trends found for that topic. Try a broader keyword.");
+        }
+        applyInlineTrend(inlineTrendResults[0], inlineTrendSources);
+        if (trendPillsWrap) {
+          trendPillsWrap.innerHTML = inlineTrendResults
+            .slice(0, 5)
+            .map((t: any, idx: number) => {
+              const label = String(t?.title || `Angle ${idx + 1}`).slice(0, 42);
+              const badge = t?.platformFocus ? ` · ${String(t.platformFocus)}` : "";
+              return `<button type="button" class="gen-trend-pill${idx === 0 ? " is-active" : ""}" data-inline-trend-idx="${idx}">${label.replace(/</g, "&lt;")}${badge.replace(/</g, "&lt;")}</button>`;
+            })
+            .join("");
+          trendPillsWrap.hidden = false;
+        }
+      } catch (err: any) {
+        if (trendErrEl) {
+          trendErrEl.textContent = err?.message || "Failed to scan market trends.";
+          trendErrEl.hidden = false;
+        }
+      } finally {
+        trendRunBtn.disabled = false;
+        if (trendRunLabel) trendRunLabel.textContent = "Trend Finder";
+      }
+    });
+
+    trendPillsWrap?.addEventListener("click", (e) => {
+      const pill = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-inline-trend-idx]");
+      if (!pill) return;
+      const idx = Number(pill.dataset.inlineTrendIdx);
+      const trend = inlineTrendResults[idx];
+      if (!trend) return;
+      trendPillsWrap.querySelectorAll(".gen-trend-pill").forEach((p) => p.classList.remove("is-active"));
+      pill.classList.add("is-active");
+      applyInlineTrend(trend, inlineTrendSources);
+    });
   })();
 </script>
 
@@ -815,12 +960,12 @@ const { initialSettings } = Astro.props;
   }
 
   .gen-dropzone {
-    border: 1.5px dashed rgba(72, 200, 255, 0.38);
-    border-radius: 16px;
-    padding: 22px;
+    border: 1.5px dashed rgba(72, 200, 255, 0.34);
+    border-radius: 14px;
+    padding: 18px 20px;
     text-align: center;
-    background: rgba(8, 18, 44, 0.38);
-    transition: border-color 0.2s ease, background 0.2s ease;
+    background: rgba(8, 18, 44, 0.34);
+    transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .gen-dropzone.is-dragover {
@@ -974,9 +1119,8 @@ const { initialSettings } = Astro.props;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 12px;
-    padding: 16px 26px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(2, 5, 14, 0.7);
+    padding: 18px 0 0;
+    background: transparent;
   }
 
   .gen-target-toggle {
@@ -1060,8 +1204,8 @@ const { initialSettings } = Astro.props;
 
   .cb-capture-box {
     margin-top: 18px;
-    padding: 18px 0 4px;
-    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    padding: 16px 0 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
   }
 
   .cb-capture-head {
@@ -1070,16 +1214,18 @@ const { initialSettings } = Astro.props;
 
   .cb-capture-title {
     display: block;
-    font-size: 13px;
-    font-weight: 600;
-    color: #ffffff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-brand-cyan, #48C8FF);
   }
 
   .cb-capture-sub {
     display: block;
-    font-size: 11.5px;
-    color: rgba(226, 232, 240, 0.68);
-    margin-top: 2px;
+    font-size: 12px;
+    color: rgba(226, 232, 240, 0.66);
+    margin-top: 4px;
   }
 
   .cb-capture-controls {
@@ -1113,6 +1259,11 @@ const { initialSettings } = Astro.props;
   #btn-cap-append-notes,
   #btn-cap-copy-url {
     white-space: nowrap;
+  }
+
+  #btn-cap-run {
+    height: 36px;
+    padding: 0 14px;
   }
 
   .cb-capture-result {
@@ -1175,5 +1326,72 @@ const { initialSettings } = Astro.props;
     .cb-capture-result {
       grid-template-columns: 1fr;
     }
+  }
+  .gen-trend-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid rgba(72, 200, 255, 0.2);
+    border-radius: 12px;
+    background: rgba(8, 16, 32, 0.52);
+  }
+
+  .gen-trend-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .gen-trend-input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .gen-trend-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    border-color: rgba(72, 200, 255, 0.38);
+    color: #7dd3fc;
+    background: rgba(16, 179, 240, 0.12);
+  }
+
+  .gen-trend-btn:hover:not(:disabled) {
+    background: rgba(16, 179, 240, 0.22);
+    border-color: rgba(72, 200, 255, 0.65);
+  }
+
+  .gen-trend-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .gen-trend-pills[hidden] {
+    display: none;
+  }
+
+  :global(.gen-trend-pill) {
+    appearance: none;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :global(.gen-trend-pill.is-active) {
+    border-color: rgba(72, 200, 255, 0.55);
+    background: rgba(16, 179, 240, 0.18);
+    color: #7dd3fc;
   }
 </style>

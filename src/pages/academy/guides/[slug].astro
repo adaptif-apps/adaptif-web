@@ -199,8 +199,22 @@ const resolvedUpsell = resolveUpsellBanner({
       </section>
     )}
   </main>
+
+  {isPreview && (
+    <div class="gd-preview-bar" id="gd-preview-bar">
+      <div class="gd-preview-status">
+        <span class="gd-preview-dot"></span>
+        <span>Preview Mode · {item.status === "published" ? "Published" : "Draft"}</span>
+      </div>
+      <div class="gd-preview-actions">
+        <a href="/course-builder?tab=guide" class="gd-preview-btn-glass">← Course Builder</a>
+        <a href={`/academy/guides/${item.slug}/slides?preview=1`} class="gd-preview-btn-cyan">View Slides</a>
+      </div>
+    </div>
+  )}
+
   <Footer />
-  <AcademyDraftBadge status={item.status} />
+  {!(isPreview || isEditMode) && <AcademyDraftBadge status={item.status} />}
 </Layout>
 
 <script>
@@ -259,6 +273,76 @@ const resolvedUpsell = resolveUpsellBanner({
 </script>
 
 <style>
+  .gd-preview-bar {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 300;
+    width: min(720px, 94vw);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 12px 18px;
+    border-radius: 999px;
+    background: rgba(5, 16, 30, 0.9);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(72, 200, 255, 0.42);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+  }
+
+  .gd-preview-status {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #e6f4ff;
+  }
+
+  .gd-preview-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #48c8ff;
+    box-shadow: 0 0 10px #48c8ff;
+  }
+
+  .gd-preview-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .gd-preview-btn-glass,
+  .gd-preview-btn-cyan {
+    appearance: none;
+    padding: 8px 15px;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .gd-preview-btn-glass {
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e6f4ff;
+  }
+
+  .gd-preview-btn-cyan {
+    border: none;
+    background: linear-gradient(180deg, #56d3ff 0%, #0aa3f8 100%);
+    color: #031528;
+  }
+
   .guide-landing {
     position: relative;
     z-index: 1;

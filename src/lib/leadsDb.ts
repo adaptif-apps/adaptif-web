@@ -212,6 +212,30 @@ export async function ensureLeadsSchema(): Promise<void> {
         ADD COLUMN IF NOT EXISTS klaviyo_synced_at TIMESTAMPTZ
       `;
       await sql`
+        ALTER TABLE adaptif_leads
+        ADD COLUMN IF NOT EXISTS clickup_task_id TEXT
+      `;
+      await sql`
+        ALTER TABLE adaptif_leads
+        ADD COLUMN IF NOT EXISTS clickup_task_url TEXT
+      `;
+      await sql`
+        ALTER TABLE adaptif_leads
+        ADD COLUMN IF NOT EXISTS clickup_list_id TEXT
+      `;
+      await sql`
+        ALTER TABLE adaptif_leads
+        ADD COLUMN IF NOT EXISTS clickup_list_name TEXT
+      `;
+      await sql`
+        ALTER TABLE adaptif_leads
+        ADD COLUMN IF NOT EXISTS clickup_synced_at TIMESTAMPTZ
+      `;
+      await sql`
+        ALTER TABLE adaptif_leads
+        ADD COLUMN IF NOT EXISTS contact_links JSONB NOT NULL DEFAULT '{}'::jsonb
+      `;
+      await sql`
         CREATE TABLE IF NOT EXISTS adaptif_scrape_runs (
           id TEXT PRIMARY KEY,
           technique TEXT NOT NULL,
@@ -288,8 +312,17 @@ function mapRowToLead(row: Record<string, any>): LeadItem {
     outreachStatus,
     lastContactedAt: row.last_contacted_at ? new Date(row.last_contacted_at).toISOString() : null,
     klaviyoSyncedAt: row.klaviyo_synced_at ? new Date(row.klaviyo_synced_at).toISOString() : null,
+    clickupTaskId: row.clickup_task_id ? String(row.clickup_task_id) : null,
+    clickupTaskUrl: row.clickup_task_url ? String(row.clickup_task_url) : null,
+    clickupListId: row.clickup_list_id ? String(row.clickup_list_id) : null,
+    clickupListName: row.clickup_list_name ? String(row.clickup_list_name) : null,
+    clickupSyncedAt: row.clickup_synced_at ? new Date(row.clickup_synced_at).toISOString() : null,
     phone: row.phone ? String(row.phone) : undefined,
     linkedinUrl: String(row.linkedin_url || ""),
+    contactLinks:
+      row.contact_links && typeof row.contact_links === "object"
+        ? (row.contact_links as LeadItem["contactLinks"])
+        : {},
     location: String(row.location || ""),
     department: String(row.department || ""),
     employees: Number(row.employees ?? 10),
@@ -1296,6 +1329,125 @@ export async function markLeadKlaviyoSynced(leadId: string): Promise<string> {
   return rows[0]?.klaviyo_synced_at
     ? new Date(rows[0].klaviyo_synced_at).toISOString()
     : new Date().toISOString();
+}
+
+export async function markLeadClickUpSynced(
+  leadId: string,
+  meta: { taskId: string; taskUrl: string; listId: string; listName: string }
+): Promise<string> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const rows = await sql`
+    UPDATE adaptif_leads
+    SET
+      clickup_task_id = ${meta.taskId},
+      clickup_task_url = ${meta.taskUrl},
+      clickup_list_id = ${meta.listId},
+      clickup_list_name = ${meta.listName},
+      clickup_synced_at = NOW(),
+      updated_at = NOW()
+    WHERE id = ${leadId}
+    RETURNING clickup_synced_at
+  `;
+  return rows[0]?.clickup_synced_at
+    ? new Date(rows[0].clickup_synced_at).toISOString()
+    : new Date().toISOString();
+}
+
+export async function getClickUpLinkedLeads(): Promise<LeadItem[]> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT * FROM adaptif_leads
+    WHERE clickup_task_id IS NOT NULL AND clickup_task_id <> ''
+  `;
+  return rows.map(mapRowToLead);
+}
+
+export async function getLeadByClickUpTaskId(taskId: string): Promise<LeadItem | null> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT * FROM adaptif_leads
+    WHERE clickup_task_id = ${taskId}
+    LIMIT 1
+  `;
+  return rows[0] ? mapRowToLead(rows[0]) : null;
+}
+
+export async function replaceAllLeadsFromClickUp(
+  leads: Array<{
+    id: string;
+    name: string;
+    role: string;
+    company: string;
+    domain: string;
+    fitScore: number;
+    fitCompany: number;
+    fitSignal: number;
+    fitReachability: number;
+    reasons: string[];
+    email: string;
+    emailStatus: LeadEmailStatus;
+    outreachStatus: string;
+    phone?: string;
+    linkedinUrl: string;
+    contactLinks?: LeadItem["contactLinks"];
+    location: string;
+    department: string;
+    employees: number;
+    keywords: string[];
+    webSignalNote: string;
+    clickupTaskId: string;
+    clickupTaskUrl: string;
+    clickupListId: string;
+    clickupListName: string;
+  }>
+): Promise<LeadItem[]> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  await sql`DELETE FROM adaptif_outreach_logs`;
+  await sql`DELETE FROM adaptif_leads`;
+
+  const inserted: LeadItem[] = [];
+  for (const item of leads) {
+    const rows = await sql`
+      INSERT INTO adaptif_leads (
+        id, name, role, company, domain, fit_score, fit_company, fit_signal, fit_reachability,
+        reasons, email, email_status, outreach_status, phone, linkedin_url, contact_links,
+        location, department, employees, keywords, source, web_signal_note,
+        clickup_task_id, clickup_task_url, clickup_list_id, clickup_list_name, clickup_synced_at,
+        created_at, updated_at
+      )
+      VALUES (
+        ${item.id}, ${item.name}, ${item.role}, ${item.company}, ${item.domain},
+        ${item.fitScore}, ${item.fitCompany}, ${item.fitSignal}, ${item.fitReachability},
+        ${JSON.stringify(item.reasons)}::jsonb, ${item.email}, ${item.emailStatus},
+        ${item.outreachStatus}, ${item.phone || ""}, ${item.linkedinUrl},
+        ${JSON.stringify(item.contactLinks || {})}::jsonb,
+        ${item.location}, ${item.department}, ${item.employees},
+        ${JSON.stringify(item.keywords)}::jsonb, ${"ClickUp Import"}, ${item.webSignalNote},
+        ${item.clickupTaskId}, ${item.clickupTaskUrl}, ${item.clickupListId}, ${item.clickupListName}, NOW(),
+        NOW(), NOW()
+      )
+      RETURNING *
+    `;
+    if (rows[0]) inserted.push(mapRowToLead(rows[0]));
+  }
+  return inserted;
+}
+
+export async function updateLeadContactLinks(
+  leadId: string,
+  contactLinks: LeadItem["contactLinks"]
+): Promise<void> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  await sql`
+    UPDATE adaptif_leads
+    SET contact_links = ${JSON.stringify(contactLinks || {})}::jsonb, updated_at = NOW()
+    WHERE id = ${leadId}
+  `;
 }
 
 export async function getLeadById(leadId: string): Promise<LeadItem | null> {

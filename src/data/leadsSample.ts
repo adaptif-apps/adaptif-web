@@ -20,8 +20,20 @@ export interface LeadItem {
   outreachStatus?: LeadOutreachStatus;
   lastContactedAt?: string | null;
   klaviyoSyncedAt?: string | null;
+  clickupTaskId?: string | null;
+  clickupTaskUrl?: string | null;
+  clickupListId?: string | null;
+  clickupListName?: string | null;
+  clickupSyncedAt?: string | null;
   phone?: string;
   linkedinUrl: string;
+  contactLinks?: {
+    twitter?: string;
+    instagram?: string;
+    facebook?: string;
+    blog?: string;
+    contactForm?: string;
+  };
   location: string;
   department: string;
   employees: number;

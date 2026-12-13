@@ -713,11 +713,11 @@ const courses = academyItems
         const statusLabel =
           p.status === "published" ? "Published" : p.status === "scheduled" ? "Scheduled" : "Draft";
         return `
-      <button type="button" class="adaptif-sidebar-item blog-list-item ${p.id === selectedId ? "is-active" : ""}" data-blog-id="${p.id}">
+      <button type="button" class="adaptif-sidebar-item blog-list-item ${p.id === selectedId ? "is-active" : ""}" data-blog-id="${p.id}" title="${(p.title || "Untitled").replace(/"/g, "&quot;").replace(/</g, "&lt;")}">
         <span class="blog-li-title">${(p.title || "Untitled").replace(/</g, "&lt;")}</span>
         <span class="blog-li-meta">
           <span class="blog-li-status"><span class="adaptif-status-dot ${dotClass}" aria-hidden="true"></span>${statusLabel}</span>
-          <span>${p.sections?.length || 0} sections</span>
+          <span>${p.sections?.length || 0} ${(p.sections?.length || 0) === 1 ? "section" : "sections"}</span>
         </span>
       </button>
     `;

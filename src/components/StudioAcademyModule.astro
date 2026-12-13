@@ -11,7 +11,6 @@ import {
   type PaymentSettings
 } from "../lib/paymentDb";
 import AcademyGeneratorModal from "./AcademyGeneratorModal.astro";
-import AcademyTrendFinder from "./AcademyTrendFinder.astro";
 import StudioHeader from "./StudioHeader.astro";
 import StudioUpsellPanel from "./StudioUpsellPanel.astro";
 
@@ -67,6 +66,12 @@ try {
           autocomplete="off"
         />
       </div>
+      <div class="acd-status-filter-row" id="acd-status-filter-row" role="group" aria-label="Filter by status">
+        <span class="acd-filter-indicator" id="acd-filter-indicator" aria-hidden="true"></span>
+        <button type="button" class="acd-filter-chip is-active" data-acd-status-filter="all">All</button>
+        <button type="button" class="acd-filter-chip" data-acd-status-filter="published">Published</button>
+        <button type="button" class="acd-filter-chip" data-acd-status-filter="draft">Draft</button>
+      </div>
       <div class="adaptif-sidebar-list acd-studio-list" id="acd-studio-list"></div>
     </aside>
 
@@ -74,45 +79,40 @@ try {
     <section class="acd-editor-shell-card" aria-label="Academy item editor">
       <div class="acd-editor-topbar" id="acd-item-title-bar" hidden>
         <div class="acd-title-group">
-          <input
-            type="text"
-            id="acd-item-title-input"
-            class="cms-item-title-input"
-            placeholder="Course title..."
-            aria-label="Item title"
-          />
           <span class="cms-status-badge" id="acd-item-status-badge">Draft</span>
+          <div class="acd-title-input-wrap">
+            <input
+              type="text"
+              id="acd-item-title-input"
+              class="cms-item-title-input"
+              placeholder="Course title..."
+              aria-label="Item title"
+            />
+            <svg class="acd-title-edit-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+          </div>
         </div>
 
         <div class="acd-item-actions" id="acd-item-actions">
-          <div class="cms-header-dropdown" id="acd-page-dropdown">
-            <button type="button" class="cms-btn cms-dropdown-trigger" aria-expanded="false">
-              Page ▾
-            </button>
-            <div class="cms-dropdown-menu" hidden>
-              <a href="#" target="_blank" rel="noopener noreferrer" id="acd-edit-content" class="cms-dropdown-item">
-                Edit ↗
-              </a>
-              <a href="#" target="_blank" rel="noopener noreferrer" id="acd-preview-landing" class="cms-dropdown-item">
-                Preview ↗
-              </a>
-            </div>
-          </div>
+          <a href="#" target="_blank" rel="noopener noreferrer" id="acd-preview-landing" class="cms-btn acd-dd-trigger" title="Open Page Preview">
+            <span>Page</span>
+            <svg class="acd-dd-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17L17 7" />
+              <path d="M8 7h9v9" />
+            </svg>
+          </a>
 
-          <div class="cms-header-dropdown" id="acd-slides-dropdown">
-            <button type="button" class="cms-btn cms-dropdown-trigger" aria-expanded="false">
-              Slides ▾
-            </button>
-            <div class="cms-dropdown-menu" hidden>
-              <a href="#" target="_blank" rel="noopener noreferrer" id="acd-edit-slides" class="cms-dropdown-item">
-                Edit ↗
-              </a>
-              <a href="#" target="_blank" rel="noopener noreferrer" id="acd-preview-slides" class="cms-dropdown-item">
-                Preview ↗
-              </a>
-            </div>
-          </div>
+          <a href="#" target="_blank" rel="noopener noreferrer" id="acd-preview-slides" class="cms-btn acd-dd-trigger" title="Open Slides Preview">
+            <span>Slides</span>
+            <svg class="acd-dd-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17L17 7" />
+              <path d="M8 7h9v9" />
+            </svg>
+          </a>
 
+          <button type="button" class="cms-btn" id="btn-duplicate-acd-item" title="Duplicate as new draft">Duplicate</button>
           <button type="button" class="cms-btn cms-btn--danger" id="btn-delete-acd-item">Delete</button>
           <button type="submit" form="acd-editor-form" class="cms-btn cms-btn--save" id="btn-save-acd-item" disabled>Save Changes</button>
         </div>
@@ -124,9 +124,6 @@ try {
         </button>
         <button type="button" class="cms-tab-btn" data-acd-tab="generator" role="tab" aria-selected="false">
           AI Generator
-        </button>
-        <button type="button" class="cms-tab-btn" data-acd-tab="trends" role="tab" aria-selected="false">
-          Trend Finder
         </button>
         <button type="button" class="cms-tab-btn" data-acd-tab="upselling" role="tab" aria-selected="false">
           Upselling
@@ -140,158 +137,192 @@ try {
             Select an item from the list on the left, or click <strong>+ New</strong> above.
           </div>
 
-          <form id="acd-editor-form" hidden>
-            <div class="acd-form-grid">
-              <label class="acd-field">
-                <span class="acd-label-row">
-                  Slug (URL)
-                  <span class="acd-tip-wrap">
-                    <button type="button" class="acd-tip-btn" aria-label="Slug info">?</button>
-                    <span class="acd-tip-box" role="tooltip">
-                      Public URL path for this item (e.g. <code>/academy/courses/my-course</code>). Also used in your Stripe redirect URL.
-                    </span>
-                  </span>
-                </span>
-                <input type="text" id="acd-slug" required />
-              </label>
-
-              <label class="acd-field">
-                <span class="acd-label-row">
-                  Category
-                  <span class="acd-tip-wrap">
-                    <button type="button" class="acd-tip-btn" aria-label="Category info">?</button>
-                    <span class="acd-tip-box" role="tooltip">
-                      Topic badge shown in the Academy catalog, course hero breadcrumb, and slide deck cover.
-                    </span>
-                  </span>
-                </span>
-                <input type="text" id="acd-category" placeholder="AI Workflows" />
-              </label>
-
-              <label class="acd-field">
-                <span class="acd-label-row">
-                  Publishing Status
-                  <span class="acd-tip-wrap">
-                    <button type="button" class="acd-tip-btn" aria-label="Publishing Status info">?</button>
-                    <span class="acd-tip-box" role="tooltip">
-                      <strong>Private (Draft)</strong> hides the item from the public catalog while you edit; <strong>Public</strong> publishes immediately.
-                    </span>
-                  </span>
-                </span>
-                <select id="gen-status" class="ac-select">
-                  <option value="draft">Private (Draft — review before publishing)</option>
-                  <option value="published">Public (Publish immediately)</option>
-                  <option value="scheduled">Scheduled</option>
-                </select>
-              </label>
-
-              <label class="acd-field" id="gen-publish-at-wrap" hidden>
-                <span>Publish Date &amp; Time</span>
-                <input type="datetime-local" id="gen-publish-at" />
-              </label>
-            </div>
-
-            <!-- Course Pricing & Optional Micro-App (hidden for Guides) -->
-            <div class="acd-course-box" id="gen-course-fields" style="margin-top: 16px;">
-              <div class="acd-form-grid acd-prefs-grid">
-                <label class="acd-field">
-                  <span class="acd-label-row">
-                    Course Price
-                    <span class="acd-tip-wrap">
-                      <button type="button" class="acd-tip-btn" aria-label="Course Price info">?</button>
-                      <span class="acd-tip-box" role="tooltip">
-                        Display price shown on the course hero, badges, and Buy Course CTA button (e.g. <code>$49</code>).
+          <form id="acd-editor-form" class="acd-settings-stack" hidden>
+            <div class="acd-groups-grid">
+              <div class="acd-settings-card">
+                <div class="acd-settings-card-head">
+                  <span class="acd-section-kicker">General</span>
+                </div>
+                <div class="acd-group-fields">
+                  <label class="acd-field">
+                    <span class="acd-label-row">
+                      Slug (URL)
+                      <span class="acd-tip-wrap">
+                        <button type="button" class="acd-tip-btn" aria-label="Slug info">?</button>
+                        <span class="acd-tip-box" role="tooltip">
+                          Public URL path for this item (e.g. <code>/academy/courses/my-course</code>). Also used in your Stripe redirect URL.
+                        </span>
                       </span>
                     </span>
-                  </span>
-                  <input type="text" id="gen-price" placeholder="$49" value="$49" />
-                </label>
-                <label class="acd-field">
-                  <span class="acd-label-row">
-                    Stripe Checkout Link
-                    <span class="acd-tip-wrap">
-                      <button type="button" class="acd-tip-btn" aria-label="Stripe Checkout Link info">?</button>
-                      <span class="acd-tip-box" role="tooltip">
-                        Paste your Stripe Payment Link URL. In Stripe → After payment, set Redirect URL to <code>/academy/courses/&lt;slug&gt;/slides?checkout=success</code>.
-                      </span>
-                    </span>
-                  </span>
-                  <input type="url" id="gen-stripe-url" placeholder="https://buy.stripe.com/..." />
-                </label>
-                <label class="acd-field">
-                  <span class="acd-label-row">
-                    Shopify Variant ID
-                    <span class="acd-tip-wrap">
-                      <button type="button" class="acd-tip-btn" aria-label="Shopify Variant ID info">?</button>
-                      <span class="acd-tip-box" role="tooltip">
-                        Paste the Shopify Product Variant ID (numeric or <code>gid://shopify/ProductVariant/...</code>) used when Shopify is the active payment provider.
-                      </span>
-                    </span>
-                  </span>
-                  <input type="text" id="gen-shopify-variant-id" placeholder="e.g. 49281736451234" />
-                </label>
-              </div>
+                    <div class="acd-copy-row">
+                      <input type="text" id="acd-slug" required />
+                      <button type="button" class="cms-btn acd-copy-btn" id="btn-copy-acd-url" title="Copy public URL" aria-label="Copy public URL">
+                        <svg class="acd-copy-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                        </svg>
+                        <svg class="acd-check-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                          <path d="M20 6 9 17l-5-5" />
+                        </svg>
+                      </button>
+                    </div>
+                  </label>
 
-              <div class="acd-form-grid acd-prefs-grid" style="margin-top: 14px;">
-                <label class="acd-field">
-                  <span class="acd-label-row">
-                    Tool / Template Name (Optional)
-                    <span class="acd-tip-wrap">
-                      <button type="button" class="acd-tip-btn" aria-label="Tool Name info">?</button>
-                      <span class="acd-tip-box" role="tooltip">
-                        Optional companion asset included with the course (unlocked after purchase &amp; linked in the buyer email).
+                  <label class="acd-field">
+                    <span class="acd-label-row">
+                      Category
+                      <span class="acd-tip-wrap">
+                        <button type="button" class="acd-tip-btn" aria-label="Category info">?</button>
+                        <span class="acd-tip-box" role="tooltip">
+                          Topic badge shown in the Academy catalog, course hero breadcrumb, and slide deck cover.
+                        </span>
                       </span>
                     </span>
-                  </span>
-                  <input type="text" id="gen-tool-name" placeholder="Magnific Preset Pack" />
-                </label>
-                <label class="acd-field">
-                  <span>Tool Type (Optional)</span>
-                  <input type="text" id="gen-tool-type" placeholder="Template / Micro-App / Mockups" />
-                </label>
-                <label class="acd-field">
-                  <span class="acd-label-row">
-                    Tool / Micro-App URL (Optional)
-                    <span class="acd-tip-wrap">
-                      <button type="button" class="acd-tip-btn" aria-label="Tool URL info">?</button>
-                      <span class="acd-tip-box" role="tooltip">
-                        Destination URL for the included template or micro-app. Only visible to unlocked buyers.
-                      </span>
-                    </span>
-                  </span>
-                  <input type="url" id="gen-tool-url" placeholder="https://..." />
-                </label>
-              </div>
-            </div>
+                    <input type="text" id="acd-category" placeholder="AI Workflows" />
+                  </label>
 
-            <div class="acd-form-grid" style="margin-top: 16px;">
-              <div class="acd-field">
-                <span class="acd-label-row">
-                  Thumbnail Image (16:9)
-                </span>
-                <div class="acd-pdf-override-row">
-                  <img id="acd-cover-preview" src="" alt="Thumbnail preview" style="width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid rgba(156, 225, 255, 0.2); display: none;" />
-                  <input type="file" id="acd-cover-img-input" accept="image/*" hidden />
-                  <button type="button" class="adaptif-btn adaptif-btn--dark adaptif-btn--sm" id="btn-upload-cover-img">Upload Thumbnail</button>
-                  <span class="acd-pdf-status" id="acd-cover-img-status">No thumbnail set</span>
+                  <label class="acd-field">
+                    <span class="acd-label-row">
+                      Publishing Status
+                      <span class="acd-tip-wrap">
+                        <button type="button" class="acd-tip-btn" aria-label="Publishing Status info">?</button>
+                        <span class="acd-tip-box" role="tooltip">
+                          <strong>Private (Draft)</strong> hides the item from the public catalog while you edit; <strong>Public</strong> publishes immediately.
+                        </span>
+                      </span>
+                    </span>
+                    <select id="gen-status" class="ac-select">
+                      <option value="draft">Private (Draft: review before publishing)</option>
+                      <option value="published">Public (Publish immediately)</option>
+                      <option value="scheduled">Scheduled</option>
+                    </select>
+                  </label>
+
+                  <label class="acd-field" id="gen-publish-at-wrap" hidden>
+                    <span>Publish Date &amp; Time</span>
+                    <input type="datetime-local" id="gen-publish-at" />
+                  </label>
                 </div>
               </div>
 
-              <div class="acd-field">
-                <span class="acd-label-row">
-                  Custom PDF Override (Optional)
-                  <span class="acd-tip-wrap">
-                    <button type="button" class="acd-tip-btn" aria-label="Custom PDF info">?</button>
-                    <span class="acd-tip-box" role="tooltip">
-                      Upload your own PDF to display it directly in the course PDF viewer instead of the AI-generated slides.
+              <!-- Course Pricing & Optional Micro-App (hidden for Guides) -->
+              <div class="acd-course-box acd-course-contents" id="gen-course-fields">
+                <div class="acd-settings-card">
+                  <div class="acd-settings-card-head">
+                    <span class="acd-section-kicker">Monetization &amp; Checkout</span>
+                  </div>
+                  <div class="acd-group-fields">
+                    <label class="acd-field">
+                      <span class="acd-label-row">
+                        Course Price
+                        <span class="acd-tip-wrap">
+                          <button type="button" class="acd-tip-btn" aria-label="Course Price info">?</button>
+                          <span class="acd-tip-box" role="tooltip">
+                            Display price shown on the course hero, badges, and Buy Course CTA button (e.g. <code>$49</code>).
+                          </span>
+                        </span>
+                      </span>
+                      <input type="text" id="gen-price" placeholder="$49" value="$49" />
+                    </label>
+                    <label class="acd-field">
+                      <span class="acd-label-row">
+                        Stripe Checkout Link
+                        <span class="acd-tip-wrap">
+                          <button type="button" class="acd-tip-btn" aria-label="Stripe Checkout Link info">?</button>
+                          <span class="acd-tip-box" role="tooltip">
+                            Paste your Stripe Payment Link URL. In Stripe → After payment, set Redirect URL to <code>/academy/courses/&lt;slug&gt;/slides?checkout=success</code>.
+                          </span>
+                        </span>
+                      </span>
+                      <input type="url" id="gen-stripe-url" placeholder="https://buy.stripe.com/..." />
+                    </label>
+                    <label class="acd-field">
+                      <span class="acd-label-row">
+                        Shopify Variant ID
+                        <span class="acd-tip-wrap">
+                          <button type="button" class="acd-tip-btn" aria-label="Shopify Variant ID info">?</button>
+                          <span class="acd-tip-box" role="tooltip">
+                            Paste the Shopify Product Variant ID (numeric or <code>gid://shopify/ProductVariant/...</code>) used when Shopify is the active payment provider.
+                          </span>
+                        </span>
+                      </span>
+                      <input type="text" id="gen-shopify-variant-id" placeholder="e.g. 49281736451234" />
+                    </label>
+                  </div>
+                </div>
+
+                <div class="acd-settings-card">
+                  <div class="acd-settings-card-head">
+                    <span class="acd-section-kicker">Companion Asset (Optional)</span>
+                  </div>
+                  <div class="acd-group-fields">
+                    <label class="acd-field">
+                      <span class="acd-label-row">
+                        Tool / Template Name (Optional)
+                        <span class="acd-tip-wrap">
+                          <button type="button" class="acd-tip-btn" aria-label="Tool Name info">?</button>
+                          <span class="acd-tip-box" role="tooltip">
+                            Optional companion asset included with the course (unlocked after purchase &amp; linked in the buyer email).
+                          </span>
+                        </span>
+                      </span>
+                      <input type="text" id="gen-tool-name" placeholder="Magnific Preset Pack" />
+                    </label>
+                    <label class="acd-field">
+                      <span>Tool Type (Optional)</span>
+                      <input type="text" id="gen-tool-type" placeholder="Template / Micro-App / Mockups" />
+                    </label>
+                    <label class="acd-field">
+                      <span class="acd-label-row">
+                        Tool / Micro-App URL (Optional)
+                        <span class="acd-tip-wrap">
+                          <button type="button" class="acd-tip-btn" aria-label="Tool URL info">?</button>
+                          <span class="acd-tip-box" role="tooltip">
+                            Destination URL for the included template or micro-app. Only visible to unlocked buyers.
+                          </span>
+                        </span>
+                      </span>
+                      <input type="url" id="gen-tool-url" placeholder="https://..." />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="acd-settings-card">
+              <div class="acd-settings-card-head">
+                <span class="acd-section-kicker">Media &amp; Assets</span>
+              </div>
+              <div class="acd-form-grid acd-media-grid">
+                <div class="acd-field acd-media-card">
+                  <span class="acd-label-row">
+                    Thumbnail Image (16:9)
+                  </span>
+                  <div class="acd-pdf-override-row">
+                    <img id="acd-cover-preview" src="" alt="Thumbnail preview" class="acd-cover-thumb" style="display: none;" />
+                    <input type="file" id="acd-cover-img-input" accept="image/*" hidden />
+                    <button type="button" class="cms-btn" id="btn-upload-cover-img">Upload Thumbnail</button>
+                    <span class="acd-pdf-status" id="acd-cover-img-status">No thumbnail set</span>
+                    <button type="button" class="cms-btn cms-btn--danger" id="btn-remove-cover-img" hidden>Remove</button>
+                  </div>
+                </div>
+
+                <div class="acd-field acd-media-card">
+                  <span class="acd-label-row">
+                    Custom PDF Override (Optional)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Custom PDF info">?</button>
+                      <span class="acd-tip-box" role="tooltip">
+                        Upload your own PDF to display it directly in the course PDF viewer instead of the AI-generated slides.
+                      </span>
                     </span>
                   </span>
-                </span>
-                <div class="acd-pdf-override-row">
-                  <input type="file" id="acd-custom-pdf-input" accept="application/pdf,.pdf" hidden />
-                  <button type="button" class="adaptif-btn adaptif-btn--dark adaptif-btn--sm" id="btn-upload-custom-pdf">Upload Custom PDF</button>
-                  <span class="acd-pdf-status" id="acd-custom-pdf-status">Using AI-generated slides</span>
-                  <button type="button" class="cms-btn cms-btn--danger" id="btn-remove-custom-pdf" hidden>Remove PDF</button>
+                  <div class="acd-pdf-override-row">
+                    <input type="file" id="acd-custom-pdf-input" accept="application/pdf,.pdf" hidden />
+                    <button type="button" class="cms-btn" id="btn-upload-custom-pdf">Upload Custom PDF</button>
+                    <span class="acd-pdf-status" id="acd-custom-pdf-status">Using AI-generated slides</span>
+                    <button type="button" class="cms-btn cms-btn--danger" id="btn-remove-custom-pdf" hidden>Remove PDF</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -299,17 +330,12 @@ try {
         </div>
       </div>
 
-      <!-- Tab 2: AI Curriculum Engine -->
+      <!-- Tab 2: AI Curriculum Engine (includes integrated Trend Finder) -->
       <div class="acd-tab-pane" id="acd-tab-generator" aria-label="AI Curriculum Engine" hidden>
         <AcademyGeneratorModal initialSettings={initialSettings} />
       </div>
 
-      <!-- Tab 3: Trend Finder -->
-      <div class="acd-tab-pane" id="acd-tab-trends" aria-label="Course Trend Finder" hidden>
-        <AcademyTrendFinder initialSettings={initialSettings} />
-      </div>
-
-      <!-- Tab 4: Upselling -->
+      <!-- Tab 3: Upselling -->
       <div class="acd-tab-pane" id="acd-tab-upselling" aria-label="Upselling configuration" hidden>
         <StudioUpsellPanel prefix="acd" allowGuide={false} showPlacement={false} />
       </div>
@@ -1062,8 +1088,67 @@ try {
     }
 
     let activeKind: "course" | "guide" = "course";
+    let activeStatusFilter: "all" | "published" | "draft" = "all";
     const acdListEl = document.getElementById("acd-studio-list");
     const acdSearchEl = document.getElementById("acd-studio-search") as HTMLInputElement | null;
+    const acdFilterRow = document.getElementById("acd-status-filter-row");
+    const acdFilterIndicator = document.getElementById("acd-filter-indicator") as HTMLSpanElement | null;
+    const acdFilterBtns = document.querySelectorAll<HTMLButtonElement>("[data-acd-status-filter]");
+
+    function syncFilterIndicator(animate = true) {
+      if (!acdFilterRow || !acdFilterIndicator) return;
+      const activeBtn = acdFilterRow.querySelector<HTMLButtonElement>(".acd-filter-chip.is-active");
+      if (!activeBtn) return;
+      if (!animate) {
+        acdFilterIndicator.style.transition = "none";
+      } else {
+        acdFilterIndicator.style.transition = "";
+      }
+      acdFilterIndicator.style.width = `${activeBtn.offsetWidth}px`;
+      acdFilterIndicator.style.transform = `translateX(${activeBtn.offsetLeft - 3}px)`;
+      if (!animate) {
+        void acdFilterIndicator.offsetWidth;
+        acdFilterIndicator.style.transition = "";
+      }
+    }
+
+    requestAnimationFrame(() => syncFilterIndicator(false));
+    window.addEventListener("resize", () => syncFilterIndicator(false));
+
+    acdFilterBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const val = btn.dataset.acdStatusFilter;
+        activeStatusFilter = val === "published" || val === "draft" ? val : "all";
+        acdFilterBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
+        syncFilterIndicator(true);
+        renderSidebarLists();
+      });
+    });
+
+    document.getElementById("btn-copy-acd-url")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      const slugVal = el("acd-slug")?.value.trim() || "";
+      if (!slugVal) return;
+      const item = items.find((i) => i.id === selectedId);
+      const baseFolder = item?.kind === "guide" ? "guides" : "courses";
+      const fullUrl = `${window.location.origin}/academy/${baseFolder}/${slugVal}`;
+      try {
+        await navigator.clipboard.writeText(fullUrl);
+        const copyIco = btn.querySelector<SVGElement>(".acd-copy-ico");
+        const checkIco = btn.querySelector<SVGElement>(".acd-check-ico");
+        if (copyIco) copyIco.setAttribute("hidden", "");
+        if (checkIco) checkIco.removeAttribute("hidden");
+        btn.classList.add("is-copied");
+        showStudioToast("Copied public URL!");
+        setTimeout(() => {
+          if (copyIco) copyIco.removeAttribute("hidden");
+          if (checkIco) checkIco.setAttribute("hidden", "");
+          btn.classList.remove("is-copied");
+        }, 1600);
+      } catch {
+        showStudioToast("Could not copy URL", true);
+      }
+    });
 
     function renderSidebarLists() {
       const courses = items.filter((i) => i.kind === "course");
@@ -1076,9 +1161,17 @@ try {
       if (acdListEl) {
         const q = (acdSearchEl?.value || "").trim().toLowerCase();
         const pool = activeKind === "course" ? courses : guides;
-        const filtered = pool.filter(
-          (it) => !q || (it.title || "").toLowerCase().includes(q) || (it.category || "").toLowerCase().includes(q)
-        );
+        const filtered = pool.filter((it) => {
+          const matchesQuery =
+            !q || (it.title || "").toLowerCase().includes(q) || (it.category || "").toLowerCase().includes(q);
+          const matchesStatus =
+            activeStatusFilter === "all"
+              ? true
+              : activeStatusFilter === "published"
+                ? it.status === "published"
+                : it.status !== "published";
+          return matchesQuery && matchesStatus;
+        });
         acdListEl.innerHTML =
           filtered
             .map((it) => {
@@ -1093,20 +1186,29 @@ try {
                 it.status === "published" ? "Published" : it.status === "scheduled" ? "Scheduled" : "Draft";
               const slidesCount = Array.isArray(it.slides) ? it.slides.length : 0;
               return `
-                <button type="button" class="adaptif-sidebar-item acd-list-item ${isActive ? "is-active" : ""}" data-acd-item-id="${it.id}">
+                <button type="button" class="adaptif-sidebar-item acd-list-item ${isActive ? "is-active" : ""}" data-acd-item-id="${it.id}" title="${escapeHtml(it.title)}">
                   <span class="acd-li-title">${escapeHtml(it.title)}</span>
                   <span class="acd-li-meta">
                     <span style="display:inline-flex;align-items:center;gap:5px;"><span class="adaptif-status-dot ${dotClass}"></span>${statusText}</span>
-                    <span>${slidesCount} slides</span>
+                    <span>${slidesCount} ${slidesCount === 1 ? "slide" : "slides"}</span>
                   </span>
                 </button>
               `;
             })
-            .join("") || `<div class="nav-acd-empty">No ${activeKind}s yet</div>`;
+            .join("") ||
+          `<div class="nav-acd-empty">${q || activeStatusFilter !== "all" ? `No matching ${activeKind}s` : `No ${activeKind}s yet`}</div>`;
 
         acdListEl.querySelectorAll<HTMLButtonElement>("[data-acd-item-id]").forEach((btn) => {
           btn.addEventListener("click", () => {
-            selectedId = btn.dataset.acdItemId || null;
+            const nextId = btn.dataset.acdItemId || null;
+            if (!nextId || nextId === selectedId) return;
+            if (isDirty && !confirm("You have unsaved changes. Discard them and switch items?")) {
+              return;
+            }
+            selectedId = nextId;
+            pendingCustomPdfUrl = undefined;
+            pendingCoverImage = undefined;
+            setDirty(false);
             try {
               if (selectedId) localStorage.setItem("adaptif_studio_academy_id", selectedId);
             } catch {}
@@ -1132,7 +1234,7 @@ try {
       renderEditor();
     });
 
-    function switchAcdTab(tab: "settings" | "generator" | "trends" | "upselling") {
+    function switchAcdTab(tab: "settings" | "generator" | "upselling") {
       document.querySelectorAll<HTMLButtonElement>("[data-acd-tab]").forEach((btn) => {
         const active = btn.dataset.acdTab === tab;
         btn.classList.toggle("is-active", active);
@@ -1140,17 +1242,15 @@ try {
       });
       const settingsPanel = document.getElementById("acd-tab-settings");
       const genPanel = document.getElementById("acd-tab-generator");
-      const trendsPanel = document.getElementById("acd-tab-trends");
       const upsellPanel = document.getElementById("acd-tab-upselling");
       if (settingsPanel) settingsPanel.hidden = tab !== "settings";
       if (genPanel) genPanel.hidden = tab !== "generator";
-      if (trendsPanel) trendsPanel.hidden = tab !== "trends";
       if (upsellPanel) upsellPanel.hidden = tab !== "upselling";
     }
 
     document.querySelectorAll<HTMLButtonElement>("[data-acd-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        switchAcdTab((btn.dataset.acdTab as "settings" | "generator" | "trends" | "upselling") || "settings");
+        switchAcdTab((btn.dataset.acdTab as "settings" | "generator" | "upselling") || "settings");
       });
     });
 
@@ -1229,8 +1329,9 @@ try {
       const titleBarEl = document.getElementById("acd-item-title-bar");
       const itemTitleInput = el("acd-item-title-input") as HTMLInputElement | null;
       const statusBadgeEl = document.getElementById("acd-item-status-badge");
-      const editDd = document.getElementById("acd-page-dropdown");
-      const previewDd = document.getElementById("acd-slides-dropdown");
+      const landingPreview = document.getElementById("acd-preview-landing") as HTMLAnchorElement | null;
+      const slidesPreview = document.getElementById("acd-preview-slides") as HTMLAnchorElement | null;
+      const dupBtn = document.getElementById("btn-duplicate-acd-item") as HTMLButtonElement | null;
       const delBtn = document.getElementById("btn-delete-acd-item");
       const saveBtn = document.getElementById("btn-save-acd-item");
       const dividerEl = document.getElementById("acd-actions-divider");
@@ -1238,8 +1339,9 @@ try {
       if (!item || !formEl || !emptyEl) {
         if (titleHeaderEl) titleHeaderEl.textContent = activeKind === "course" ? "Courses" : "Guides";
         if (titleBarEl) titleBarEl.hidden = true;
-        if (editDd) editDd.hidden = true;
-        if (previewDd) previewDd.hidden = true;
+        if (landingPreview) landingPreview.hidden = true;
+        if (slidesPreview) slidesPreview.hidden = true;
+        if (dupBtn) dupBtn.hidden = true;
         if (delBtn) delBtn.hidden = true;
         if (saveBtn) saveBtn.hidden = true;
         if (dividerEl) dividerEl.hidden = true;
@@ -1250,8 +1352,9 @@ try {
       }
 
       if (titleBarEl) titleBarEl.hidden = false;
-      if (editDd) editDd.hidden = false;
-      if (previewDd) previewDd.hidden = false;
+      if (landingPreview) landingPreview.hidden = false;
+      if (slidesPreview) slidesPreview.hidden = false;
+      if (dupBtn) dupBtn.hidden = false;
       if (delBtn) delBtn.hidden = false;
       if (saveBtn) saveBtn.hidden = false;
       if (dividerEl) dividerEl.hidden = false;
@@ -1272,17 +1375,25 @@ try {
       el("acd-slug")!.value = item.slug || "";
       el("acd-category")!.value = item.category || "";
 
-      const activeCover = pendingCoverImage ?? item.coverImage ?? "";
+      const activeCover = pendingCoverImage !== undefined ? pendingCoverImage : (item.coverImage ?? "");
       if (coverPreviewEl) {
         if (activeCover) {
           coverPreviewEl.src = activeCover;
           coverPreviewEl.style.display = "block";
         } else {
           coverPreviewEl.style.display = "none";
+          coverPreviewEl.src = "";
         }
       }
       if (coverImgStatusEl) {
-        coverImgStatusEl.textContent = activeCover ? "Active thumbnail set" : "No thumbnail set";
+        coverImgStatusEl.textContent = activeCover
+          ? "Active thumbnail set"
+          : pendingCoverImage === ""
+            ? "Thumbnail removed: click Save Changes"
+            : "No thumbnail set";
+      }
+      if (removeCoverImgBtn) {
+        removeCoverImgBtn.hidden = !activeCover;
       }
 
       // Sync shared Course / Publishing fields in the unified generator block
@@ -1319,18 +1430,6 @@ try {
       );
 
       const baseFolder = item.kind === "course" ? "courses" : "guides";
-      const editContentLink = document.getElementById("acd-edit-content") as HTMLAnchorElement | null;
-      const editSlidesLink = document.getElementById("acd-edit-slides") as HTMLAnchorElement | null;
-      const landingPreview = document.getElementById("acd-preview-landing") as HTMLAnchorElement | null;
-      const slidesPreview = document.getElementById("acd-preview-slides") as HTMLAnchorElement | null;
-      if (editContentLink) {
-        editContentLink.href = `/academy/${baseFolder}/${item.slug}?edit=1`;
-        editContentLink.hidden = false;
-      }
-      if (editSlidesLink) {
-        editSlidesLink.href = `/academy/${baseFolder}/${item.slug}/slides?edit=1`;
-        editSlidesLink.hidden = false;
-      }
       if (landingPreview) landingPreview.href = `/academy/${baseFolder}/${item.slug}?preview=1`;
       if (slidesPreview) slidesPreview.href = `/academy/${baseFolder}/${item.slug}/slides?preview=1`;
 
@@ -1356,18 +1455,6 @@ try {
         pdfStatusEl.classList.toggle("is-active", hasCustomPdf);
       }
       if (removePdfBtn) removePdfBtn.hidden = !hasCustomPdf;
-      if (editSlidesLink) {
-        editSlidesLink.classList.toggle("is-disabled", hasCustomPdf);
-        if (hasCustomPdf) {
-          editSlidesLink.setAttribute("aria-disabled", "true");
-          editSlidesLink.setAttribute("title", "Disabled while Custom PDF is active");
-          editSlidesLink.href = "#";
-        } else {
-          editSlidesLink.removeAttribute("aria-disabled");
-          editSlidesLink.removeAttribute("title");
-          editSlidesLink.href = `/academy/${baseFolder}/${item.slug}/slides?edit=1`;
-        }
-      }
 
       toggleKindAndStatusUI(item.kind);
       syncUpsellCatalog();
@@ -1425,6 +1512,7 @@ try {
     const uploadCoverImgBtn = document.getElementById("btn-upload-cover-img") as HTMLButtonElement | null;
     const coverPreviewEl = document.getElementById("acd-cover-preview") as HTMLImageElement | null;
     const coverImgStatusEl = document.getElementById("acd-cover-img-status");
+    const removeCoverImgBtn = document.getElementById("btn-remove-cover-img") as HTMLButtonElement | null;
     let pendingCoverImage: string | undefined = undefined;
     const uploadCustomPdfBtn = document.getElementById("btn-upload-custom-pdf") as HTMLButtonElement | null;
     const removeCustomPdfBtn = document.getElementById("btn-remove-custom-pdf") as HTMLButtonElement | null;
@@ -1450,15 +1538,29 @@ try {
           coverPreviewEl.src = data.url;
           coverPreviewEl.style.display = "block";
         }
-        if (coverImgStatusEl) coverImgStatusEl.textContent = "New thumbnail ready — click Save Changes";
+        if (coverImgStatusEl) coverImgStatusEl.textContent = "New thumbnail ready: click Save Changes";
+        if (removeCoverImgBtn) removeCoverImgBtn.hidden = false;
         setDirty(true);
-        showStudioToast("Thumbnail uploaded — click Save Changes to apply!");
+        showStudioToast("Thumbnail uploaded: click Save Changes to apply!");
       } catch (err: any) {
         showStudioToast(err?.message || "Thumbnail upload failed");
       } finally {
         uploadCoverImgBtn.disabled = false;
         uploadCoverImgBtn.textContent = "Upload Thumbnail";
       }
+    });
+
+    removeCoverImgBtn?.addEventListener("click", () => {
+      if (!selectedId) return;
+      pendingCoverImage = "";
+      if (coverPreviewEl) {
+        coverPreviewEl.style.display = "none";
+        coverPreviewEl.src = "";
+      }
+      if (coverImgStatusEl) coverImgStatusEl.textContent = "Thumbnail removed: click Save Changes";
+      removeCoverImgBtn.hidden = true;
+      setDirty(true);
+      showStudioToast("Thumbnail removed: click Save Changes to apply!");
     });
 
     uploadCustomPdfBtn?.addEventListener("click", () => customPdfInput?.click());
@@ -1589,6 +1691,62 @@ try {
         showStudioToast("Saved changes!");
       } else {
         showStudioToast(data?.error || "Save failed", true);
+      }
+    });
+
+    document.getElementById("btn-duplicate-acd-item")?.addEventListener("click", async (e) => {
+      const item = items.find((i) => i.id === selectedId);
+      if (!item) return;
+      const btn = e.currentTarget as HTMLButtonElement;
+      btn.disabled = true;
+      btn.textContent = "Duplicating...";
+      try {
+        const clonedLandingData = item.landingData ? JSON.parse(JSON.stringify(item.landingData)) : undefined;
+        const clonedSlides = Array.isArray(item.slides) ? JSON.parse(JSON.stringify(item.slides)) : [];
+        const res = await fetch("/api/academy/items", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: item.kind,
+            title: `${item.title} (Copy)`,
+            slug: `${item.slug || item.title}-copy`,
+            subtitle: item.subtitle ?? "",
+            description: item.description ?? "",
+            category: item.category ?? "AI Workflows",
+            coverImage: item.coverImage ?? "",
+            status: "draft",
+            publishAt: null,
+            priceLabel: item.priceLabel ?? (item.kind === "guide" ? "Free" : "$49"),
+            stripeCheckoutUrl: item.stripeCheckoutUrl ?? "",
+            shopifyVariantId: item.shopifyVariantId ?? "",
+            accessMode: item.accessMode ?? "stripe_webhook",
+            toolName: item.toolName ?? "",
+            toolType: item.toolType ?? "",
+            toolUrl: item.toolUrl ?? "",
+            landingData: clonedLandingData,
+            slides: clonedSlides
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.item) {
+          items.unshift(data.item);
+          selectedId = data.item.id;
+          try {
+            localStorage.setItem("adaptif_studio_academy_id", selectedId);
+          } catch {}
+          setDirty(false);
+          renderSidebarLists();
+          renderEditor();
+          switchAcdTab("settings");
+          showStudioToast("Duplicated as new draft!");
+        } else {
+          showStudioToast(data?.error || "Duplicate failed", true);
+        }
+      } catch (err: any) {
+        showStudioToast(err?.message || "Duplicate failed", true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Duplicate";
       }
     });
 
@@ -2041,23 +2199,224 @@ try {
   .acd-title-group {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     flex: 1 1 260px;
     min-width: 0;
   }
 
+  .acd-title-group .cms-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    border: none;
+    background: rgba(148, 163, 184, 0.12);
+    color: rgba(203, 213, 225, 0.9);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+  }
+
+  .acd-title-group .cms-status-badge::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #94a3b8;
+    flex-shrink: 0;
+  }
+
+  .acd-title-group .cms-status-badge.is-published {
+    background: rgba(16, 185, 129, 0.14);
+    color: #6ee7b7;
+  }
+
+  .acd-title-group .cms-status-badge.is-published::before {
+    background: #34d399;
+  }
+
+  .acd-title-group .cms-status-badge.is-scheduled {
+    background: rgba(245, 158, 11, 0.14);
+    color: #fcd34d;
+  }
+
+  .acd-title-group .cms-status-badge.is-scheduled::before {
+    background: #fbbf24;
+  }
+
+  .acd-list-panel .adaptif-sidebar-search-wrap {
+    padding-bottom: 0;
+    margin-bottom: 10px;
+    border-bottom: none;
+  }
+
+  .acd-list-panel .adaptif-sidebar-search-ico {
+    top: 50%;
+  }
+
+  .acd-status-filter-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 3px;
+    margin-bottom: 10px;
+    border-radius: 9px;
+    background: rgba(5, 10, 22, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .acd-filter-indicator {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    bottom: 3px;
+    border-radius: 6px;
+    background: rgba(16, 179, 240, 0.16);
+    border: 1px solid rgba(72, 200, 255, 0.32);
+    box-shadow: 0 2px 10px rgba(16, 179, 240, 0.12);
+    pointer-events: none;
+    transition:
+      transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .acd-filter-chip {
+    position: relative;
+    z-index: 1;
+    appearance: none;
+    padding: 5px 8px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: rgba(148, 163, 184, 0.85);
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .acd-filter-chip:hover {
+    color: #f8fafc;
+  }
+
+  .acd-filter-chip:active {
+    transform: scale(0.96);
+  }
+
+  .acd-filter-chip.is-active {
+    color: #7dd3fc;
+    font-weight: 600;
+  }
+
+  .acd-dd-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .acd-dd-chevron {
+    width: 13px;
+    height: 13px;
+    opacity: 0.75;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .acd-dd-trigger[aria-expanded="true"] .acd-dd-chevron {
+    transform: rotate(180deg);
+  }
+
+  .acd-dd-item {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .acd-dd-ext {
+    width: 13px;
+    height: 13px;
+    opacity: 0.6;
+    flex-shrink: 0;
+  }
+
+  .acd-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    padding: 0;
+    flex-shrink: 0;
+  }
+
+  .acd-copy-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .acd-copy-btn svg[hidden] {
+    display: none;
+  }
+
+  .acd-copy-btn.is-copied {
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #6ee7b7;
+    background: rgba(16, 185, 129, 0.12);
+  }
+
+  .acd-title-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .acd-title-edit-ico {
+    position: absolute;
+    right: 10px;
+    width: 14px;
+    height: 14px;
+    color: rgba(148, 163, 184, 0.7);
+    opacity: 0.28;
+    pointer-events: none;
+    transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .acd-title-input-wrap:hover .acd-title-edit-ico {
+    opacity: 0.72;
+  }
+
+  .acd-title-input-wrap:focus-within .acd-title-edit-ico {
+    opacity: 1;
+    color: #48c8ff;
+  }
+
   .acd-title-group .cms-item-title-input {
     flex: 1 1 auto;
+    width: 100%;
     min-width: 0;
     background: transparent;
     border: 1px solid transparent;
     border-radius: 8px;
-    padding: 6px 8px;
-    margin-left: -8px;
+    padding: 6px 30px 6px 8px;
     font-size: 1.12rem;
     font-weight: 600;
     color: #f8fafc;
-    transition: border-color 0.15s ease, background 0.15s ease;
+    transition:
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .acd-title-input-wrap:hover .cms-item-title-input:not(:focus) {
+    background: rgba(255, 255, 255, 0.02);
+    border-color: rgba(156, 225, 255, 0.14);
   }
 
   .acd-title-group .cms-item-title-input:focus {
@@ -2078,14 +2437,13 @@ try {
     display: flex;
     align-items: center;
     gap: 20px;
-    padding: 8px 0;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    padding: 4px 0;
     background: transparent;
     flex-wrap: wrap;
   }
 
   .acd-tab-pane {
-    padding: 20px 0 0;
+    padding: 16px 0 0;
   }
 
   .acd-tab-pane[hidden] {
@@ -2104,13 +2462,18 @@ try {
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;
+    min-width: 0;
+    overflow: hidden;
     text-align: left;
-    white-space: normal;
   }
 
   :global(.acd-li-title) {
     display: block;
     width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 13px;
     font-weight: 600;
     line-height: 1.3;
@@ -2125,19 +2488,6 @@ try {
     width: 100%;
     font-size: 11px;
     color: rgba(248, 250, 252, 0.56);
-  }
-
-  :global(.acd-li-title) {
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.3;
-  }
-
-  :global(.acd-li-meta) {
-    font-size: 11px;
-    color: rgba(248, 250, 252, 0.52);
-    display: flex;
-    justify-content: space-between;
   }
 
   .acd-editor-col {
@@ -2176,9 +2526,6 @@ try {
   .acd-editor-shell {
     position: relative;
     z-index: 10;
-    margin-top: 22px;
-    padding-top: 22px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   .acd-btn-ai {
@@ -2233,12 +2580,76 @@ try {
   }
 
   .acd-course-box {
-    padding: 18px 0 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 0;
+    border-top: none;
   }
 
   .acd-course-box[hidden] {
     display: none;
+  }
+
+  .acd-settings-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .acd-settings-stack[hidden] {
+    display: none;
+  }
+
+  .acd-groups-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .acd-course-contents:not([hidden]) {
+    display: contents;
+  }
+
+  .acd-group-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .acd-settings-card {
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .acd-settings-card-head {
+    margin-bottom: 12px;
+  }
+
+  .acd-settings-card-head .acd-section-kicker {
+    margin-bottom: 0;
+  }
+
+  .acd-media-grid {
+    align-items: stretch;
+  }
+
+  .acd-media-card {
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 11px;
+    background: rgba(7, 13, 24, 0.55);
+    border: 1px solid rgba(156, 225, 255, 0.1);
+  }
+
+  .acd-cover-thumb {
+    width: 96px;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid rgba(156, 225, 255, 0.2);
+    flex-shrink: 0;
   }
 
   .acd-span-2 {

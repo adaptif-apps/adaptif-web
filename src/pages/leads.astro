@@ -10,13 +10,14 @@ import {
   listRecentScrapeRuns,
 } from "../lib/leadsDb";
 import { fetchKlaviyoAccountInfo, getKlaviyoConfig, saveKlaviyoConfig } from "../lib/klaviyoDb";
+import { fetchClickUpLists, getClickUpConfig } from "../lib/clickupDb";
 import "../styles/global.css";
 
 export const prerender = false;
 
 Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
 
-const [leads, scrapeSettings, recentRuns, outreachTemplates, outreachStats, outreachSignature, outreachMailboxes, initialKlaviyoCfg] = await Promise.all([
+const [leads, scrapeSettings, recentRuns, outreachTemplates, outreachStats, outreachSignature, outreachMailboxes, initialKlaviyoCfg, clickupConfig] = await Promise.all([
   listLeads(),
   getScrapeSettings(),
   listRecentScrapeRuns(5),
@@ -25,7 +26,11 @@ const [leads, scrapeSettings, recentRuns, outreachTemplates, outreachStats, outr
   getOutreachSignature(),
   getOutreachMailboxes(),
   getKlaviyoConfig(),
+  getClickUpConfig(),
 ]);
+const clickupLists = clickupConfig.apiToken
+  ? await fetchClickUpLists(clickupConfig).catch(() => clickupConfig.cachedLists)
+  : clickupConfig.cachedLists;
 let klaviyoConfig = initialKlaviyoCfg;
 if (klaviyoConfig.apiKey && !klaviyoConfig.accountEmail) {
   const acct = await fetchKlaviyoAccountInfo(klaviyoConfig.apiKey);
@@ -232,7 +237,41 @@ function getPipelineStatusLabel(status?: string): string {
                 <span class="leads-bulk-count" id="leads-bulk-count">0 selected</span>
                 <button type="button" class="cms-btn cms-btn--save" id="bulk-scan-btn" style="white-space: nowrap;">Scan Selected</button>
                 <button type="button" class="cms-btn" id="bulk-klaviyo-btn" style="white-space: nowrap;">Sync to Klaviyo</button>
+                <button type="button" class="cms-btn" id="bulk-clickup-btn" style="white-space: nowrap;">Sync to ClickUp</button>
                 <button type="button" class="cms-btn" id="bulk-export-btn" style="white-space: nowrap;">Export CSV</button>
+              </div>
+
+              <div class="columns-toggle-wrap" id="columns-toggle-wrap">
+                <button type="button" class="cms-btn columns-toggle-btn" id="columns-toggle-btn" aria-haspopup="true" aria-expanded="false" style="white-space: nowrap;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:14px;height:14px;">
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <line x1="9" y1="4" x2="9" y2="20" />
+                    <line x1="15" y1="4" x2="15" y2="20" />
+                  </svg>
+                  <span>Columns</span>
+                </button>
+                <div class="outreach-dropdown-menu columns-toggle-menu" id="columns-toggle-menu">
+                  <span class="columns-toggle-heading">Show / Hide Columns</span>
+                  <div class="columns-toggle-list" id="columns-list-people">
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="fit" data-col-view="people" checked /><span>Adaptif Fit</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="signal" data-col-view="people" checked /><span>Signal / Reason</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="source" data-col-view="people" checked /><span>Source</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="email" data-col-view="people" checked /><span>Email</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="location" data-col-view="people" checked /><span>Location</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="size" data-col-view="people" checked /><span>Size</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="pipeline" data-col-view="people" checked /><span>Pipeline</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="sync" data-col-view="people" checked /><span>Sync</span></label>
+                  </div>
+                  <div class="columns-toggle-list" id="columns-list-companies" hidden>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="co-fit" data-col-view="companies" checked /><span>Adaptif Fit</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="co-signal" data-col-view="companies" checked /><span>Signal / Stack</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="co-source" data-col-view="companies" checked /><span>Source</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="co-industry" data-col-view="companies" checked /><span>Industry</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="co-location" data-col-view="companies" checked /><span>Location</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="co-size" data-col-view="companies" checked /><span>Size</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="co-contacts" data-col-view="companies" checked /><span>Contacts</span></label>
+                  </div>
+                </div>
               </div>
 
               <div class="cms-tabs-bar" role="tablist" aria-label="Entity view">
@@ -269,7 +308,7 @@ function getPipelineStatusLabel(status?: string): string {
                     <input type="checkbox" class="leads-checkbox" id="select-all-people" aria-label="Select all leads" />
                   </th>
                   <th>Lead</th>
-                  <th>
+                  <th data-col-key="fit">
                     <div class="col-filter-dropdown" data-col-filter="fit">
                       <input type="hidden" id="filter-min-fit" value="0" />
                       <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -286,8 +325,8 @@ function getPipelineStatusLabel(status?: string): string {
                       </div>
                     </div>
                   </th>
-                  <th>Signal / Reason</th>
-                  <th>
+                  <th data-col-key="signal">Signal / Reason</th>
+                  <th data-col-key="source">
                     <div class="col-filter-dropdown" data-col-filter="source">
                       <input type="hidden" id="filter-source" value="all" />
                       <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -304,7 +343,7 @@ function getPipelineStatusLabel(status?: string): string {
                       </div>
                     </div>
                   </th>
-                  <th>
+                  <th data-col-key="email">
                     <div class="col-filter-dropdown" data-col-filter="email">
                       <input type="hidden" id="filter-email-status" value="all" />
                       <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -321,9 +360,9 @@ function getPipelineStatusLabel(status?: string): string {
                       </div>
                     </div>
                   </th>
-                  <th>Location</th>
-                  <th>Size</th>
-                  <th>
+                  <th data-col-key="location">Location</th>
+                  <th data-col-key="size">Size</th>
+                  <th data-col-key="pipeline">
                     <div class="col-filter-dropdown" data-col-filter="pipeline">
                       <input type="hidden" id="filter-pipeline-status" value="all" />
                       <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -339,8 +378,6 @@ function getPipelineStatusLabel(status?: string): string {
                             {st.label}
                           </button>
                         ))}
-                        <button type="button" class="outreach-dropdown-option" data-filter-val="klaviyo-synced" data-filter-short="Klaviyo" role="option">Synced to Klaviyo</button>
-                        <button type="button" class="outreach-dropdown-option" data-filter-val="klaviyo-unsynced" data-filter-short="No Klaviyo" role="option">Not in Klaviyo</button>
                         <div class="dropdown-add-tag-row">
                           <input type="text" class="adaptif-input dropdown-add-tag-input" placeholder="New tag..." maxlength="32" aria-label="New pipeline tag" />
                           <button type="button" class="cms-btn dropdown-add-tag-btn" data-inline-add-tag>+ Add</button>
@@ -348,7 +385,25 @@ function getPipelineStatusLabel(status?: string): string {
                       </div>
                     </div>
                   </th>
-                  <th class="col-actions">Actions</th>
+                  <th data-col-key="sync">
+                    <div class="col-filter-dropdown" data-col-filter="sync">
+                      <input type="hidden" id="filter-sync-status" value="all" />
+                      <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="col-filter-label" data-base-label="Sync">Sync</span>
+                        <svg class="outreach-dropdown-chevron col-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+                      <div class="outreach-dropdown-menu col-filter-menu" role="listbox" hidden>
+                        <button type="button" class="outreach-dropdown-option is-selected" data-filter-val="all" data-filter-short="" role="option">All sync</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="klaviyo-synced" data-filter-short="Klaviyo" role="option">Synced to Klaviyo</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="klaviyo-unsynced" data-filter-short="No Klaviyo" role="option">Not in Klaviyo</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="clickup-synced" data-filter-short="ClickUp" role="option">Synced to ClickUp</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="clickup-unsynced" data-filter-short="No ClickUp" role="option">Not in ClickUp</button>
+                      </div>
+                    </div>
+                  </th>
+                  <th class="col-actions">Contact</th>
                 </tr>
               </thead>
               <tbody id="people-tbody">
@@ -375,6 +430,7 @@ function getPipelineStatusLabel(status?: string): string {
                       data-email-status={lead.emailStatus}
                       data-pipeline-status={lead.outreachStatus || "new"}
                       data-klaviyo-synced={lead.klaviyoSyncedAt ? "1" : "0"}
+                      data-clickup-synced={lead.clickupTaskId ? "1" : "0"}
                       data-search={`${lead.name} ${lead.role} ${lead.company} ${lead.domain} ${lead.reasons.join(" ")} ${lead.keywords.join(" ")} ${lead.location}`.toLowerCase()}
                     >
                       <td class="col-check">
@@ -391,21 +447,13 @@ function getPipelineStatusLabel(status?: string): string {
                             <button type="button" class="lead-name-btn" data-open-drawer={lead.id}>
                               {lead.name}
                             </button>
-                            <span
-                              class="lead-klaviyo-pill"
-                              data-klaviyo-badge={lead.id}
-                              hidden={!lead.klaviyoSyncedAt}
-                              title={lead.klaviyoSyncedAt ? `Synced to Klaviyo on ${new Date(lead.klaviyoSyncedAt).toLocaleString()}` : ""}
-                            >
-                              Klaviyo
-                            </span>
                           </div>
                           <span class="lead-role-line">
                             {lead.role} at <strong>{lead.company}</strong>
                           </span>
                         </div>
                       </td>
-                      <td>
+                      <td data-col-key="fit">
                         <button
                           type="button"
                           class={`fit-score-pill fit-score-pill--${tier}`}
@@ -418,7 +466,7 @@ function getPipelineStatusLabel(status?: string): string {
                           <span class="fit-score-num">{lead.fitScore}%</span>
                         </button>
                       </td>
-                      <td>
+                      <td data-col-key="signal">
                         <div class="lead-reasons">
                           {lead.reasons.map((reason, idx) => (
                             <span class={`adaptif-tag ${idx === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"} lead-reason-tag`}>
@@ -427,10 +475,10 @@ function getPipelineStatusLabel(status?: string): string {
                           ))}
                         </div>
                       </td>
-                      <td>
+                      <td data-col-key="source">
                         <span class="lead-source-pill">{lead.source}</span>
                       </td>
-                      <td>
+                      <td data-col-key="email">
                         <div class="lead-email-cell" data-email-cell={lead.id}>
                           <div class="lead-email-revealed">
                             <span class="email-dot-trigger" tabindex="0" data-dot-tooltip={emailTip} aria-label={emailTip}>
@@ -452,7 +500,7 @@ function getPipelineStatusLabel(status?: string): string {
                           </div>
                         </div>
                       </td>
-                      <td>
+                      <td data-col-key="location">
                         {getGoogleMapsHref(lead.location) ? (
                           <a
                             href={getGoogleMapsHref(lead.location)}
@@ -467,10 +515,10 @@ function getPipelineStatusLabel(status?: string): string {
                           <span class="lead-muted-cell">{lead.location}</span>
                         )}
                       </td>
-                      <td>
+                      <td data-col-key="size">
                         <span class="lead-size-pill">{lead.employees}</span>
                       </td>
-                      <td>
+                      <td data-col-key="pipeline">
                         <div class="row-status-dropdown" data-row-status-dropdown={lead.id}>
                           <button
                             type="button"
@@ -501,135 +549,147 @@ function getPipelineStatusLabel(status?: string): string {
                           </div>
                         </div>
                       </td>
+                      <td data-col-key="sync">
+                        <div class="lead-sync-pills">
+                          <span
+                            class="lead-klaviyo-pill"
+                            data-klaviyo-badge={lead.id}
+                            hidden={!lead.klaviyoSyncedAt}
+                            title={lead.klaviyoSyncedAt ? `Synced to Klaviyo on ${new Date(lead.klaviyoSyncedAt).toLocaleString()}` : ""}
+                          >
+                            Klaviyo
+                          </span>
+                          <a
+                            href={lead.clickupTaskUrl || "#"}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="lead-clickup-pill"
+                            data-clickup-badge={lead.id}
+                            hidden={!lead.clickupTaskId}
+                            title={lead.clickupTaskId ? `Synced to ClickUp (${lead.clickupListName || "[Test] Adaptif Lab - Sales"})` : ""}
+                          >
+                            ClickUp
+                          </a>
+                          <span
+                            class="lead-sync-none"
+                            data-sync-empty={lead.id}
+                            hidden={Boolean(lead.klaviyoSyncedAt || lead.clickupTaskId)}
+                          >
+                            -
+                          </span>
+                        </div>
+                      </td>
                       <td class="col-actions">
                         <div class="lead-actions-row">
-                          <button
-                            type="button"
-                            class="icon-mini-btn"
-                            data-open-outreach={lead.id}
-                            data-outreach-channel="email"
-                            title={`Compose personalized email for ${lead.name}`}
-                            aria-label={`Compose email for ${lead.name}`}
-                          >
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                              <polyline points="22,6 12,13 2,6" />
-                            </svg>
-                          </button>
-                          {lead.phone ? (
+                          {lead.linkedinUrl && (
                             <a
-                              href={`tel:${lead.phone.replace(/[^+\d]/g, "")}`}
+                              href={lead.linkedinUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
                               class="icon-mini-btn"
-                              title={`Call ${lead.phone}`}
-                              aria-label={`Call ${lead.name}`}
+                              title={`LinkedIn (${lead.name})`}
+                              aria-label={`Find ${lead.name} on LinkedIn`}
                             >
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
+                                <rect x="2" y="9" width="4" height="12" />
+                                <circle cx="4" cy="4" r="2" />
                               </svg>
                             </a>
-                          ) : (
-                            <span
-                              class="icon-mini-btn is-disabled"
-                              title="No phone number yet"
-                              aria-label="No phone number available"
-                            >
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                              </svg>
-                            </span>
                           )}
-                          {lead.phone ? (
-                            <button
-                              type="button"
+                          {lead.domain && (
+                            <a
+                              href={`https://${lead.domain}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
                               class="icon-mini-btn"
-                              data-open-outreach={lead.id}
-                              data-outreach-channel="whatsapp"
-                              title={`Compose WhatsApp signal message for ${lead.name}`}
-                              aria-label={`Message ${lead.name} on WhatsApp`}
+                              title={`Website (${lead.domain})`}
+                              aria-label={`Visit ${lead.domain}`}
                             >
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                                <circle cx="12" cy="12" r="10" />
+                                <line x1="2" y1="12" x2="22" y2="12" />
+                                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
                               </svg>
-                            </button>
-                          ) : (
-                            <span
-                              class="icon-mini-btn is-disabled"
-                              title="No phone number for WhatsApp yet"
-                              aria-label="WhatsApp unavailable without phone number"
-                            >
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-                              </svg>
-                            </span>
+                            </a>
                           )}
-                          {lead.phone ? (
-                            <button
-                              type="button"
+                          {lead.contactLinks?.twitter && (
+                            <a
+                              href={lead.contactLinks.twitter}
+                              target="_blank"
+                              rel="noopener noreferrer"
                               class="icon-mini-btn"
-                              data-open-outreach={lead.id}
-                              data-outreach-channel="sms"
-                              title={`Send SMS to ${lead.name}`}
-                              aria-label={`Send SMS to ${lead.name}`}
+                              title={`X / Twitter (${lead.company})`}
+                              aria-label={`Open ${lead.company} on X`}
                             >
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                                <line x1="8" y1="9" x2="16" y2="9" />
-                                <line x1="8" y1="13" x2="13" y2="13" />
+                                <path d="M4 4l16 16" />
+                                <path d="M20 4L4 20" />
                               </svg>
-                            </button>
-                          ) : (
-                            <span
-                              class="icon-mini-btn is-disabled"
-                              title="No phone number for SMS yet"
-                              aria-label="SMS unavailable without phone number"
-                            >
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                                <line x1="8" y1="9" x2="16" y2="9" />
-                                <line x1="8" y1="13" x2="13" y2="13" />
-                              </svg>
-                            </span>
+                            </a>
                           )}
-                          <a
-                            href={lead.linkedinUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="icon-mini-btn"
-                            title={`Find ${lead.name} on LinkedIn`}
-                            aria-label={`Find ${lead.name} on LinkedIn`}
-                          >
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                              <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
-                              <rect x="2" y="9" width="4" height="12" />
-                              <circle cx="4" cy="4" r="2" />
-                            </svg>
-                          </a>
-                          <a
-                            href={`https://${lead.domain}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="icon-mini-btn"
-                            title={`Visit ${lead.domain}`}
-                            aria-label={`Visit ${lead.domain}`}
-                          >
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                              <polyline points="15 3 21 3 21 9" />
-                              <line x1="10" y1="14" x2="21" y2="3" />
-                            </svg>
-                          </a>
-                          <button
-                            type="button"
-                            class="icon-mini-btn"
-                            data-open-drawer={lead.id}
-                            title="View Fit breakdown"
-                            aria-label={`Inspect ${lead.name}`}
-                          >
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                              <circle cx="12" cy="12" r="3" />
-                            </svg>
-                          </button>
+                          {lead.contactLinks?.instagram && (
+                            <a
+                              href={lead.contactLinks.instagram}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="icon-mini-btn"
+                              title={`Instagram (${lead.company})`}
+                              aria-label={`Open ${lead.company} on Instagram`}
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                              </svg>
+                            </a>
+                          )}
+                          {lead.contactLinks?.facebook && (
+                            <a
+                              href={lead.contactLinks.facebook}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="icon-mini-btn"
+                              title={`Facebook (${lead.company})`}
+                              aria-label={`Open ${lead.company} on Facebook`}
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+                              </svg>
+                            </a>
+                          )}
+                          {lead.contactLinks?.blog && (
+                            <a
+                              href={lead.contactLinks.blog}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="icon-mini-btn"
+                              title={`Blog (${lead.company})`}
+                              aria-label={`Open ${lead.company} blog`}
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                              </svg>
+                            </a>
+                          )}
+                          {lead.contactLinks?.contactForm && (
+                            <a
+                              href={lead.contactLinks.contactForm}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="icon-mini-btn"
+                              title={`Contact Form (${lead.company})`}
+                              aria-label={`Open ${lead.company} contact form`}
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                                <line x1="8" y1="13" x2="16" y2="13" />
+                                <line x1="8" y1="17" x2="13" y2="17" />
+                              </svg>
+                            </a>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -669,7 +729,7 @@ function getPipelineStatusLabel(status?: string): string {
               <thead>
                 <tr>
                   <th>Company</th>
-                  <th>
+                  <th data-col-key="co-fit">
                     <div class="col-filter-dropdown" data-col-filter="co-fit">
                       <input type="hidden" id="filter-co-min-fit" value="0" />
                       <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -686,7 +746,7 @@ function getPipelineStatusLabel(status?: string): string {
                       </div>
                     </div>
                   </th>
-                  <th>
+                  <th data-col-key="co-signal">
                     <div class="col-filter-dropdown" data-col-filter="co-signal">
                       <input type="hidden" id="filter-co-signal" value="all" />
                       <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -703,7 +763,7 @@ function getPipelineStatusLabel(status?: string): string {
                       </div>
                     </div>
                   </th>
-                  <th>
+                  <th data-col-key="co-source">
                     <div class="col-filter-dropdown" data-col-filter="co-source">
                       <input type="hidden" id="filter-co-source" value="all" />
                       <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -720,7 +780,7 @@ function getPipelineStatusLabel(status?: string): string {
                       </div>
                     </div>
                   </th>
-                  <th>
+                  <th data-col-key="co-industry">
                     <div class="col-filter-dropdown" data-col-filter="co-industry">
                       <input type="hidden" id="filter-co-industry" value="all" />
                       <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
@@ -739,10 +799,10 @@ function getPipelineStatusLabel(status?: string): string {
                       </div>
                     </div>
                   </th>
-                  <th>Location</th>
-                  <th>Size</th>
-                  <th>Contacts</th>
-                  <th class="col-actions">Actions</th>
+                  <th data-col-key="co-location">Location</th>
+                  <th data-col-key="co-size">Size</th>
+                  <th data-col-key="co-contacts">Contacts</th>
+                  <th class="col-actions">Contact</th>
                 </tr>
               </thead>
               <tbody id="companies-tbody">
@@ -802,7 +862,7 @@ function getPipelineStatusLabel(status?: string): string {
                           </div>
                         </div>
                       </td>
-                      <td>
+                      <td data-col-key="co-fit">
                         {co.primaryLeadId ? (
                           <button
                             type="button"
@@ -824,7 +884,7 @@ function getPipelineStatusLabel(status?: string): string {
                           </span>
                         )}
                       </td>
-                      <td>
+                      <td data-col-key="co-signal">
                         <div class="lead-reasons">
                           {signalBadges.map((badge, idx) => (
                             <span class={`adaptif-tag ${idx === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"} lead-reason-tag`}>
@@ -833,13 +893,13 @@ function getPipelineStatusLabel(status?: string): string {
                           ))}
                         </div>
                       </td>
-                      <td>
+                      <td data-col-key="co-source">
                         <span class="lead-source-pill">{co.source}</span>
                       </td>
-                      <td>
+                      <td data-col-key="co-industry">
                         <span class="lead-muted-cell">{co.industry}</span>
                       </td>
-                      <td>
+                      <td data-col-key="co-location">
                         {getGoogleMapsHref(co.location) ? (
                           <a
                             href={getGoogleMapsHref(co.location)}
@@ -854,10 +914,10 @@ function getPipelineStatusLabel(status?: string): string {
                           <span class="lead-muted-cell">{co.location}</span>
                         )}
                       </td>
-                      <td>
+                      <td data-col-key="co-size">
                         <span class="lead-size-pill">{co.employees}</span>
                       </td>
-                      <td>
+                      <td data-col-key="co-contacts">
                         <span class="lead-muted-cell">{co.decisionMakersCount} decision makers</span>
                       </td>
                       <td class="col-actions">
@@ -1306,7 +1366,15 @@ function getPipelineStatusLabel(status?: string): string {
               </svg>
               <span class="drawer-klaviyo-label">Sync to Klaviyo</span>
             </button>
+            <button type="button" class="scan-site-btn drawer-clickup-btn" id="drawer-btn-clickup">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="4 17 12 7 20 17" />
+                <path d="M6 20c3.5 2 8.5 2 12 0" />
+              </svg>
+              <span class="drawer-clickup-label">Sync to ClickUp</span>
+            </button>
             <span class="leads-drawer-sub drawer-klaviyo-feedback" id="drawer-klaviyo-feedback" hidden></span>
+            <a href="#" target="_blank" rel="noopener noreferrer" class="leads-drawer-sub drawer-klaviyo-feedback" id="drawer-clickup-feedback" hidden></a>
           </div>
 
           <div class="drawer-meta-grid">
@@ -1534,6 +1602,61 @@ function getPipelineStatusLabel(status?: string): string {
         </div>
       </div>
     </div>
+
+    <!-- ClickUp Target List Picker Modal -->
+    <div class="adaptif-modal-backdrop" id="clickup-sync-modal-backdrop" hidden>
+      <div class="adaptif-modal" role="dialog" aria-modal="true" aria-labelledby="clickup-sync-modal-title">
+        <div class="adaptif-modal-head">
+          <div>
+            <span class="adaptif-eyebrow">CRM &amp; Lifecycle</span>
+            <h3 class="leads-drawer-title" id="clickup-sync-modal-title">Sync to ClickUp</h3>
+          </div>
+          <button type="button" class="icon-mini-btn" data-close-modal="clickup-sync-modal-backdrop" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="leads-modal-form">
+          <p class="leads-drawer-sub" id="clickup-sync-modal-desc">Choose which list in [Test] Adaptif Lab - Sales will receive the selected lead(s).</p>
+          <div class="leads-filter-group">
+            <span class="leads-filter-label">Target ClickUp List ([Test] Adaptif Lab - Sales)</span>
+            <div class="outreach-dropdown settings-dropdown" id="clickup-sync-list-dropdown">
+              <input type="hidden" id="clickup-sync-list-input" value={clickupConfig.defaultListId} />
+              <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="outreach-dropdown-label">
+                  {clickupLists.find((l) => l.id === clickupConfig.defaultListId)?.name || clickupLists[0]?.name || "Hot Leads"}
+                </span>
+                <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="outreach-dropdown-menu" role="listbox" hidden>
+                {clickupLists.map((list) => (
+                  <button
+                    type="button"
+                    class={`outreach-dropdown-option ${list.id === clickupConfig.defaultListId ? "is-selected" : ""}`}
+                    data-setting-val={list.id}
+                    role="option"
+                  >
+                    {list.folderName ? `${list.folderName} / ${list.name}` : list.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="adaptif-modal-foot">
+          <span class="settings-saved-note" id="clickup-sync-modal-status" hidden></span>
+          <button type="button" class="cms-btn" data-close-modal="clickup-sync-modal-backdrop">Cancel</button>
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="confirm-clickup-sync-btn">Sync Now</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Smart Table Cell Overflow Popover -->
+    <div class="smart-cell-popover" id="smart-cell-popover" role="tooltip" aria-hidden="true"></div>
 
     <!-- Full-Screen Settings Workspace -->
     <div class="leads-fullscreen-backdrop" id="settings-modal-backdrop" hidden>
@@ -2161,6 +2284,45 @@ function getPipelineStatusLabel(status?: string): string {
             </div>
           </section>
 
+          <!-- Band 5b: ClickUp Sync (Test Space) -->
+          <section class="leads-fs-band" data-settings-band="clickup" data-search-keywords="clickup sync pipeline bidirectional test space adaptif lab sales list">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">CRM &amp; Lifecycle</span>
+              <h4 class="leads-fs-heading">ClickUp Sync</h4>
+              <p class="leads-fs-desc">
+                Push manually selected leads into <strong>[Test] Adaptif Lab - Sales</strong> with two-way pipeline status sync. The original <strong>Adaptif Lab - Sales</strong> space is never modified.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="search-api-flat-row">
+                <div>
+                  <div class="search-api-title-row">
+                    <strong>{clickupConfig.spaceName}</strong>
+                    <span class={`adaptif-tag ${clickupConfig.apiToken ? "adaptif-tag--cyan" : "adaptif-tag--muted"}`} id="clickup-conn-badge">
+                      {clickupConfig.apiToken ? "Connected" : "Not Configured"}
+                    </span>
+                  </div>
+                  <p class="leads-drawer-sub" id="clickup-test-status">
+                    {clickupConfig.apiToken
+                      ? `Space ID ${clickupConfig.spaceId} · ${clickupLists.length} list(s) available.`
+                      : "Add CLICKUP_API_TOKEN in environment variables to enable two-way ClickUp sync."}
+                  </p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: nowrap;">
+                  <button type="button" class="cms-btn" id="import-clickup-btn" style="white-space: nowrap;">
+                    Import &amp; Enrich
+                  </button>
+                  <button type="button" class="cms-btn" id="register-clickup-webhook-btn" style="white-space: nowrap;">
+                    Register Webhook
+                  </button>
+                  <button type="button" class="cms-btn cms-btn--save" id="pull-clickup-btn" style="white-space: nowrap;">
+                    Pull Pipeline Updates
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <!-- Band 5b: WhatsApp Outreach Settings -->
           <section class="leads-fs-band" data-settings-band="whatsapp" data-search-keywords="whatsapp phone number sender country code business name outreach mobile sms">
             <aside class="leads-fs-aside">
@@ -2309,27 +2471,63 @@ function getPipelineStatusLabel(status?: string): string {
             <div class="leads-fs-main">
               <div class="settings-grid-3">
                 <div class="leads-filter-group">
-                  <label for="eng-human-min" class="leads-filter-label">Human Delay Min (ms)</label>
+                  <label for="eng-human-min" class="leads-filter-label outreach-label-with-tip">
+                    Human Delay Min (ms)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Human Delay Min info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Minimum randomized wait in milliseconds between website requests when Pace is set to Human.</span>
+                    </span>
+                  </label>
                   <input id="eng-human-min" type="number" min="200" max="10000" class="adaptif-input" value="800" />
                 </div>
                 <div class="leads-filter-group">
-                  <label for="eng-human-max" class="leads-filter-label">Human Delay Max (ms)</label>
+                  <label for="eng-human-max" class="leads-filter-label outreach-label-with-tip">
+                    Human Delay Max (ms)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Human Delay Max info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Maximum randomized wait in milliseconds between website requests in Human pace mode.</span>
+                    </span>
+                  </label>
                   <input id="eng-human-max" type="number" min="200" max="15000" class="adaptif-input" value="1600" />
                 </div>
                 <div class="leads-filter-group">
-                  <label for="eng-crawl-timeout" class="leads-filter-label">Request Timeout (ms)</label>
+                  <label for="eng-crawl-timeout" class="leads-filter-label outreach-label-with-tip">
+                    Request Timeout (ms)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Request Timeout info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Maximum time to wait for a target company page to respond before skipping and moving on.</span>
+                    </span>
+                  </label>
                   <input id="eng-crawl-timeout" type="number" min="1000" max="12000" class="adaptif-input" value="3500" />
                 </div>
                 <div class="leads-filter-group">
-                  <label for="eng-safe-min" class="leads-filter-label">Safe Delay Min (ms)</label>
+                  <label for="eng-safe-min" class="leads-filter-label outreach-label-with-tip">
+                    Safe Delay Min (ms)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Safe Delay Min info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Minimum delay between requests when Pace is set to Safe (slower, ultra-conservative anti-ban rhythm).</span>
+                    </span>
+                  </label>
                   <input id="eng-safe-min" type="number" min="500" max="15000" class="adaptif-input" value="1800" />
                 </div>
                 <div class="leads-filter-group">
-                  <label for="eng-safe-max" class="leads-filter-label">Safe Delay Max (ms)</label>
+                  <label for="eng-safe-max" class="leads-filter-label outreach-label-with-tip">
+                    Safe Delay Max (ms)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Safe Delay Max info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Maximum delay between requests when Pace is set to Safe to minimize rate-limit risk.</span>
+                    </span>
+                  </label>
                   <input id="eng-safe-max" type="number" min="500" max="20000" class="adaptif-input" value="3200" />
                 </div>
                 <div class="leads-filter-group">
-                  <label for="eng-dns-mx" class="leads-filter-label">DNS MX Check</label>
+                  <label for="eng-dns-mx" class="leads-filter-label outreach-label-with-tip">
+                    DNS MX Check
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="DNS MX Check info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Verifies that the company domain has active mail exchanger (MX) records before marking emails as deliverable.</span>
+                    </span>
+                  </label>
                   <select id="eng-dns-mx" class="adaptif-input leads-select">
                     <option value="true">Enabled</option>
                     <option value="false">Disabled</option>
@@ -2337,7 +2535,13 @@ function getPipelineStatusLabel(status?: string): string {
                 </div>
               </div>
               <div class="leads-filter-group" style="margin-top:0.75rem;">
-                <label for="eng-crawl-paths" class="leads-filter-label">Sub-page Crawl Paths (comma-separated)</label>
+                <label for="eng-crawl-paths" class="leads-filter-label outreach-label-with-tip">
+                  Sub-page Crawl Paths (comma-separated)
+                  <span class="acd-tip-wrap">
+                    <button type="button" class="acd-tip-btn" aria-label="Sub-page Crawl Paths info">?</button>
+                    <span class="acd-tip-box" role="tooltip">Extra relative paths inspected on each target website (in addition to the homepage) to uncover team contacts and UX/ad signals.</span>
+                  </span>
+                </label>
                 <input id="eng-crawl-paths" type="text" class="adaptif-input" value="/about, /team, /contact" />
               </div>
             </div>
@@ -2354,32 +2558,62 @@ function getPipelineStatusLabel(status?: string): string {
             <div class="leads-fs-main">
               <div class="settings-grid-3">
                 <div class="leads-filter-group">
-                  <label for="eng-remotive" class="leads-filter-label">Remotive API</label>
+                  <label for="eng-remotive" class="leads-filter-label outreach-label-with-tip">
+                    Remotive API
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Remotive API info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Queries Remotive public job listings to discover companies actively hiring for design, marketing, or product roles.</span>
+                    </span>
+                  </label>
                   <select id="eng-remotive" class="adaptif-input leads-select">
                     <option value="true">Enabled</option>
                     <option value="false">Disabled</option>
                   </select>
                 </div>
                 <div class="leads-filter-group">
-                  <label for="eng-arbeitnow" class="leads-filter-label">Arbeitnow API</label>
+                  <label for="eng-arbeitnow" class="leads-filter-label outreach-label-with-tip">
+                    Arbeitnow API
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Arbeitnow API info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Queries Arbeitnow remote and European/US tech job boards for additional hiring-intent prospects.</span>
+                    </span>
+                  </label>
                   <select id="eng-arbeitnow" class="adaptif-input leads-select">
                     <option value="true">Enabled</option>
                     <option value="false">Disabled</option>
                   </select>
                 </div>
                 <div class="leads-filter-group">
-                  <label for="eng-remotive-cat" class="leads-filter-label">Remotive Default Category</label>
+                  <label for="eng-remotive-cat" class="leads-filter-label outreach-label-with-tip">
+                    Remotive Default Category
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Remotive Default Category info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Default Remotive job category slug (such as design or marketing) queried during automated discovery runs.</span>
+                    </span>
+                  </label>
                   <input id="eng-remotive-cat" type="text" class="adaptif-input" value="design" />
                 </div>
                 <div class="leads-filter-group">
-                  <label for="eng-serper" class="leads-filter-label">Serper Google Search</label>
+                  <label for="eng-serper" class="leads-filter-label outreach-label-with-tip">
+                    Serper Google Search
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Serper Google Search info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Uses Serper Google Search API dorks to find Founders, CMOs, and Growth leads matching your ICP keywords.</span>
+                    </span>
+                  </label>
                   <select id="eng-serper" class="adaptif-input leads-select">
                     <option value="true">Enabled</option>
                     <option value="false">Disabled</option>
                   </select>
                 </div>
                 <div class="leads-filter-group">
-                  <label for="eng-hn" class="leads-filter-label">Hacker News Show HN</label>
+                  <label for="eng-hn" class="leads-filter-label outreach-label-with-tip">
+                    Hacker News Show HN
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Hacker News Show HN info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Fallback discovery feed that surfaces newly launched startups from Show HN when Serper quota or results are limited.</span>
+                    </span>
+                  </label>
                   <select id="eng-hn" class="adaptif-input leads-select">
                     <option value="true">Enabled</option>
                     <option value="false">Disabled</option>
@@ -2400,15 +2634,33 @@ function getPipelineStatusLabel(status?: string): string {
             <div class="leads-fs-main">
               <div class="settings-grid-3">
                 <div class="leads-filter-group">
-                  <label for="eng-w-company" class="leads-filter-label">Company Weight (%)</label>
+                  <label for="eng-w-company" class="leads-filter-label outreach-label-with-tip">
+                    Company Weight (%)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Company Weight info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Share of the Adaptif Fit score driven by company size, industry match, and ICP keyword alignment.</span>
+                    </span>
+                  </label>
                   <input id="eng-w-company" type="number" min="0" max="100" class="adaptif-input" value="35" />
                 </div>
                 <div class="leads-filter-group">
-                  <label for="eng-w-signal" class="leads-filter-label">Pain Signal Weight (%)</label>
+                  <label for="eng-w-signal" class="leads-filter-label outreach-label-with-tip">
+                    Pain Signal Weight (%)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Pain Signal Weight info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Share of the Adaptif Fit score driven by active hiring intent, paid ad pixels, and detected UX/conversion gaps.</span>
+                    </span>
+                  </label>
                   <input id="eng-w-signal" type="number" min="0" max="100" class="adaptif-input" value="40" />
                 </div>
                 <div class="leads-filter-group">
-                  <label for="eng-w-reach" class="leads-filter-label">Reachability Weight (%)</label>
+                  <label for="eng-w-reach" class="leads-filter-label outreach-label-with-tip">
+                    Reachability Weight (%)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Reachability Weight info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Share of the Adaptif Fit score driven by verified email deliverability, phone availability, and decision-maker match.</span>
+                    </span>
+                  </label>
                   <input id="eng-w-reach" type="number" min="0" max="100" class="adaptif-input" value="25" />
                 </div>
               </div>
@@ -2525,7 +2777,7 @@ function getPipelineStatusLabel(status?: string): string {
       });
     </script>
 
-    <script is:inline define:vars={{ leadsData: leads, initialSettings: scrapeSettings, initialTemplates: outreachTemplates, initialSignature: outreachSignature, initialMailboxes: outreachMailboxes, initialKlaviyo: { hasApiKey: Boolean(klaviyoConfig.apiKey), listId: klaviyoConfig.listId, cachedLists: klaviyoConfig.cachedLists } }}>
+    <script is:inline define:vars={{ leadsData: leads, initialSettings: scrapeSettings, initialTemplates: outreachTemplates, initialSignature: outreachSignature, initialMailboxes: outreachMailboxes, initialKlaviyo: { hasApiKey: Boolean(klaviyoConfig.apiKey), listId: klaviyoConfig.listId, cachedLists: klaviyoConfig.cachedLists }, initialClickUp: { configured: Boolean(clickupConfig.apiToken), spaceId: clickupConfig.spaceId, spaceName: clickupConfig.spaceName, defaultListId: clickupConfig.defaultListId, cachedLists: clickupLists } }}>
       (() => {
         const viewTabs = Array.from(document.querySelectorAll(".leads-view-tab"));
         const peopleWrap = document.getElementById("people-table-wrap");
@@ -2683,6 +2935,7 @@ function getPipelineStatusLabel(status?: string): string {
           const source = sourceSelect?.value || "all";
           const emailStatus = emailStatusSelect?.value || "all";
           const pipelineStatus = pipelineStatusSelect?.value || "all";
+          const syncStatus = document.getElementById("filter-sync-status")?.value || "all";
           const { slots: autoSlots, slotH: autoSlotH, availableH, wrap } = computeSlotMetrics();
           const customPerPage = readCustomPerPage(perPageInput);
           const customCoPerPage = readCustomPerPage(companiesPerPageInput);
@@ -2701,21 +2954,30 @@ function getPipelineStatusLabel(status?: string): string {
             const rowEmailStatus = row.getAttribute("data-email-status") || "";
             const rowPipelineStatus = row.getAttribute("data-pipeline-status") || "new";
             const rowKlaviyoSynced = row.getAttribute("data-klaviyo-synced") === "1";
+            const rowClickUpSynced = row.getAttribute("data-clickup-synced") === "1";
 
             const matchesPipeline =
-              pipelineStatus === "all" ||
-              (pipelineStatus === "klaviyo-synced"
+              pipelineStatus === "all" || rowPipelineStatus === pipelineStatus;
+
+            const matchesSync =
+              syncStatus === "all" ||
+              (syncStatus === "klaviyo-synced"
                 ? rowKlaviyoSynced
-                : pipelineStatus === "klaviyo-unsynced"
+                : syncStatus === "klaviyo-unsynced"
                 ? !rowKlaviyoSynced
-                : rowPipelineStatus === pipelineStatus);
+                : syncStatus === "clickup-synced"
+                ? rowClickUpSynced
+                : syncStatus === "clickup-unsynced"
+                ? !rowClickUpSynced
+                : true);
 
             const match =
               (!q || hay.includes(q)) &&
               fit >= minFit &&
               (source === "all" || rowSource === source) &&
               (emailStatus === "all" || rowEmailStatus === emailStatus) &&
-              matchesPipeline;
+              matchesPipeline &&
+              matchesSync;
 
             row.setAttribute("data-match", match ? "1" : "0");
           });
@@ -2897,6 +3159,9 @@ function getPipelineStatusLabel(status?: string): string {
             const nextView = tab.getAttribute("data-view") || "people";
             if (nextView === currentView) return;
             currentView = nextView;
+            if (typeof syncColumnsMenuForView === "function") {
+              syncColumnsMenuForView(currentView);
+            }
             viewTabs.forEach((t) => {
               const active = t === tab;
               t.classList.toggle("is-active", active);
@@ -3209,6 +3474,21 @@ function getPipelineStatusLabel(status?: string): string {
             const preferredChannel = outreachTrigger?.getAttribute("data-outreach-channel") || "email";
             openLeadDrawer(lead, preferredTab, preferredChannel);
             return;
+          }
+
+          const clickedRow = target.closest("#people-tbody .leads-row");
+          if (
+            clickedRow &&
+            !target.closest(
+              "a, button, input, select, textarea, label, .row-status-dropdown, .row-status-menu, .lead-clickup-pill, .copy-email-btn, .email-dot-trigger"
+            )
+          ) {
+            const leadId = clickedRow.getAttribute("data-lead-id");
+            const lead = leadsData.find((l) => l.id === leadId);
+            if (lead && drawerBackdrop) {
+              openLeadDrawer(lead, "sheet", "email");
+              return;
+            }
           }
 
           const closeModalId = target.closest("[data-close-modal]")?.getAttribute("data-close-modal");
@@ -4198,36 +4478,117 @@ function getPipelineStatusLabel(status?: string): string {
           const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
           const chLabel = (ch) =>
             ch === "whatsapp" ? "WhatsApp" : ch === "sms" ? "SMS" : ch === "status" ? "Pipeline" : "Email";
-          listEl.innerHTML = filtered
-            .map((log) => {
-              const dt = new Date(log.createdAt).toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              });
-              const summary =
-                log.channel === "status"
-                  ? `Marked as ${STATUS_LABELS[log.body] || log.body || log.status}`
-                  : log.subject || log.body || "Sent message";
+          const fmtTime = (iso) =>
+            new Date(iso).toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            });
+
+          // Group consecutive similar activity items (matching Task Manager Activity stream)
+          const groups = [];
+          for (const log of filtered) {
+            const summary =
+              log.channel === "status"
+                ? `Marked as ${STATUS_LABELS[log.body] || log.body || log.status}`
+                : log.subject || log.body || "Sent message";
+            const groupKey = `${log.channel}::${summary}`;
+            const prev = groups[groups.length - 1];
+            if (prev && prev.groupKey === groupKey) {
+              prev.items.push({ log, summary });
+            } else {
+              groups.push({ groupKey, log, summary, items: [{ log, summary }] });
+            }
+          }
+
+          const chevronSvg = `<svg class="lead-act-group-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
+
+          listEl.innerHTML = groups
+            .map((grp) => {
+              const { log, summary, items } = grp;
+              const count = items.length;
+              const dt = fmtTime(log.createdAt);
+
+              if (log.channel === "status") {
+                const subItemsHtml =
+                  count > 1
+                    ? `<div class="lead-act-group-drawer">
+                        <div class="lead-act-group-drawer-inner">
+                          <div class="lead-act-group-list">
+                            ${items
+                              .map(
+                                (sub) => `<div class="lead-act-group-item">
+                                  <span>${esc(sub.summary)}</span>
+                                  <time class="lead-act-time">${esc(fmtTime(sub.log.createdAt))}</time>
+                                </div>`
+                              )
+                              .join("")}
+                          </div>
+                        </div>
+                      </div>`
+                    : "";
+
+                return `<div class="lead-act-event ${count > 1 ? "is-group" : ""}">
+                  <span class="lead-act-dot" aria-hidden="true"></span>
+                  <div class="lead-act-event-body">
+                    ${
+                      count > 1
+                        ? `<button type="button" class="lead-act-group-toggle" aria-expanded="false">
+                            <strong>Pipeline</strong> ${esc(summary)}
+                            <span class="lead-act-repeat">×${count} ${chevronSvg}</span>
+                          </button>`
+                        : `<span><strong>Pipeline</strong> ${esc(summary)}</span>`
+                    }
+                    <time class="lead-act-time">${esc(dt)}</time>
+                    ${subItemsHtml}
+                  </div>
+                </div>`;
+              }
+
               const snippet =
-                log.channel !== "status" && log.subject && log.body
-                  ? `<p class="drawer-activity-snippet">${esc(log.body.slice(0, 140))}${log.body.length > 140 ? "..." : ""}</p>`
+                log.subject && log.body
+                  ? `<p class="lead-act-snippet">${esc(log.body.slice(0, 140))}${log.body.length > 140 ? "..." : ""}</p>`
                   : "";
-              const reuseBtn =
-                log.channel !== "status" && log.body
-                  ? `<button type="button" class="drawer-activity-reuse-btn" data-reuse-log-id="${esc(log.id)}">Reuse</button>`
+              const reuseBtn = log.body
+                ? `<button type="button" class="drawer-activity-reuse-btn" data-reuse-log-id="${esc(log.id)}">Reuse</button>`
+                : "";
+              const repeatToggle =
+                count > 1
+                  ? `<button type="button" class="lead-act-group-toggle" aria-expanded="false"><span class="lead-act-repeat">×${count} ${chevronSvg}</span></button>`
                   : "";
-              return `<div class="drawer-activity-item">
-                <div class="drawer-activity-top">
-                  <span class="adaptif-tag ${log.channel === "status" ? "adaptif-tag--muted" : "adaptif-tag--cyan"}">${chLabel(log.channel)}</span>
-                  <div class="drawer-activity-top-right">
+              const subMsgsHtml =
+                count > 1
+                  ? `<div class="lead-act-group-drawer">
+                      <div class="lead-act-group-drawer-inner">
+                        <div class="lead-act-group-list">
+                          ${items
+                            .map(
+                              (sub) => `<div class="lead-act-group-item">
+                                <span>${esc(sub.summary)}</span>
+                                <time class="lead-act-time">${esc(fmtTime(sub.log.createdAt))}</time>
+                              </div>`
+                            )
+                            .join("")}
+                        </div>
+                      </div>
+                    </div>`
+                  : "";
+
+              return `<div class="lead-act-comment ${count > 1 ? "is-group" : ""}">
+                <div class="lead-act-comment-head">
+                  <div class="lead-act-comment-left">
+                    <span class="adaptif-tag adaptif-tag--cyan">${chLabel(log.channel)}</span>
+                    ${repeatToggle}
+                  </div>
+                  <div class="lead-act-comment-meta">
                     ${reuseBtn}
-                    <span class="drawer-activity-time">${esc(dt)}</span>
+                    <time class="lead-act-time">${esc(dt)}</time>
                   </div>
                 </div>
-                <div class="drawer-activity-title">${esc(summary)}</div>
+                <div class="lead-act-comment-body">${esc(summary)}</div>
                 ${snippet}
+                ${subMsgsHtml}
               </div>`;
             })
             .join("");
@@ -4249,6 +4610,15 @@ function getPipelineStatusLabel(status?: string): string {
         document.getElementById("drawer-activity-list")?.addEventListener("click", (e) => {
           const target = e.target;
           if (!(target instanceof Element)) return;
+          const groupToggle = target.closest(".lead-act-group-toggle");
+          if (groupToggle) {
+            const parent = groupToggle.closest(".lead-act-event, .lead-act-comment");
+            if (parent) {
+              const expanded = parent.classList.toggle("is-expanded");
+              groupToggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+            }
+            return;
+          }
           const btn = target.closest("[data-reuse-log-id]");
           if (!btn) return;
           const logId = btn.getAttribute("data-reuse-log-id");
@@ -4420,10 +4790,31 @@ function getPipelineStatusLabel(status?: string): string {
           const drawerKlaviyoBtn = document.getElementById("drawer-btn-klaviyo");
           const drawerKlaviyoLabel = drawerKlaviyoBtn?.querySelector(".drawer-klaviyo-label");
           const drawerKlaviyoFeedback = document.getElementById("drawer-klaviyo-feedback");
+          const drawerClickUpBtn = document.getElementById("drawer-btn-clickup");
+          const drawerClickUpLabel = drawerClickUpBtn?.querySelector(".drawer-clickup-label");
+          const drawerClickUpFeedback = document.getElementById("drawer-clickup-feedback");
           const hasEmail = Boolean(lead.email && lead.email.includes("@"));
-          if (drawerCrmRow) drawerCrmRow.toggleAttribute("hidden", !hasEmail);
-          if (drawerKlaviyoBtn) drawerKlaviyoBtn.disabled = false;
+          if (drawerCrmRow) drawerCrmRow.hidden = false;
+          if (drawerKlaviyoBtn) {
+            drawerKlaviyoBtn.hidden = !hasEmail;
+            drawerKlaviyoBtn.disabled = false;
+          }
           if (drawerKlaviyoLabel) drawerKlaviyoLabel.textContent = "Sync to Klaviyo";
+          if (drawerClickUpBtn) drawerClickUpBtn.disabled = false;
+          if (drawerClickUpLabel) {
+            drawerClickUpLabel.textContent = lead.clickupTaskId ? "Update in ClickUp" : "Sync to ClickUp";
+          }
+          if (drawerClickUpFeedback) {
+            if (lead.clickupTaskId) {
+              drawerClickUpFeedback.href = lead.clickupTaskUrl || "#";
+              drawerClickUpFeedback.textContent = `In ClickUp (${lead.clickupListName || "[Test] Adaptif Lab - Sales"})`;
+              drawerClickUpFeedback.hidden = false;
+            } else {
+              drawerClickUpFeedback.hidden = true;
+              drawerClickUpFeedback.textContent = "";
+              drawerClickUpFeedback.href = "#";
+            }
+          }
           if (drawerKlaviyoFeedback) {
             if (lead.klaviyoSyncedAt) {
               const dt = new Date(lead.klaviyoSyncedAt).toLocaleDateString("en-US", {
@@ -4881,6 +5272,8 @@ function getPipelineStatusLabel(status?: string): string {
               badge.hidden = false;
               badge.setAttribute("title", `Synced to Klaviyo on ${new Date(ts).toLocaleString()}`);
             }
+            const emptyEl = document.querySelector(`[data-sync-empty="${CSS.escape(id)}"]`);
+            if (emptyEl) emptyEl.hidden = true;
             const row = document.querySelector(`#people-tbody .leads-row[data-lead-id="${CSS.escape(id)}"]`);
             if (row) row.setAttribute("data-klaviyo-synced", "1");
           });
@@ -5009,6 +5402,462 @@ function getPipelineStatusLabel(status?: string): string {
           if (!activeLead) return;
           openKlaviyoSyncModal([activeLead.id], "drawer");
         });
+
+        // ─── ClickUp Sync (Test Space + Bidirectional Pipeline) ───
+        function markLeadsClickUpSyncedUI(items) {
+          (items || []).forEach((item) => {
+            const id = item.leadId;
+            const leadObj = leadsData.find((l) => l.id === id);
+            if (leadObj) {
+              leadObj.clickupTaskId = item.taskId;
+              leadObj.clickupTaskUrl = item.taskUrl;
+              leadObj.clickupListId = item.listId;
+              leadObj.clickupListName = item.listName;
+              leadObj.clickupSyncedAt = item.syncedAt;
+            }
+            const badge = document.querySelector(`[data-clickup-badge="${CSS.escape(id)}"]`);
+            if (badge) {
+              badge.hidden = false;
+              badge.setAttribute("href", item.taskUrl || "#");
+              badge.setAttribute("title", `Synced to ClickUp (${item.listName || "[Test] Adaptif Lab - Sales"})`);
+            }
+            const emptyEl = document.querySelector(`[data-sync-empty="${CSS.escape(id)}"]`);
+            if (emptyEl) emptyEl.hidden = true;
+            const row = document.querySelector(`.leads-row[data-lead-id="${CSS.escape(id)}"]`);
+            if (row) row.setAttribute("data-clickup-synced", "1");
+          });
+        }
+
+        const clickupSyncModal = document.getElementById("clickup-sync-modal-backdrop");
+        const clickupSyncModalDesc = document.getElementById("clickup-sync-modal-desc");
+        const clickupSyncListDd = document.getElementById("clickup-sync-list-dropdown");
+        const clickupSyncListInput = document.getElementById("clickup-sync-list-input");
+        const clickupSyncModalStatus = document.getElementById("clickup-sync-modal-status");
+        const confirmClickUpSyncBtn = document.getElementById("confirm-clickup-sync-btn");
+        let pendingClickUpLeadIds = [];
+        let pendingClickUpSource = "bulk";
+
+        function populateClickUpSyncModalLists(lists, selectedId) {
+          const menu = clickupSyncListDd?.querySelector(".outreach-dropdown-menu");
+          if (menu && Array.isArray(lists) && lists.length) {
+            menu.innerHTML = lists
+              .map((l) => {
+                const label = l.folderName ? `${l.folderName} / ${l.name}` : l.name;
+                return `<button type="button" class="outreach-dropdown-option" data-setting-val="${String(l.id).replace(/"/g, "&quot;")}" role="option">${String(label).replace(/</g, "&lt;")}</button>`;
+              })
+              .join("");
+          }
+          if (clickupSyncListInput) {
+            clickupSyncListInput.value = selectedId || lists?.[0]?.id || "";
+            syncSettingsDropdown(clickupSyncListInput);
+          }
+        }
+
+        function openClickUpSyncModal(leadIds, source) {
+          if (!leadIds?.length || !clickupSyncModal) return;
+          pendingClickUpLeadIds = leadIds;
+          pendingClickUpSource = source;
+          if (clickupSyncModalDesc) {
+            clickupSyncModalDesc.textContent =
+              leadIds.length === 1
+                ? "Choose which list in [Test] Adaptif Lab - Sales will receive this lead."
+                : `Choose which list in [Test] Adaptif Lab - Sales will receive these ${leadIds.length} selected leads.`;
+          }
+          if (clickupSyncModalStatus) {
+            clickupSyncModalStatus.hidden = true;
+            clickupSyncModalStatus.textContent = "";
+          }
+          const singleLead = leadIds.length === 1 ? leadsData.find((l) => l.id === leadIds[0]) : null;
+          const defaultListId =
+            singleLead?.clickupListId ||
+            initialClickUp?.defaultListId ||
+            initialClickUp?.cachedLists?.[0]?.id ||
+            "";
+          populateClickUpSyncModalLists(initialClickUp?.cachedLists || [], defaultListId);
+          clickupSyncModal.hidden = false;
+        }
+
+        confirmClickUpSyncBtn?.addEventListener("click", async () => {
+          if (!pendingClickUpLeadIds.length || confirmClickUpSyncBtn.disabled) return;
+          const targetListId = clickupSyncListInput?.value || "";
+          confirmClickUpSyncBtn.disabled = true;
+          confirmClickUpSyncBtn.textContent = `Syncing ${pendingClickUpLeadIds.length}...`;
+          if (clickupSyncModalStatus) clickupSyncModalStatus.hidden = true;
+
+          try {
+            const res = await fetch("/api/leads/clickup-sync", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ leadIds: pendingClickUpLeadIds, listId: targetListId }),
+            });
+            const data = await res.json();
+            if (res.ok && data?.ok && data.synced > 0) {
+              markLeadsClickUpSyncedUI(data.syncedItems || []);
+              if (pendingClickUpSource === "drawer" && data.syncedItems?.[0]) {
+                const item = data.syncedItems[0];
+                const feedback = document.getElementById("drawer-clickup-feedback");
+                const label = document.getElementById("drawer-btn-clickup")?.querySelector(".drawer-clickup-label");
+                if (label) label.textContent = "Update in ClickUp";
+                if (feedback) {
+                  feedback.href = item.taskUrl || "#";
+                  feedback.textContent = `In ClickUp (${item.listName || "[Test] Adaptif Lab - Sales"})`;
+                  feedback.hidden = false;
+                }
+              } else if (bulkClickUpBtn) {
+                bulkClickUpBtn.textContent = `Synced ${data.synced}`;
+                setTimeout(() => {
+                  bulkClickUpBtn.textContent = "Sync to ClickUp";
+                }, 2600);
+              }
+              clickupSyncModal.hidden = true;
+            } else {
+              if (clickupSyncModalStatus) {
+                clickupSyncModalStatus.textContent = data?.error || data?.errors?.[0] || "Failed to sync to ClickUp";
+                clickupSyncModalStatus.hidden = false;
+              }
+            }
+          } catch {
+            if (clickupSyncModalStatus) {
+              clickupSyncModalStatus.textContent = "Network error syncing to ClickUp";
+              clickupSyncModalStatus.hidden = false;
+            }
+          } finally {
+            confirmClickUpSyncBtn.disabled = false;
+            confirmClickUpSyncBtn.textContent = "Sync Now";
+          }
+        });
+
+        const bulkClickUpBtn = document.getElementById("bulk-clickup-btn");
+        bulkClickUpBtn?.addEventListener("click", () => {
+          const selectedIds = rowCheckboxes
+            .filter((cb) => cb.checked)
+            .map((cb) => cb.value)
+            .filter(Boolean);
+          if (!selectedIds.length) return;
+          openClickUpSyncModal(selectedIds, "bulk");
+        });
+
+        const drawerClickUpBtn = document.getElementById("drawer-btn-clickup");
+        drawerClickUpBtn?.addEventListener("click", () => {
+          if (!activeLead) return;
+          openClickUpSyncModal([activeLead.id], "drawer");
+        });
+
+        async function pullClickUpPipelineUpdates() {
+          try {
+            const res = await fetch("/api/leads/clickup-sync", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "pull" }),
+            });
+            const data = await res.json();
+            if (res.ok && data?.ok && Array.isArray(data.updates) && data.updates.length > 0) {
+              data.updates.forEach((u) => {
+                if (typeof updateLeadPipelineStatus === "function") {
+                  updateLeadPipelineStatus(u.leadId, u.status, { persist: false });
+                } else {
+                  const leadObj = leadsData.find((l) => l.id === u.leadId);
+                  if (leadObj) leadObj.outreachStatus = u.status;
+                }
+              });
+            }
+            return data;
+          } catch {
+            return null;
+          }
+        }
+
+        const importClickUpBtn = document.getElementById("import-clickup-btn");
+        importClickUpBtn?.addEventListener("click", async () => {
+          if (importClickUpBtn.disabled) return;
+          const statusEl = document.getElementById("clickup-test-status");
+          importClickUpBtn.disabled = true;
+          importClickUpBtn.textContent = "Importing & Enriching...";
+          if (statusEl) statusEl.textContent = "Importing leads from [Test] Adaptif Lab - Sales and running scrape enrichment...";
+          try {
+            const res = await fetch("/api/leads/clickup-sync", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "import-from-clickup" }),
+            });
+            const data = await res.json();
+            if (res.ok && data?.ok) {
+              if (statusEl) {
+                statusEl.textContent = `Imported ${data.imported || 0} ClickUp lead(s) and enriched ${data.enriched || 0} via scraper. Reloading...`;
+              }
+              setTimeout(() => window.location.reload(), 650);
+            } else if (statusEl) {
+              statusEl.textContent = data?.error || "Could not import leads from ClickUp.";
+            }
+          } catch {
+            if (statusEl) statusEl.textContent = "Network error importing from ClickUp.";
+          } finally {
+            importClickUpBtn.disabled = false;
+            importClickUpBtn.textContent = "Import & Enrich";
+          }
+        });
+
+        const pullClickUpBtn = document.getElementById("pull-clickup-btn");
+        pullClickUpBtn?.addEventListener("click", async () => {
+          if (pullClickUpBtn.disabled) return;
+          const statusEl = document.getElementById("clickup-test-status");
+          pullClickUpBtn.disabled = true;
+          pullClickUpBtn.textContent = "Pulling...";
+          const res = await pullClickUpPipelineUpdates();
+          if (statusEl && res?.ok) {
+            statusEl.textContent = `Checked ${res.checked || 0} linked lead(s), updated ${res.updated || 0} pipeline status(es).`;
+          }
+          pullClickUpBtn.disabled = false;
+          pullClickUpBtn.textContent = "Pull Pipeline Updates";
+        });
+
+        const registerClickUpWebhookBtn = document.getElementById("register-clickup-webhook-btn");
+        registerClickUpWebhookBtn?.addEventListener("click", async () => {
+          if (registerClickUpWebhookBtn.disabled) return;
+          const statusEl = document.getElementById("clickup-test-status");
+          registerClickUpWebhookBtn.disabled = true;
+          registerClickUpWebhookBtn.textContent = "Registering...";
+          try {
+            const res = await fetch("/api/leads/clickup-sync", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "register-webhook", origin: window.location.origin }),
+            });
+            const data = await res.json();
+            if (statusEl) {
+              statusEl.textContent =
+                res.ok && data?.ok
+                  ? `Webhook active (${data.webhookId}) for [Test] Adaptif Lab - Sales.`
+                  : data?.error || "Could not register webhook.";
+            }
+          } catch {
+            if (statusEl) statusEl.textContent = "Network error registering webhook.";
+          } finally {
+            registerClickUpWebhookBtn.disabled = false;
+            registerClickUpWebhookBtn.textContent = "Register Webhook";
+          }
+        });
+
+        if (initialClickUp?.configured) {
+          setTimeout(() => {
+            pullClickUpPipelineUpdates();
+          }, 900);
+        }
+
+        // ─── Column Show / Hide Toggle (People + Companies) ───
+        const HIDDEN_COLS_STORAGE_KEY = "adaptif_leads_hidden_cols_v1";
+        const HIDDEN_CO_COLS_STORAGE_KEY = "adaptif_companies_hidden_cols_v1";
+        const columnsToggleBtn = document.getElementById("columns-toggle-btn");
+        const columnsToggleMenu = document.getElementById("columns-toggle-menu");
+        const columnsListPeople = document.getElementById("columns-list-people");
+        const columnsListCompanies = document.getElementById("columns-list-companies");
+        const columnCheckboxes = Array.from(document.querySelectorAll("[data-col-toggle]"));
+
+        function loadHiddenCols(key) {
+          const set = new Set();
+          try {
+            const raw = localStorage.getItem(key);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed)) parsed.forEach((v) => set.add(String(v)));
+            }
+          } catch {}
+          return set;
+        }
+
+        const hiddenPeopleCols = loadHiddenCols(HIDDEN_COLS_STORAGE_KEY);
+        const hiddenCompanyCols = loadHiddenCols(HIDDEN_CO_COLS_STORAGE_KEY);
+
+        function applyColumnVisibility() {
+          document.querySelectorAll("#people-table-wrap [data-col-key]").forEach((el) => {
+            const key = el.getAttribute("data-col-key") || "";
+            el.classList.toggle("col-hidden", hiddenPeopleCols.has(key));
+          });
+          document.querySelectorAll("#companies-table-wrap [data-col-key]").forEach((el) => {
+            const key = el.getAttribute("data-col-key") || "";
+            el.classList.toggle("col-hidden", hiddenCompanyCols.has(key));
+          });
+          columnCheckboxes.forEach((cb) => {
+            const key = cb.getAttribute("data-col-toggle") || "";
+            const view = cb.getAttribute("data-col-view") || "people";
+            const set = view === "companies" ? hiddenCompanyCols : hiddenPeopleCols;
+            cb.checked = !set.has(key);
+          });
+        }
+
+        function syncColumnsMenuForView(view) {
+          const isCo = view === "companies";
+          if (columnsListPeople) columnsListPeople.hidden = isCo;
+          if (columnsListCompanies) columnsListCompanies.hidden = !isCo;
+        }
+
+        applyColumnVisibility();
+        syncColumnsMenuForView(currentView);
+
+        columnsToggleBtn?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!columnsToggleMenu) return;
+          const isOpen = columnsToggleMenu.classList.toggle("is-open");
+          columnsToggleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        });
+
+        columnsToggleMenu?.addEventListener("click", (e) => {
+          e.stopPropagation();
+        });
+
+        columnCheckboxes.forEach((cb) => {
+          cb.addEventListener("change", () => {
+            const key = cb.getAttribute("data-col-toggle") || "";
+            const view = cb.getAttribute("data-col-view") || "people";
+            if (!key) return;
+            const set = view === "companies" ? hiddenCompanyCols : hiddenPeopleCols;
+            const storageKey = view === "companies" ? HIDDEN_CO_COLS_STORAGE_KEY : HIDDEN_COLS_STORAGE_KEY;
+            if (cb.checked) set.delete(key);
+            else set.add(key);
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(Array.from(set)));
+            } catch {}
+            applyColumnVisibility();
+          });
+        });
+
+        document.addEventListener("click", () => {
+          if (columnsToggleMenu?.classList.contains("is-open")) {
+            columnsToggleMenu.classList.remove("is-open");
+            columnsToggleBtn?.setAttribute("aria-expanded", "false");
+          }
+        });
+
+        // ─── Smart Overflow Popover (Zero Column Shift) ───
+        const smartPopover = document.getElementById("smart-cell-popover");
+        let popoverTimer = null;
+        let activePopoverTd = null;
+
+        function hideSmartPopover() {
+          if (popoverTimer) {
+            clearTimeout(popoverTimer);
+            popoverTimer = null;
+          }
+          activePopoverTd = null;
+          if (smartPopover) {
+            smartPopover.classList.remove("is-visible");
+            smartPopover.setAttribute("aria-hidden", "true");
+          }
+        }
+
+        function buildPopoverContent(td) {
+          if (!smartPopover) return false;
+          const tags = Array.from(td.querySelectorAll(".lead-reason-tag"));
+          if (tags.length > 0) {
+            const wrap = document.createElement("div");
+            wrap.className = "smart-cell-popover-tags";
+            tags.forEach((tag, idx) => {
+              const chip = document.createElement("span");
+              chip.className = `adaptif-tag ${idx === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"}`;
+              chip.textContent = (tag.textContent || "").trim();
+              wrap.appendChild(chip);
+            });
+            smartPopover.replaceChildren(wrap);
+            return true;
+          }
+
+          const titleEl = td.querySelector(".lead-name-btn, .lead-company-title");
+          const subEl = td.querySelector(".lead-role-line");
+          if (titleEl && subEl) {
+            const title = document.createElement("div");
+            title.className = "smart-cell-popover-title";
+            title.textContent = (titleEl.textContent || "").trim();
+            const sub = document.createElement("div");
+            sub.className = "smart-cell-popover-sub";
+            sub.textContent = (subEl.textContent || "").trim();
+            smartPopover.replaceChildren(title, sub);
+            return true;
+          }
+
+          const textEl = td.querySelector(".lead-email-text, .lead-muted-cell, .lead-source-pill");
+          const txt = ((textEl || td).textContent || "").trim();
+          if (!txt) return false;
+          const body = document.createElement("div");
+          body.className = "smart-cell-popover-text";
+          body.textContent = txt;
+          smartPopover.replaceChildren(body);
+          return true;
+        }
+
+        function positionSmartPopover(td) {
+          if (!smartPopover) return;
+          const rect = td.getBoundingClientRect();
+          const popRect = smartPopover.getBoundingClientRect();
+          const vw = window.innerWidth || 1280;
+          const vh = window.innerHeight || 800;
+
+          let left = rect.left + 8;
+          if (left + popRect.width > vw - 16) {
+            left = Math.max(16, vw - popRect.width - 16);
+          }
+
+          let top = rect.bottom + 6;
+          if (top + popRect.height > vh - 16) {
+            top = Math.max(16, rect.top - popRect.height - 6);
+          }
+
+          smartPopover.style.left = `${Math.round(left)}px`;
+          smartPopover.style.top = `${Math.round(top)}px`;
+        }
+
+        function attachSmartCellPopover(tableWrapId) {
+          const wrap = document.getElementById(tableWrapId);
+          const tbody = wrap?.querySelector("tbody");
+          if (!tbody) return;
+
+          tbody.addEventListener("mouseover", (e) => {
+            const target = e.target instanceof Element ? e.target : null;
+            const td = target?.closest("td");
+            if (
+              !td ||
+              td.classList.contains("col-check") ||
+              td.classList.contains("col-actions") ||
+              target?.closest(".row-status-menu")
+            ) {
+              hideSmartPopover();
+              return;
+            }
+            if (td === activePopoverTd) return;
+
+            let isOverflowing = td.scrollWidth > td.clientWidth + 2;
+            if (!isOverflowing) {
+              const els = td.querySelectorAll(".lead-name-btn, .lead-role-line, .lead-email-text, .lead-muted-cell, .lead-reasons, .lead-company-title");
+              for (const el of els) {
+                if (el.scrollWidth > el.clientWidth + 2) {
+                  isOverflowing = true;
+                  break;
+                }
+              }
+            }
+
+            if (!isOverflowing) {
+              hideSmartPopover();
+              return;
+            }
+
+            hideSmartPopover();
+            activePopoverTd = td;
+            popoverTimer = setTimeout(() => {
+              if (activePopoverTd !== td || !smartPopover) return;
+              if (!buildPopoverContent(td)) return;
+              smartPopover.classList.add("is-visible");
+              smartPopover.setAttribute("aria-hidden", "false");
+              positionSmartPopover(td);
+            }, 180);
+          });
+
+          tbody.addEventListener("mouseleave", hideSmartPopover);
+        }
+
+        attachSmartCellPopover("people-table-wrap");
+        attachSmartCellPopover("companies-table-wrap");
+        document.addEventListener("scroll", hideSmartPopover, true);
+        document.addEventListener("mousedown", hideSmartPopover);
 
         const bulkScanBtn = document.getElementById("bulk-scan-btn");
         bulkScanBtn?.addEventListener("click", async () => {
@@ -5421,8 +6270,6 @@ function getPipelineStatusLabel(status?: string): string {
                 (st) =>
                   `<button type="button" class="outreach-dropdown-option ${activeFilter === st.value ? "is-selected" : ""}" data-filter-val="${esc(st.value)}" data-filter-short="${esc(st.label)}" role="option">${esc(st.label)}</button>`
               ),
-              `<button type="button" class="outreach-dropdown-option ${activeFilter === "klaviyo-synced" ? "is-selected" : ""}" data-filter-val="klaviyo-synced" data-filter-short="Klaviyo" role="option">Synced to Klaviyo</button>`,
-              `<button type="button" class="outreach-dropdown-option ${activeFilter === "klaviyo-unsynced" ? "is-selected" : ""}" data-filter-val="klaviyo-unsynced" data-filter-short="No Klaviyo" role="option">Not in Klaviyo</button>`,
               addRowHtml,
             ].join("");
           }
@@ -6547,37 +7394,30 @@ function getPipelineStatusLabel(status?: string): string {
   .leads-table-scroll {
     flex: 1;
     min-height: 0;
-    overflow-x: auto;
+    overflow-x: hidden;
     overflow-y: hidden;
     display: flex;
     flex-direction: column;
   }
 
   .leads-table {
+    width: 100%;
     table-layout: fixed;
-    min-width: 1120px;
   }
 
-  #people-table-wrap .leads-table th:nth-child(1) { width: 42px; }
-  #people-table-wrap .leads-table th:nth-child(2) { width: 14%; }
-  #people-table-wrap .leads-table th:nth-child(3) { width: 10%; }
-  #people-table-wrap .leads-table th:nth-child(4) { width: 14%; }
-  #people-table-wrap .leads-table th:nth-child(5) { width: 10%; }
-  #people-table-wrap .leads-table th:nth-child(6) { width: 14%; }
-  #people-table-wrap .leads-table th:nth-child(7) { width: 10%; }
-  #people-table-wrap .leads-table th:nth-child(8) { width: 54px; }
-  #people-table-wrap .leads-table th:nth-child(9) { width: 9%; }
-  #people-table-wrap .leads-table th:nth-child(10) { width: 258px; }
+  #people-table-wrap .leads-table th.col-check { width: 38px; }
+  #people-table-wrap .leads-table th[data-col-key="size"] { width: 54px; }
+  #people-table-wrap .leads-table th[data-col-key="pipeline"] { width: 104px; }
+  #people-table-wrap .leads-table th[data-col-key="sync"] { width: 112px; }
+  #people-table-wrap .leads-table th.col-actions { width: 108px; }
 
-  #companies-table-wrap .leads-table th:nth-child(1) { width: 17%; }
-  #companies-table-wrap .leads-table th:nth-child(2) { width: 10%; }
-  #companies-table-wrap .leads-table th:nth-child(3) { width: 15%; }
-  #companies-table-wrap .leads-table th:nth-child(4) { width: 10%; }
-  #companies-table-wrap .leads-table th:nth-child(5) { width: 12%; }
-  #companies-table-wrap .leads-table th:nth-child(6) { width: 11%; }
-  #companies-table-wrap .leads-table th:nth-child(7) { width: 56px; }
-  #companies-table-wrap .leads-table th:nth-child(8) { width: 10.5%; }
-  #companies-table-wrap .leads-table th:nth-child(9) { width: 130px; }
+  #people-tbody .leads-row {
+    cursor: pointer;
+  }
+
+  #companies-table-wrap .leads-table th[data-col-key="co-size"] { width: 56px; }
+  #companies-table-wrap .leads-table th[data-col-key="co-contacts"] { width: 108px; }
+  #companies-table-wrap .leads-table th.col-actions { width: 126px; }
 
   .leads-table thead {
     height: 38px;
@@ -6587,6 +7427,70 @@ function getPipelineStatusLabel(status?: string): string {
     height: 38px;
     box-sizing: border-box;
     padding: 0 0.48rem;
+  }
+
+  .smart-cell-popover {
+    position: fixed;
+    z-index: 220;
+    max-width: 280px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(5, 16, 32, 0.98);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(72, 200, 255, 0.36);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75);
+    color: #e2e8f0;
+    font-size: 0.74rem;
+    font-weight: 450;
+    line-height: 1.45;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(4px);
+    transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
+  }
+
+  .smart-cell-popover.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+  }
+
+  .row-status-trigger .row-status-chevron,
+  .drawer-status-trigger .outreach-dropdown-chevron {
+    color: currentColor;
+  }
+
+  .smart-cell-popover-title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #f8fafc;
+    line-height: 1.35;
+  }
+
+  .smart-cell-popover-sub {
+    margin-top: 0.15rem;
+    font-size: 0.72rem;
+    color: #cbd5e1;
+    line-height: 1.4;
+  }
+
+  .smart-cell-popover-text {
+    font-size: 0.74rem;
+    color: #e2e8f0;
+    line-height: 1.45;
+    word-break: break-word;
+  }
+
+  .smart-cell-popover-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.32rem;
+  }
+
+  .leads-table tbody td {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .leads-row[hidden] {
@@ -6667,6 +7571,123 @@ function getPipelineStatusLabel(status?: string): string {
 
   .lead-klaviyo-pill[hidden] {
     display: none;
+  }
+
+  .lead-clickup-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.42rem;
+    border-radius: var(--radius-pill);
+    background: rgba(139, 92, 246, 0.14);
+    border: 1px solid rgba(167, 139, 250, 0.4);
+    color: #c4b5fd;
+    font-size: 0.64rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .lead-clickup-pill:hover {
+    background: rgba(139, 92, 246, 0.24);
+    border-color: rgba(196, 181, 253, 0.65);
+  }
+
+  .lead-clickup-pill[hidden] {
+    display: none;
+  }
+
+  .lead-sync-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: nowrap;
+  }
+
+  .lead-sync-none {
+    font-size: 0.78rem;
+    color: rgba(148, 163, 184, 0.55);
+  }
+
+  .lead-sync-none[hidden] {
+    display: none;
+  }
+
+  .col-hidden {
+    display: none !important;
+  }
+
+  .columns-toggle-wrap {
+    position: relative;
+  }
+
+  .columns-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 34px;
+    padding: 0 0.75rem;
+    font-size: 0.78rem;
+  }
+
+  .columns-toggle-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: auto;
+    right: 0;
+    min-width: 195px;
+    padding: 0.45rem;
+    z-index: 80;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .columns-toggle-menu[hidden] {
+    display: none;
+  }
+
+  .columns-toggle-heading {
+    display: block;
+    padding: 0.25rem 0.45rem 0.35rem;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgba(148, 163, 184, 0.72);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    margin-bottom: 0.2rem;
+  }
+
+  .columns-toggle-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.32rem 0.45rem;
+    border-radius: 7px;
+    font-size: 0.8rem;
+    color: var(--color-text-light);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .columns-toggle-item:hover {
+    background: rgba(72, 200, 255, 0.08);
+  }
+
+  #clickup-sync-modal-backdrop .adaptif-modal {
+    overflow: visible;
+  }
+
+  #clickup-sync-modal-backdrop .outreach-dropdown-menu {
+    position: relative;
+    margin-top: 0.35rem;
+    max-height: 220px;
+    overflow-y: auto;
   }
 
   .lead-name-btn {
@@ -7261,7 +8282,163 @@ function getPipelineStatusLabel(status?: string): string {
     background: rgba(255, 255, 255, 0.02);
     display: flex;
     flex-direction: column;
-    gap: 0.28rem;
+    gap: 0.25rem;
+  }
+
+  /* Task Manager Activity Panel Template & Grouping */
+  :global(.lead-act-event) {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--color-text-muted);
+    padding: 2px 2px;
+  }
+
+  :global(.lead-act-dot) {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgba(72, 200, 255, 0.7);
+    margin-top: 6px;
+    flex-shrink: 0;
+  }
+
+  :global(.lead-act-event-body) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  :global(.lead-act-event-body strong) {
+    color: #e2e8f0;
+    font-weight: 600;
+  }
+
+  :global(.lead-act-repeat) {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    vertical-align: middle;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+
+  :global(.lead-act-group-toggle) {
+    all: unset;
+    display: inline;
+    cursor: pointer;
+    color: inherit;
+  }
+
+  :global(.lead-act-group-toggle:hover .lead-act-repeat),
+  :global(.is-expanded .lead-act-repeat) {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: rgba(56, 189, 248, 0.5);
+  }
+
+  :global(.lead-act-group-chevron) {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :global(.is-expanded .lead-act-group-chevron) {
+    transform: rotate(180deg);
+  }
+
+  :global(.lead-act-group-drawer) {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 190ms ease;
+  }
+
+  :global(.is-expanded .lead-act-group-drawer) {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  :global(.lead-act-group-drawer-inner) {
+    overflow: hidden;
+  }
+
+  :global(.lead-act-group-list) {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 6px;
+    padding: 4px 0 2px 10px;
+    border-left: 1px solid rgba(72, 200, 255, 0.24);
+  }
+
+  :global(.lead-act-group-item) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+  }
+
+  :global(.lead-act-group-item span) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :global(.lead-act-time) {
+    font-size: 0.7rem;
+    color: rgba(148, 163, 184, 0.75);
+    white-space: nowrap;
+  }
+
+  :global(.lead-act-comment) {
+    padding: 11px 13px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  :global(.lead-act-comment-head) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  :global(.lead-act-comment-left),
+  :global(.lead-act-comment-meta) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  :global(.lead-act-comment-body) {
+    font-size: 0.82rem;
+    font-weight: 550;
+    line-height: 1.45;
+    color: #f1f5f9;
+  }
+
+  :global(.lead-act-snippet) {
+    margin: 0;
+    font-size: 0.76rem;
+    line-height: 1.45;
+    color: #94a3b8;
   }
 
   :global(.drawer-activity-top) {

@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { scrapeAndCaptureUrl } from "../../../lib/courseScraper";
 import {
+  SLIDE_BLOCK_TYPES,
   SLIDE_LAYOUTS,
   SLIDE_SLOT_TYPES,
   SLIDE_SURFACE_MODES,
@@ -14,6 +15,8 @@ import {
   type AcademyKind,
   type AcademySlide,
   type AcademyStatus,
+  type SlideBlock,
+  type SlideBlockType,
   type SlideLayout,
   type SlideSlotType,
   type SlideSurfaceMode,
@@ -181,7 +184,7 @@ function buildSystemPrompt(kind: AcademyKind): string {
     }`
     : "";
 
-  const targetSlideCount = isCourse ? 21 : 15;
+  const targetSlideCount = isCourse ? 30 : 14;
 
   return `You are the Adaptif Academy Curriculum Architect.
 Synthesize all provided source files, images, YouTube transcripts, links, and manual notes into a structured JSON object for a ${isCourse ? "PRO COURSE (in-depth, specific, tactical execution system with high-converting sales funnel copy)" : "FREE GUIDE (concise, approachable, high-level playbook)"}.
@@ -203,6 +206,18 @@ Return ONLY valid JSON matching this exact schema:
     {
       "layout": "cover | split | bullets | grid | quote | cta | timeline | comparison | prompt-recipe | stat-hero | checklist | diagram | venn | chapter | pillars | spread | index | chart | funnel | radar",
       "surfaceMode": "dark | light | split-light-dark | split-dark-light",
+      "blockMode": "Optional modular mode: 1-block | 2-blocks (prefer for content slides)",
+      "blocks": [
+        {
+          "type": "prose | hairline-list | kpi | checklist | prompt-box | ui | image | chart | funnel | radar | venn",
+          "surface": "dark | light",
+          "title": "Block-specific heading",
+          "body": "Block-specific concise copy",
+          "bullets": ["Block-specific points (never duplicate Block A bullets into Block B)"],
+          "callout": "Optional block takeaway",
+          "uiMockup": "Optional uiMockup object when type is 'ui' with realistic commands/nodes/metrics distinct from Block A bullets"
+        }
+      ],
       "leftSlot": "Optional modular left column: prose | kpi | hairline-list | prompt-box",
       "rightSlot": "Optional modular right column: hairline-list | venn | prompt-box | checklist | image | chart | funnel | radar",
       "eyebrow": "Short section label",
@@ -212,7 +227,13 @@ Return ONLY valid JSON matching this exact schema:
       "callout": "Optional short takeaway tip",
       "imagePlaceholder": "Optional short description of a helpful visual/diagram/screenshot when layout is 'split' (e.g. 'Diagram of the 4-step AI creative workflow')",
       "captureInstruction": "Optional actionable capture brief when teaching a real app UI step (e.g. 'Capture required: Mouse over sidepanel menu > Settings > Capabilities and toggle Artifacts ON')",
-      "captureUrl": "Optional direct deep-link URL to that exact software screen (use the curated deep links in Rules, or omit if not a software UI step)"
+      "captureUrl": "Optional direct deep-link URL to that exact software screen (use the curated deep links in Rules, or omit if not a software UI step)",
+      "uiMockup": {
+        "archetype": "Optional UI graphic when layout is 'split' or rightSlot is 'image': terminal-cli | flow-canvas | agent-trace | code-artifact | settings-panel | chat-workspace | node-workflow | prompt-workbench | table-dashboard | creative-spaces | video-storyboard",
+        "appTitle": "Short app/window title (e.g. 'zsh · claude-code', 'Flow Canvas', 'Agent Trace')",
+        "spotlightLabel": "Optional 2-3 word status badge",
+        "items": [{"label": "Row/node label", "value": "Value or command", "hint": "Short detail", "badge": "Tag", "highlight": true}]
+      }
     }
   ]
 }
@@ -262,7 +283,17 @@ Rules:
   - ElevenLabs: https://elevenlabs.io/app/speech-synthesis
   - Midjourney: https://www.midjourney.com/imagine
   - Figma: https://www.figma.com/files
-- Generate EXACTLY ${targetSlideCount} slides (${isCourse ? "covering the full methodology, parameters, prompts/templates, workflows, examples, and checklists from the source material, plus 9 to 12 curriculum modules in funnel.curriculum.modules" : "clear, actionable, tactical slides covering the core playbook, steps, examples, and checklist"}).
+- PEDAGOGICAL COURSE ENGINE (TEACH HOW, NOT JUST WHAT):
+  - Never write passive or vague bullets like "Understand X", "Learn about Y", "Prepare your Z", or "Maintain best practices". Every instructional slide MUST teach concrete, executable steps, exact tool paths, real CLI commands, JSON/config snippets, or full copyable prompts with [PLACEHOLDERS].
+  - ${isCourse ? `Structure the course into 4 to 5 deep teaching modules (28 to 34 slides total). Follow this 5-slide pedagogical cycle per module whenever teaching a core skill:
+    1) Module Divider ("chapter" layout) with section number and 3 concrete learning outcomes.
+    2) Mental Model / System Architecture ("1-block" or "2-blocks": prose + flow-canvas / diagram) explaining how the mechanism works under the hood.
+    3) Step-by-Step Executable Tutorial ("2-blocks": Block A = numbered steps 01..04 | Block B = real terminal-cli, code-artifact, or prompt-workbench with copyable commands/snippets).
+    4) Common Mistakes / Before vs After ("2-blocks" Dark vs Light contrast: Block A dark = rookie mistake & why it breaks | Block B light = production-grade fix ready to copy).
+    5) Real Worked Case (Input -> Process -> Output) + Verification Checkpoint ("2-blocks": Block A = worked example | Block B = actionable checklist to verify before moving on).` : `Make every slide tactical and immediately actionable with concrete examples, exact commands/prompts, and a final verification checklist.`}
+  - STRICT BLOCK SEPARATION: When using "2-blocks", NEVER repeat Block A's bullets inside Block B. Block A explains the rule/step; Block B provides the technical artifact (copyable prompt, code, CLI command, chart, or worked output).
+  - Prioritize technical, copyable UI graphics ("code-artifact", "terminal-cli", "prompt-workbench", "flow-canvas") whenever teaching tools, prompts, or workflows.
+- Generate between ${isCourse ? "28 and 34" : "12 and 15"} slides (target ${targetSlideCount} slides) (${isCourse ? "covering the full step-by-step curriculum, copyable prompts/code, worked examples, and module checkpoints from the source material, plus 9 to 12 curriculum modules in funnel.curriculum.modules" : "clear, actionable, tactical slides covering the core playbook, steps, examples, and checklist"}).
 - Keep each slide punchy and well-structured so every 16:9 slide and vector PDF page fits cleanly without overflowing.`;
 }
 
@@ -456,7 +487,9 @@ export const POST: APIRoute = async ({ request }) => {
 
       emit("progress", { percent: 85, label: "Saving course & slides to database..." });
 
-      const targetSlideCount = kind === "course" ? 21 : 15;
+      const targetSlideCount = kind === "course" ? 30 : 14;
+      const minSlideCount = kind === "course" ? 28 : 12;
+      const maxSlideCount = kind === "course" ? 34 : 15;
       const validLayouts = SLIDE_LAYOUTS;
       let splitImgIdx = 0;
       let slides: AcademySlide[] = Array.isArray(generated?.slides)
@@ -502,10 +535,79 @@ export const POST: APIRoute = async ({ request }) => {
                     ? "Visual placeholder: Click to upload a diagram or screenshot"
                     : undefined
                 : undefined;
+            const validUiMockup: SlideUiMockup | undefined =
+              s?.uiMockup &&
+              typeof s.uiMockup === "object" &&
+              (SLIDE_UI_MOCKUP_ARCHETYPES as readonly string[]).includes(String(s.uiMockup.archetype))
+                ? {
+                    archetype: String(s.uiMockup.archetype) as SlideUiMockupArchetype,
+                    appTitle: String(s.uiMockup.appTitle ?? "Workspace").slice(0, 48),
+                    spotlightLabel: s.uiMockup.spotlightLabel ? String(s.uiMockup.spotlightLabel).slice(0, 32) : undefined,
+                    items: Array.isArray(s.uiMockup.items)
+                      ? s.uiMockup.items.slice(0, 5).map((it: any) => ({
+                          label: String(it?.label ?? "").slice(0, 40),
+                          value: it?.value !== undefined ? String(it.value).slice(0, 64) : undefined,
+                          hint: it?.hint ? String(it.hint).slice(0, 64) : undefined,
+                          badge: it?.badge ? String(it.badge).slice(0, 20) : undefined,
+                          enabled: typeof it?.enabled === "boolean" ? it.enabled : undefined,
+                          highlight: typeof it?.highlight === "boolean" ? it.highlight : undefined
+                        }))
+                      : []
+                  }
+                : undefined;
+
+            const validBlocks: SlideBlock[] | undefined =
+              Array.isArray(s?.blocks) && s.blocks.length > 0 && layout !== "cover" && layout !== "index" && layout !== "chapter" && layout !== "cta"
+                ? s.blocks.slice(0, 2).map((b: any, bIdx: number) => {
+                    const bType: SlideBlockType = (SLIDE_BLOCK_TYPES as readonly string[]).includes(String(b?.type))
+                      ? (String(b.type) as SlideBlockType)
+                      : bIdx === 0
+                        ? "prose"
+                        : "ui";
+                    const bSurface: "dark" | "light" = b?.surface === "light" ? "light" : "dark";
+                    const bMockup: SlideUiMockup | undefined =
+                      b?.uiMockup &&
+                      typeof b.uiMockup === "object" &&
+                      (SLIDE_UI_MOCKUP_ARCHETYPES as readonly string[]).includes(String(b.uiMockup.archetype))
+                        ? {
+                            archetype: String(b.uiMockup.archetype) as SlideUiMockupArchetype,
+                            appTitle: String(b.uiMockup.appTitle ?? "Workspace").slice(0, 48),
+                            spotlightLabel: b.uiMockup.spotlightLabel ? String(b.uiMockup.spotlightLabel).slice(0, 32) : undefined,
+                            items: Array.isArray(b.uiMockup.items)
+                              ? b.uiMockup.items.slice(0, 5).map((it: any) => ({
+                                  label: String(it?.label ?? "").slice(0, 40),
+                                  value: it?.value !== undefined ? String(it.value).slice(0, 64) : undefined,
+                                  hint: it?.hint ? String(it.hint).slice(0, 64) : undefined,
+                                  badge: it?.badge ? String(it.badge).slice(0, 20) : undefined,
+                                  enabled: typeof it?.enabled === "boolean" ? it.enabled : undefined,
+                                  highlight: typeof it?.highlight === "boolean" ? it.highlight : undefined
+                                }))
+                              : []
+                          }
+                        : undefined;
+                    return {
+                      type: bType,
+                      surface: bSurface,
+                      ...(b?.title ? { title: String(b.title) } : {}),
+                      ...(b?.body ? { body: String(b.body) } : {}),
+                      ...(Array.isArray(b?.bullets) ? { bullets: b.bullets.map(String) } : {}),
+                      ...(b?.callout ? { callout: String(b.callout) } : {}),
+                      ...(bMockup && bMockup.items.length > 0 ? { uiMockup: bMockup } : {})
+                    };
+                  })
+                : undefined;
+            const validBlockMode: "1-block" | "2-blocks" | undefined = validBlocks
+              ? s?.blockMode === "1-block" || validBlocks.length === 1
+                ? "1-block"
+                : "2-blocks"
+              : undefined;
+
             return {
               id: `s-${idx + 1}`,
               layout,
               surfaceMode,
+              ...(validBlockMode ? { blockMode: validBlockMode } : {}),
+              ...(validBlocks ? { blocks: validBlocks } : {}),
               ...(leftSlot && rightSlot ? { leftSlot, rightSlot } : {}),
               eyebrow: String(s?.eyebrow ?? ""),
               title: String(s?.title ?? `Slide ${idx + 1}`),
@@ -515,23 +617,24 @@ export const POST: APIRoute = async ({ request }) => {
               ...(slideImg ? { image: slideImg } : {}),
               ...(placeholder ? { imagePlaceholder: placeholder } : {}),
               ...(captureInstruction ? { captureInstruction } : {}),
-              ...(captureUrl ? { captureUrl } : {})
+              ...(captureUrl ? { captureUrl } : {}),
+              ...(validUiMockup && validUiMockup.items.length > 0 ? { uiMockup: validUiMockup } : {})
             };
           })
         : [];
 
-      // Enforce exact slide count (21 for courses, 15 for guides)
-      if (slides.length > targetSlideCount) {
+      // Enforce pedagogical slide count range (28-34 for courses, 12-15 for guides)
+      if (slides.length > maxSlideCount) {
         const first = slides[0];
         const last = slides[slides.length - 1];
-        const middle = slides.slice(1, targetSlideCount - 1);
+        const middle = slides.slice(1, maxSlideCount - 1);
         slides = [first, ...middle, last];
-      } else if (slides.length > 0 && slides.length < targetSlideCount) {
+      } else if (slides.length > 0 && slides.length < minSlideCount) {
         const last = slides[slides.length - 1];
         const base = slides.slice(0, -1);
         const padLayouts: SlideLayout[] = ["bullets", "split", "grid"];
         let padStep = 0;
-        while (base.length + 1 < targetSlideCount) {
+        while (base.length + 1 < minSlideCount) {
           padStep++;
           const l = padLayouts[padStep % padLayouts.length];
           base.push({
@@ -606,7 +709,7 @@ export const POST: APIRoute = async ({ request }) => {
 
       const nextLandingData = {
         heroBadge: String(generated?.landingData?.heroBadge || (kind === "course" ? "Pro Course" : "Free Guide")),
-        readTime: String(generated?.landingData?.readTime || `${slides.length} slides`),
+        readTime: String(generated?.landingData?.readTime || `${slides.length} ${slides.length === 1 ? "slide" : "slides"}`),
         audience: String(generated?.landingData?.audience || ""),
         takeaways: Array.isArray(generated?.landingData?.takeaways)
           ? generated.landingData.takeaways.map(String)

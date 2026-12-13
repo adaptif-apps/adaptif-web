@@ -61,7 +61,11 @@ export type SlideUiMockupArchetype =
   | "prompt-workbench"
   | "table-dashboard"
   | "creative-spaces"
-  | "video-storyboard";
+  | "video-storyboard"
+  | "terminal-cli"
+  | "flow-canvas"
+  | "agent-trace"
+  | "code-artifact";
 
 export interface SlideUiMockupItem {
   label: string;
@@ -88,7 +92,11 @@ export const SLIDE_UI_MOCKUP_ARCHETYPES: readonly SlideUiMockupArchetype[] = [
   "prompt-workbench",
   "table-dashboard",
   "creative-spaces",
-  "video-storyboard"
+  "video-storyboard",
+  "terminal-cli",
+  "flow-canvas",
+  "agent-trace",
+  "code-artifact"
 ] as const;
 
 export const SLIDE_THREE_OVERRIDES: readonly SlideThreeOverride[] = [
@@ -132,6 +140,34 @@ export const SLIDE_SLOT_TYPES: readonly SlideSlotType[] = [
   "radar"
 ] as const;
 
+export type SlideBlockType = SlideSlotType | "ui";
+
+export const SLIDE_BLOCK_TYPES: readonly SlideBlockType[] = [
+  "prose",
+  "hairline-list",
+  "kpi",
+  "checklist",
+  "prompt-box",
+  "ui",
+  "image",
+  "chart",
+  "funnel",
+  "radar",
+  "venn"
+] as const;
+
+export interface SlideBlock {
+  type: SlideBlockType;
+  surface?: "dark" | "light";
+  title?: string;
+  body?: string;
+  bullets?: string[];
+  callout?: string;
+  image?: string;
+  imagePlaceholder?: string;
+  uiMockup?: SlideUiMockup;
+}
+
 export interface AcademySlide {
   id: string;
   layout: SlideLayout;
@@ -140,6 +176,8 @@ export interface AcademySlide {
   threeSeed?: string;
   leftSlot?: SlideSlotType;
   rightSlot?: SlideSlotType;
+  blockMode?: "1-block" | "2-blocks";
+  blocks?: SlideBlock[];
   eyebrow: string;
   title: string;
   body: string;
@@ -370,6 +408,8 @@ export interface AcademyLandingData {
   heroSignal2?: string;
   heroGallery?: { label: string; image: string }[];
   upsell?: UpsellConfig;
+  titleEs?: string;
+  slidesEs?: AcademySlide[];
 }
 
 export interface AcademyItem {
@@ -827,9 +867,20 @@ function mapItem(row: Record<string, any>): AcademyItem {
             label: String(g?.label ?? "VIEW"),
             image: String(g?.image ?? "")
           }))
-        : undefined
+        : undefined,
+      titleEs: typeof landingRaw.titleEs === "string" ? landingRaw.titleEs : undefined,
+      slidesEs: Array.isArray(landingRaw.slidesEs) ? normalizeSlidesArray(landingRaw.slidesEs) : undefined
     },
-    slides: slidesRaw.map((s: any, idx: number) => ({
+    slides: normalizeSlidesArray(slidesRaw),
+    sortOrder: Number(row.sort_order ?? 0),
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString()
+  };
+}
+
+function normalizeSlidesArray(raw: unknown): AcademySlide[] {
+  const slidesRaw = Array.isArray(raw) ? raw : [];
+  return slidesRaw.map((s: any, idx: number) => ({
       id: String(s?.id ?? `slide-${idx + 1}`),
       layout: ((SLIDE_LAYOUTS as readonly string[]).includes(s?.layout)
         ? s.layout
@@ -878,12 +929,48 @@ function mapItem(row: Record<string, any>): AcademyItem {
             }
           : undefined,
       callout: s?.callout ? String(s.callout) : undefined,
-      narrationCue: s?.narrationCue ? String(s.narrationCue) : undefined
-    })),
-    sortOrder: Number(row.sort_order ?? 0),
-    createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
-    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString()
-  };
+      narrationCue: s?.narrationCue ? String(s.narrationCue) : undefined,
+      blockMode:
+        s?.blockMode === "1-block" || s?.blockMode === "2-blocks"
+          ? (s.blockMode as "1-block" | "2-blocks")
+          : undefined,
+      blocks: Array.isArray(s?.blocks)
+        ? s.blocks.slice(0, 2).map((b: any) => ({
+            type: (SLIDE_BLOCK_TYPES as readonly string[]).includes(b?.type)
+              ? (b.type as SlideBlockType)
+              : "prose",
+            surface: b?.surface === "light" || b?.surface === "dark" ? b.surface : undefined,
+            title: b?.title !== undefined ? String(b.title) : undefined,
+            body: b?.body !== undefined ? String(b.body) : undefined,
+            bullets: Array.isArray(b?.bullets) ? b.bullets.map(String) : undefined,
+            callout: b?.callout !== undefined ? String(b.callout) : undefined,
+            image: b?.image ? String(b.image) : undefined,
+            imagePlaceholder: b?.imagePlaceholder ? String(b.imagePlaceholder) : undefined,
+            uiMockup:
+              b?.uiMockup &&
+              typeof b.uiMockup === "object" &&
+              (SLIDE_UI_MOCKUP_ARCHETYPES as readonly string[]).includes(String(b.uiMockup.archetype))
+                ? {
+                    archetype: b.uiMockup.archetype as SlideUiMockupArchetype,
+                    appTitle: String(b.uiMockup.appTitle ?? "Workspace"),
+                    activeNav: b.uiMockup.activeNav ? String(b.uiMockup.activeNav) : undefined,
+                    navItems: Array.isArray(b.uiMockup.navItems) ? b.uiMockup.navItems.map(String).slice(0, 5) : undefined,
+                    spotlightLabel: b.uiMockup.spotlightLabel ? String(b.uiMockup.spotlightLabel) : undefined,
+                    items: Array.isArray(b.uiMockup.items)
+                      ? b.uiMockup.items.slice(0, 5).map((it: any) => ({
+                          label: String(it?.label ?? ""),
+                          value: it?.value !== undefined ? String(it.value) : undefined,
+                          hint: it?.hint ? String(it.hint) : undefined,
+                          badge: it?.badge ? String(it.badge) : undefined,
+                          enabled: typeof it?.enabled === "boolean" ? it.enabled : undefined,
+                          highlight: Boolean(it?.highlight)
+                        }))
+                      : []
+                  }
+                : undefined
+          }))
+        : undefined
+    }));
 }
 
 export function slugify(input: string): string {

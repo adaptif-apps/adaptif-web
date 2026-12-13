@@ -16,34 +16,117 @@ function cleanSnippet(raw: string, maxLen = 46): string {
 }
 
 export function synthesizeUiMockupFromSlide(
-  slide: Pick<AcademySlide, "eyebrow" | "title" | "body" | "bullets" | "imagePlaceholder" | "uiMockup">
+  slide: Pick<AcademySlide, "eyebrow" | "title" | "body" | "bullets" | "imagePlaceholder" | "uiMockup">,
+  forcedArchetype?: SlideUiMockupArchetype
 ): SlideUiMockup {
-  if (slide.uiMockup && Array.isArray(slide.uiMockup.items) && slide.uiMockup.items.length > 0) {
+  if (!forcedArchetype && slide.uiMockup && Array.isArray(slide.uiMockup.items) && slide.uiMockup.items.length > 0) {
     return slide.uiMockup;
   }
 
   const text = `${slide.eyebrow || ""} ${slide.title || ""} ${slide.body || ""} ${slide.imagePlaceholder || ""} ${(slide.bullets || []).join(" ")}`.toLowerCase();
-  const bullets = Array.isArray(slide.bullets) ? slide.bullets : [];
+  const rawBullets = Array.isArray(slide.bullets) ? slide.bullets : [];
+  const bullets = rawBullets.filter((b) => {
+    const trimmed = String(b || "").trim();
+    return trimmed.length > 3 && !/^\d+\.?$/.test(trimmed);
+  });
 
-  let archetype: SlideUiMockupArchetype = "creative-spaces";
-  if (/\b(storyboard|30-second|sequence|hook.*cta|scene|capcut|premiere|editing|cut|b-roll|voiceover|waveform)\b/i.test(text)) {
-    archetype = "video-storyboard";
-  } else if (/\b(magnific|higgsfield|spaces|upscale|mystic|character|lora|avatar|frame|lip-sync|video|render|image|seed|lens|camera|motion)\b/i.test(text)) {
-    archetype = "creative-spaces";
-  } else if (/\b(setting|settings|capabilit|toggle|enable|disable|config|preference|privacy|permission|account|billing)\b/i.test(text)) {
-    archetype = "settings-panel";
-  } else if (/\b(n8n|make|zapier|webhook|trigger|automation|node|api|pipeline|workflow)\b/i.test(text)) {
-    archetype = "node-workflow";
-  } else if (/\b(system prompt|workbench|playground|temperature|max tokens|json|schema|formula|code|script)\b/i.test(text)) {
-    archetype = "prompt-workbench";
-  } else if (/\b(ads manager|roas|ctr|cpa|campaign|table|analytics|dashboard|comparison|matrix|benchmark)\b/i.test(text)) {
-    archetype = "table-dashboard";
-  } else if (/\b(claude|chatgpt|artifact|project|conversation|chat|assistant|knowledge)\b/i.test(text)) {
-    archetype = "chat-workspace";
+  let archetype: SlideUiMockupArchetype = forcedArchetype || "creative-spaces";
+  if (!forcedArchetype) {
+    if (/\b(terminal|cli|bash|zsh|shell|npm|npx|git|claude\s*code|command\s*line|install|env|environment|setup|sdk)\b/i.test(text)) {
+      archetype = "terminal-cli";
+    } else if (/\b(n8n|make|zapier|langgraph|flow\s*graph|node\s*graph|branch|router|webhook.*node|trigger.*action|multi-step|orchestrat)\b/i.test(text)) {
+      archetype = "flow-canvas";
+    } else if (/\b(agent|tool\s*call|reasoning|trace|mcp|memory|subagent|autonomous|loop|eval)\b/i.test(text)) {
+      archetype = "agent-trace";
+    } else if (/\b(code|typescript|python|json|schema|artifact|diff|snippet|component|api\s*response)\b/i.test(text)) {
+      archetype = "code-artifact";
+    } else if (/\b(storyboard|30-second|sequence|hook.*cta|scene|capcut|premiere|editing|cut|b-roll|voiceover|waveform)\b/i.test(text)) {
+      archetype = "video-storyboard";
+    } else if (/\b(magnific|higgsfield|spaces|upscale|mystic|character|lora|avatar|frame|lip-sync|video|render|image|seed|lens|camera|motion)\b/i.test(text)) {
+      archetype = "creative-spaces";
+    } else if (/\b(setting|settings|capabilit|toggle|enable|disable|config|preference|privacy|permission|account|billing)\b/i.test(text)) {
+      archetype = "settings-panel";
+    } else if (/\b(webhook|trigger|automation|node|api|pipeline|workflow)\b/i.test(text)) {
+      archetype = "node-workflow";
+    } else if (/\b(system prompt|workbench|playground|temperature|max tokens|formula|script)\b/i.test(text)) {
+      archetype = "prompt-workbench";
+    } else if (/\b(ads manager|roas|ctr|cpa|campaign|table|analytics|dashboard|comparison|matrix|benchmark)\b/i.test(text)) {
+      archetype = "table-dashboard";
+    } else if (/\b(claude|chatgpt|project|conversation|chat|assistant|knowledge)\b/i.test(text)) {
+      archetype = "chat-workspace";
+    }
   }
 
   const titleShort = cleanSnippet(slide.title || "Workflow Step", 34);
   const hintShort = cleanSnippet(slide.imagePlaceholder || slide.body || "", 58);
+
+  if (archetype === "terminal-cli") {
+    const isClaude = /\bclaude\b/i.test(text);
+    const hasMcp = /\bmcp\b/i.test(text);
+    return {
+      archetype,
+      appTitle: isClaude ? "zsh · claude-code" : "zsh · workspace-cli",
+      spotlightLabel: "CLI Session",
+      items: [
+        {
+          label: "$",
+          value: isClaude ? "claude --init ./adaptif-workspace" : "npx adaptif-cli init ./workspace",
+          badge: "CMD"
+        },
+        {
+          label: "✓",
+          value: hasMcp ? "MCP servers & local config verified" : "Runtime & environment checks passed",
+          badge: "OK",
+          highlight: true
+        },
+        {
+          label: "→",
+          value: hintShort || "Ready for structured AI execution",
+          badge: "READY"
+        }
+      ]
+    };
+  }
+
+  if (archetype === "flow-canvas") {
+    return {
+      archetype,
+      appTitle: "Flow Canvas · Orchestrator",
+      spotlightLabel: "4-Node Graph",
+      items: [
+        { label: "Webhook Trigger", hint: cleanSnippet(bullets[0] || "POST /events", 24), badge: "Trigger" },
+        { label: "LLM Router", hint: cleanSnippet(bullets[1] || "Classify & extract", 24), badge: "Claude", highlight: true },
+        { label: "Tool / API", hint: cleanSnippet(bullets[2] || "CRM + Vector DB", 24), badge: "Action" },
+        { label: "Structured Output", hint: cleanSnippet(bullets[3] || "Deliver & notify", 24), badge: "Output" }
+      ]
+    };
+  }
+
+  if (archetype === "agent-trace") {
+    return {
+      archetype,
+      appTitle: "Agent Trace · Tool Execution",
+      spotlightLabel: "Live Trace",
+      items: [
+        { label: "USER", value: cleanSnippet(bullets[0] || titleShort, 44), badge: "Prompt" },
+        { label: "TOOL CALL", value: cleanSnippet(bullets[1] || "mcp.execute_workflow({ mode: 'auto' })", 44), badge: "240ms", highlight: true },
+        { label: "RESULT", value: cleanSnippet(bullets[2] || hintShort || "Verified JSON payload returned", 44), badge: "200 OK" }
+      ]
+    };
+  }
+
+  if (archetype === "code-artifact") {
+    return {
+      archetype,
+      appTitle: "workflow.ts · Artifact",
+      spotlightLabel: "Preview Ready",
+      items: [
+        { label: "01", value: cleanSnippet(bullets[0] || "const agent = createPipeline({ model: 'claude' });", 46) },
+        { label: "02", value: cleanSnippet(bullets[1] || "const result = await agent.run(context);", 46), highlight: true },
+        { label: "03", value: cleanSnippet(bullets[2] || "return { status: 'verified', data: result };", 46) }
+      ]
+    };
+  }
 
   if (archetype === "settings-panel") {
     const isClaude = /\bclaude|anthropic\b/i.test(text);
@@ -357,6 +440,86 @@ export function renderUiMockupHtml(mockup: SlideUiMockup, caption?: string): str
         </div>
       </div>
     `;
+  } else if (mockup.archetype === "terminal-cli") {
+    const linesHtml = mockup.items
+      .slice(0, 4)
+      .map(
+        (it) => `
+      <div class="um-term-line${it.highlight ? " is-highlighted" : ""}">
+        <span class="um-term-sig">${esc(it.label || "$")}</span>
+        <code class="um-term-cmd">${esc(it.value || it.hint || "")}</code>
+        ${it.badge ? `<span class="um-val-pill">${esc(it.badge)}</span>` : ""}
+      </div>
+    `
+      )
+      .join("");
+    body = `
+      <div class="um-terminal-body">
+        <div class="um-term-bar" aria-hidden="true">
+          <span class="um-term-dot is-r"></span>
+          <span class="um-term-dot is-y"></span>
+          <span class="um-term-dot is-g"></span>
+          <span class="um-term-path">~/adaptif-workspace</span>
+        </div>
+        <div class="um-term-lines">${linesHtml}</div>
+      </div>
+    `;
+  } else if (mockup.archetype === "flow-canvas") {
+    const nodes = mockup.items.slice(0, 4);
+    const cardsHtml = nodes
+      .map(
+        (it, i) => `
+      <div class="um-flow-node${it.highlight ? " is-highlighted" : ""}" data-node-idx="${i}">
+        <div class="um-flow-node-top">
+          <span class="um-flow-port is-in" aria-hidden="true"></span>
+          <span class="um-flow-badge">${esc(it.badge || `NODE ${i + 1}`)}</span>
+          <span class="um-flow-port is-out" aria-hidden="true"></span>
+        </div>
+        <div class="um-flow-title">${esc(it.label)}</div>
+        ${it.hint || it.value ? `<div class="um-flow-sub">${esc(it.hint || it.value)}</div>` : ""}
+      </div>
+    `
+      )
+      .join("");
+    body = `
+      <div class="um-flow-canvas">
+        <svg class="um-flow-wires" viewBox="0 0 400 180" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M 145 48 C 190 48, 210 48, 255 48" />
+          <path d="M 300 84 C 300 108, 100 92, 100 118" />
+          <path d="M 145 138 C 190 138, 210 138, 255 138" />
+        </svg>
+        <div class="um-flow-grid">${cardsHtml}</div>
+      </div>
+    `;
+  } else if (mockup.archetype === "agent-trace") {
+    const stepsHtml = mockup.items
+      .slice(0, 4)
+      .map(
+        (it) => `
+      <div class="um-trace-step${it.highlight ? " is-highlighted" : ""}">
+        <div class="um-trace-head">
+          <span class="um-trace-role">${esc(it.label)}</span>
+          ${it.badge ? `<span class="um-val-pill">${esc(it.badge)}</span>` : ""}
+        </div>
+        <div class="um-trace-val">${esc(it.value || it.hint || "")}</div>
+      </div>
+    `
+      )
+      .join("");
+    body = `<div class="um-trace-body">${stepsHtml}</div>`;
+  } else if (mockup.archetype === "code-artifact") {
+    const codeHtml = mockup.items
+      .slice(0, 5)
+      .map(
+        (it, i) => `
+      <div class="um-code-line${it.highlight ? " is-highlighted" : ""}">
+        <span class="um-code-num">${esc(it.label || `0${i + 1}`)}</span>
+        <code class="um-code-text">${esc(it.value || it.hint || "")}</code>
+      </div>
+    `
+      )
+      .join("");
+    body = `<div class="um-code-body">${codeHtml}</div>`;
   } else {
     // table-dashboard
     const rowsHtml = mockup.items

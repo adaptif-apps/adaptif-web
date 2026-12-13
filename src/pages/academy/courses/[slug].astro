@@ -906,8 +906,8 @@ const themePreset = item.landingData?.themePreset || "obsidian-editorial";
         </div>
         <div class="cf-edit-actions">
           <button type="button" class="cf-edit-btn-glass" id="cf-toggle-blocks">Funnel Blocks</button>
-          <a href="/studio-adaptif-9x4k" class="cf-edit-btn-glass">← Preferences</a>
-          <a href={`/academy/courses/${item.slug}`} class="cf-edit-btn-glass">Exit Edit Mode</a>
+          <a href="/course-builder?tab=course" class="cf-edit-btn-glass">← Course Builder</a>
+          <a href={`/academy/courses/${item.slug}?preview=1`} class="cf-edit-btn-glass">Preview Mode</a>
           <button type="button" class="cf-edit-btn-cyan" id="cf-save-front-edits">Save Changes</button>
         </div>
       </div>
@@ -944,8 +944,21 @@ const themePreset = item.landingData?.themePreset || "obsidian-editorial";
       />
     </>
   )}
+
+  {isPreview && !isEditMode && (
+    <div class="cf-edit-bar" id="cf-preview-bar">
+      <div class="cf-edit-status">
+        <span class="cf-edit-dot" style="background: #48c8ff; box-shadow: 0 0 10px #48c8ff;"></span>
+        <span>Preview Mode · {item.status === "published" ? "Published" : "Draft"}</span>
+      </div>
+      <div class="cf-edit-actions">
+        <a href="/course-builder?tab=course" class="cf-edit-btn-glass">← Course Builder</a>
+        <a href={`/academy/courses/${item.slug}?edit=1`} class="cf-edit-btn-cyan">Edit Mode</a>
+      </div>
+    </div>
+  )}
   <Footer />
-  <AcademyDraftBadge status={item.status} />
+  {!(isPreview || isEditMode) && <AcademyDraftBadge status={item.status} />}
 </Layout>
 
 <script>
@@ -2894,6 +2907,10 @@ const themePreset = item.landingData?.themePreset || "obsidian-editorial";
     backdrop-filter: blur(20px);
     border: 1px solid rgba(72, 200, 255, 0.42);
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+  }
+
+  #cf-edit-bar {
+    bottom: 68px;
   }
 
   .cf-edit-status {

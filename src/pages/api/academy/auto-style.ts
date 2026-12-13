@@ -7,7 +7,7 @@ import {
   type AcademySlide,
   type SlideLayout
 } from "../../../lib/academyDb";
-import { pickDefaultSurfaceMode } from "../../../lib/slideRenderer";
+import { deriveSlideBlocks, pickDefaultSurfaceMode } from "../../../lib/slideRenderer";
 
 export const prerender = false;
 
@@ -166,10 +166,47 @@ export const POST: APIRoute = async ({ request }) => {
 
     const updatedSlides: AcademySlide[] = currentSlides.map((s, idx) => {
       const nextLayout = nextLayouts![idx] || s.layout;
+      const nextSurface = pickDefaultSurfaceMode(nextLayout, idx, currentSlides.length);
+      const isSpecialSlide =
+        idx === 0 ||
+        idx === currentSlides.length - 1 ||
+        nextLayout === "cover" ||
+        nextLayout === "index" ||
+        nextLayout === "chapter" ||
+        nextLayout === "cta";
+
+      if (isSpecialSlide) {
+        const cleaned = { ...s, layout: nextLayout, surfaceMode: nextSurface };
+        delete cleaned.blockMode;
+        delete cleaned.blocks;
+        return cleaned;
+      }
+
+      const derived = deriveSlideBlocks({
+        ...s,
+        layout: nextLayout,
+        surfaceMode: nextSurface,
+        blockMode: undefined,
+        blocks: undefined
+      });
+      const mergedBlocks = derived.blocks.map((blk, bIdx) => {
+        const existingBlk = Array.isArray(s.blocks) ? s.blocks[bIdx] : undefined;
+        return {
+          ...blk,
+          ...(existingBlk?.title !== undefined ? { title: existingBlk.title } : {}),
+          ...(existingBlk?.body !== undefined ? { body: existingBlk.body } : {}),
+          ...(Array.isArray(existingBlk?.bullets) ? { bullets: existingBlk.bullets } : {}),
+          ...(existingBlk?.callout !== undefined ? { callout: existingBlk.callout } : {}),
+          ...(existingBlk?.uiMockup ? { uiMockup: existingBlk.uiMockup } : {})
+        };
+      });
+
       return {
         ...s,
         layout: nextLayout,
-        surfaceMode: pickDefaultSurfaceMode(nextLayout, idx, currentSlides.length)
+        surfaceMode: nextSurface,
+        blockMode: derived.mode,
+        blocks: mergedBlocks
       };
     });
 

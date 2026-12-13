@@ -1,4 +1,148 @@
-import type { AcademySlide, SlideLayout, SlideSlotType, SlideSurfaceMode, SlideThreeOverride } from "./academyDb";
+import type {
+  AcademySlide,
+  SlideBlock,
+  SlideBlockType,
+  SlideLayout,
+  SlideSlotType,
+  SlideSurfaceMode,
+  SlideThreeOverride,
+  SlideUiMockupArchetype
+} from "./academyDb";
+import { renderUiMockupHtml, synthesizeUiMockupFromSlide } from "./uiMockupRenderer";
+
+export const SLIDE_BLOCK_OPTIONS: { value: SlideBlockType; label: string }[] = [
+  { value: "prose", label: "Prose" },
+  { value: "hairline-list", label: "List" },
+  { value: "kpi", label: "KPI Hero" },
+  { value: "checklist", label: "Checklist" },
+  { value: "prompt-box", label: "Prompt" },
+  { value: "ui", label: "UI Graphic" },
+  { value: "image", label: "Image" },
+  { value: "chart", label: "Chart" },
+  { value: "funnel", label: "Funnel" },
+  { value: "radar", label: "Radar" },
+  { value: "venn", label: "Venn" }
+];
+
+export function deriveSlideBlocks(slide: AcademySlide): { mode: "1-block" | "2-blocks"; blocks: SlideBlock[] } {
+  const modeFromSurface = slide.surfaceMode || "dark";
+  const defaultLeftSurface: "dark" | "light" =
+    modeFromSurface === "light" || modeFromSurface === "split-light-dark" ? "light" : "dark";
+  const defaultRightSurface: "dark" | "light" =
+    modeFromSurface === "light" || modeFromSurface === "split-dark-light" ? "light" : "dark";
+
+  if (Array.isArray(slide.blocks) && slide.blocks.length > 0) {
+    const mode: "1-block" | "2-blocks" =
+      slide.blockMode === "2-blocks" || (slide.blockMode !== "1-block" && slide.blocks.length >= 2)
+        ? "2-blocks"
+        : "1-block";
+    const b0: SlideBlock = {
+      surface: defaultLeftSurface,
+      title: slide.title,
+      body: slide.body,
+      bullets: slide.bullets,
+      callout: slide.callout,
+      ...slide.blocks[0]
+    };
+    if (mode === "1-block") return { mode, blocks: [b0] };
+    const b1: SlideBlock = slide.blocks[1]
+      ? { surface: defaultRightSurface, ...slide.blocks[1] }
+      : {
+          type: slide.image ? "image" : "ui",
+          surface: defaultRightSurface,
+          image: slide.image,
+          imagePlaceholder: slide.imagePlaceholder,
+          uiMockup: slide.uiMockup
+        };
+    return { mode, blocks: [b0, b1] };
+  }
+
+  if (slide.leftSlot && slide.rightSlot) {
+    return {
+      mode: "2-blocks",
+      blocks: [
+        {
+          type: slide.leftSlot,
+          surface: defaultLeftSurface,
+          title: slide.title,
+          body: slide.body,
+          bullets: slide.bullets,
+          callout: slide.callout
+        },
+        {
+          type: slide.rightSlot === "image" && !slide.image ? "ui" : slide.rightSlot,
+          surface: defaultRightSurface,
+          bullets: slide.bullets,
+          image: slide.image,
+          imagePlaceholder: slide.imagePlaceholder,
+          uiMockup: slide.uiMockup
+        }
+      ]
+    };
+  }
+
+  if (slide.layout === "split" || slide.image || slide.imagePlaceholder || slide.uiMockup) {
+    return {
+      mode: "2-blocks",
+      blocks: [
+        {
+          type: "prose",
+          surface: defaultLeftSurface,
+          title: slide.title,
+          body: slide.body,
+          bullets: slide.bullets,
+          callout: slide.callout
+        },
+        {
+          type: slide.image ? "image" : slide.uiMockup || slide.imagePlaceholder ? "ui" : "hairline-list",
+          surface: defaultRightSurface,
+          bullets: slide.bullets,
+          image: slide.image,
+          imagePlaceholder: slide.imagePlaceholder,
+          uiMockup: slide.uiMockup
+        }
+      ]
+    };
+  }
+
+  const singleType: SlideBlockType =
+    slide.layout === "chart" || slide.layout === "funnel" || slide.layout === "radar" || slide.layout === "venn" || slide.layout === "checklist"
+      ? slide.layout
+      : slide.layout === "stat-hero"
+        ? "kpi"
+        : slide.layout === "prompt-recipe"
+          ? "prompt-box"
+          : "prose";
+
+  return {
+    mode: "1-block",
+    blocks: [
+      {
+        type: singleType,
+        surface: defaultLeftSurface,
+        title: slide.title,
+        body: slide.body,
+        bullets: slide.bullets,
+        callout: slide.callout
+      }
+    ]
+  };
+}
+
+export const SLIDE_UI_MOCKUP_OPTIONS: { value: SlideUiMockupArchetype | "auto"; label: string }[] = [
+  { value: "auto", label: "Auto" },
+  { value: "terminal-cli", label: "Terminal CLI" },
+  { value: "flow-canvas", label: "Flow Canvas" },
+  { value: "agent-trace", label: "Agent Trace" },
+  { value: "code-artifact", label: "Code Artifact" },
+  { value: "settings-panel", label: "Settings Panel" },
+  { value: "chat-workspace", label: "Chat Workspace" },
+  { value: "node-workflow", label: "Node Workflow" },
+  { value: "prompt-workbench", label: "Prompt Workbench" },
+  { value: "table-dashboard", label: "Table Dashboard" },
+  { value: "creative-spaces", label: "Creative Spaces" },
+  { value: "video-storyboard", label: "Video Storyboard" }
+];
 
 export const SLIDE_THREE_BG_OPTIONS: { value: SlideThreeOverride; label: string }[] = [
   { value: "auto", label: "Auto" },
@@ -176,6 +320,13 @@ export function pickDefaultSurfaceMode(
   return "dark";
 }
 
+function filterGraphicBullets(bullets: string[]): string[] {
+  return bullets.filter((b) => {
+    const t = String(b || "").trim();
+    return t.length > 3 && !/^\d+\.?$/.test(t);
+  });
+}
+
 function renderSvgChartMarkup(bullets: string[]): string {
   const fallback = [
     "Week 1 (Static): 1.4x",
@@ -183,7 +334,8 @@ function renderSvgChartMarkup(bullets: string[]): string {
     "Week 3 (Hook Lab): 2.9x",
     "Week 4 (AI Scale): 3.4x"
   ];
-  const rawItems = (bullets.length > 0 ? bullets : fallback).slice(0, 6);
+  const cleanBullets = filterGraphicBullets(bullets);
+  const rawItems = (cleanBullets.length > 0 ? cleanBullets : fallback).slice(0, 6);
   const parsed = rawItems.map((raw, i) => {
     const str = String(raw ?? "");
     const colonIdx = str.lastIndexOf(":");
@@ -220,7 +372,8 @@ function renderSvgFunnelMarkup(bullets: string[]): string {
     "Lead Capture: 1.9%",
     "Paid Conversion: 0.8%"
   ];
-  const rawItems = (bullets.length > 0 ? bullets : fallback).slice(0, 5);
+  const cleanBullets = filterGraphicBullets(bullets);
+  const rawItems = (cleanBullets.length > 0 ? cleanBullets : fallback).slice(0, 5);
   const parsed = rawItems.map((raw) => {
     const str = String(raw ?? "");
     const colonIdx = str.lastIndexOf(":");
@@ -267,7 +420,8 @@ function renderSvgRadarMarkup(bullets: string[]): string {
     "Audio Sync: 78",
     "CTA Clarity: 95"
   ];
-  const rawItems = (bullets.length >= 3 ? bullets : fallback).slice(0, 6);
+  const cleanBullets = filterGraphicBullets(bullets);
+  const rawItems = (cleanBullets.length >= 3 ? cleanBullets : fallback).slice(0, 6);
   const parsed = rawItems.map((raw, i) => {
     const str = String(raw ?? "");
     const colonIdx = str.lastIndexOf(":");
@@ -345,20 +499,34 @@ function renderModularSlot(
   if (slotType === "kpi") {
     const rawEyebrow = String(slide.eyebrow || "").trim();
     const firstWord = String(slide.title || "").trim().split(/\s+/)[0] || "";
+    const contextText = `${slide.callout || ""} ${slide.body || ""}`;
+    const metricRegex = /([0-9]+(?:\.[0-9]+)?[%xX+]|10x|\$[0-9,.]+[kKmM]?)/;
     const metricMatch =
-      rawEyebrow.match(/([0-9]+(?:\.[0-9]+)?[%xX+]|10x|\$[0-9,.]+[kKmM]?)/) ||
-      firstWord.match(/([0-9]+(?:\.[0-9]+)?[%xX+]|10x|\$[0-9,.]+[kKmM]?)/);
-    const metricDisplay = metricMatch ? metricMatch[1] : rawEyebrow || "3.4x";
-    return `<div class="stat-kpi">${esc(metricDisplay)}</div><h2 class="slide-title"${titleEd}>${titleHtml}</h2>${bodyHtml}${calloutHtml}`;
+      rawEyebrow.match(metricRegex) ||
+      firstWord.match(metricRegex) ||
+      contextText.match(metricRegex);
+    const metricDisplay = metricMatch ? metricMatch[1] : "3.4x";
+    const resolvedTitleHtml = titleHtml || renderHighlightedTitle(slide.callout ? "Key Impact" : "Performance Lift");
+    const resolvedBodyHtml = bodyHtml || (slide.callout ? `<p class="slide-body">${esc(slide.callout)}</p>` : "");
+    return `<div class="stat-kpi">${esc(metricDisplay)}</div><h2 class="slide-title"${titleEd}>${resolvedTitleHtml}</h2>${resolvedBodyHtml}${titleHtml ? calloutHtml : ""}`;
   }
 
   if (slotType === "hairline-list") {
     const rows = (bullets.length > 0 ? bullets : ["Key insight", "Execution rule", "Measurable outcome"]).slice(0, 5);
     return `<div class="bullet-rows">${rows
-      .map(
-        (b, bIdx) =>
-          `<div class="bullet-row"><span class="bullet-row-num">0${bIdx + 1}</span><p class="bullet-row-text"${edAttrs(isEditMode, idx, "bullet", bIdx)}>${esc(b)}</p></div>`
-      )
+      .map((b, bIdx) => {
+        const raw = String(b ?? "");
+        let rowHtml = renderInlineRichHtml(raw);
+        if (!/<(?:b|strong|i|em|u|s|code|mark|span)\b/i.test(raw)) {
+          const colonIdx = raw.indexOf(":");
+          if (colonIdx > 0 && colonIdx <= 28) {
+            const lead = raw.slice(0, colonIdx).trim();
+            const rest = raw.slice(colonIdx + 1).trim();
+            rowHtml = `<strong class="bullet-row-lead">${esc(lead)}:</strong> ${esc(rest)}`;
+          }
+        }
+        return `<div class="bullet-row"><span class="bullet-row-num">0${bIdx + 1}</span><p class="bullet-row-text"${edAttrs(isEditMode, idx, "bullet", bIdx)}>${rowHtml}</p></div>`;
+      })
       .join("")}</div>`;
   }
 
@@ -412,6 +580,9 @@ function renderModularSlot(
   }
 
   // Default: "prose"
+  if (!titleHtml && !bodyHtml && !calloutHtml) {
+    return `<h2 class="slide-title"${titleEd}>${renderHighlightedTitle("Key Takeaway")}</h2><p class="slide-body">Add concise supporting copy or switch this block type in the inspector.</p>`;
+  }
   return `<h2 class="slide-title"${titleEd}>${titleHtml}</h2>${bodyHtml}${calloutHtml}`;
 }
 
@@ -423,9 +594,47 @@ function esc(val: unknown): string {
     .replace(/"/g, "&quot;");
 }
 
+function sanitizeInlineSlideHtml(raw: string): string {
+  // Allow only safe inline formatting tags used by the slide rich-text bubble
+  return raw
+    .replace(/<(?!\/?(?:b|strong|i|em|u|s|code|mark|span)\b)[^>]*>/gi, "")
+    .replace(/<(mark|span)\b([^>]*)>/gi, (_m, tag: string, attrs: string) => {
+      const clsMatch = attrs.match(/\bclass\s*=\s*["']([^"']*)["']/i);
+      const styleMatch = attrs.match(/\bstyle\s*=\s*["']([^"']*)["']/i);
+      const kept: string[] = [];
+      if (clsMatch) {
+        const safeCls = clsMatch[1]
+          .split(/\s+/)
+          .filter((c) => c === "title-highlight" || c === "slide-hl-mark" || c === "slide-inline-code")
+          .join(" ");
+        if (safeCls) kept.push(`class="${safeCls}"`);
+      }
+      if (styleMatch) {
+        const colorMatch = styleMatch[1].match(/color\s*:\s*([^;]+)/i);
+        if (colorMatch) {
+          const c = colorMatch[1].replace(/[^#a-zA-Z0-9(),.\s%-]/g, "").trim();
+          if (c) kept.push(`style="color:${c}"`);
+        }
+      }
+      return `<${tag.toLowerCase()}${kept.length ? " " + kept.join(" ") : ""}>`;
+    })
+    .replace(/<(b|strong|i|em|u|s|code)\b[^>]*>/gi, (_m, tag: string) => `<${tag.toLowerCase()}>`);
+}
+
+function renderInlineRichHtml(val: unknown): string {
+  const str = String(val ?? "");
+  if (/<(?:b|strong|i|em|u|s|code|mark|span)\b/i.test(str)) {
+    return sanitizeInlineSlideHtml(str);
+  }
+  return esc(str);
+}
+
 function renderHighlightedTitle(title: unknown): string {
   const text = String(title ?? "").trim();
   if (!text) return "";
+  if (/<(?:b|strong|i|em|u|s|code|mark|span)\b/i.test(text)) {
+    return sanitizeInlineSlideHtml(text);
+  }
   const words = text.split(/\s+/);
   if (words.length === 1) {
     return `<span class="title-highlight">${esc(words[0])}</span>`;
@@ -518,11 +727,15 @@ export function renderSplitRightMarkup(slide: AcademySlide, idx: number, isEditM
       : "";
     return `<div class="split-img-box"${isEditMode ? ` data-drop-slide-img="${idx}"` : ""}><img src="${esc(slide.image)}" alt="${esc(slide.title)}" class="split-img" />${uploadBtn}</div>`;
   }
-  if (!isEditMode) {
-    const label = (slide.imagePlaceholder || slide.captureInstruction || slide.title || "Visual Reference")
+  if (!isEditMode || slide.uiMockup) {
+    const mockup = synthesizeUiMockupFromSlide(slide);
+    const caption = (slide.imagePlaceholder || slide.captureInstruction || "")
       .replace(/^capture\s*required\s*:\s*/i, "")
       .trim();
-    return `<div class="split-img-placeholder is-public"><span class="split-placeholder-label">${esc(label)}</span></div>`;
+    const uploadBtn = isEditMode
+      ? `<button type="button" class="asv-img-upload-pill" data-upload-slide-img="${idx}">Upload Screenshot</button>`
+      : "";
+    return `<div class="split-mockup-wrap"${isEditMode ? ` data-drop-slide-img="${idx}"` : ""}>${renderUiMockupHtml(mockup, caption)}${uploadBtn}</div>`;
   }
   const briefHtml = renderCaptureBriefCard(slide, idx, true);
   return `<div class="split-mockup-wrap is-edit-dropzone" data-drop-slide-img="${idx}">${briefHtml}</div>`;
@@ -582,10 +795,65 @@ export function renderSlideContentHtml(
     return `<div class="slide-chapter-wrap"><div class="chapter-outline-num" aria-hidden="true">${esc(chapterNum)}</div><div class="chapter-main"><div class="chapter-dot-row"><span class="chapter-dot" aria-hidden="true"></span><span class="chapter-kicker">Section ${esc(chapterNum)}</span></div><h2 class="slide-title is-chapter"${titleEd}>${titleHtml}</h2>${bodyHtml}</div>${topicsHtml}</div>`;
   }
 
-  if (slide.layout === "index") {
+  const isTocSlide =
+    slide.layout === "index" ||
+    (slide.layout !== "cover" &&
+      slide.layout !== "cta" &&
+      /\b(table of contents|course architecture|syllabus|curriculum)\b/i.test(`${slide.eyebrow || ""} ${slide.title || ""}`));
+
+  if (isTocSlide) {
     type IndexEntry = { title: string; pageLabel: string; targetIdx: number | null; bulletIdx: number | null };
     let entries: IndexEntry[] = [];
-    if (Array.isArray(allSlides) && allSlides.length > 1) {
+    const findMatchingSlideIdx = (entryText: string, entryPos: number): number | null => {
+      if (!Array.isArray(allSlides) || allSlides.length <= 1) return null;
+      const cleaned = entryText.replace(/^\d+[.)\s-]+/, "").trim();
+      const words = cleaned
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 4);
+      let bestIdx: number | null = null;
+      let bestScore = 0;
+      allSlides.forEach((candidate, cIdx) => {
+        if (cIdx === idx || candidate.layout === "cover" || candidate.layout === "index") return;
+        const hay = `${candidate.eyebrow || ""} ${candidate.title || ""} ${candidate.body || ""}`.toLowerCase();
+        let score = candidate.layout === "chapter" ? 1 : 0;
+        for (const w of words) {
+          if (hay.includes(w)) score += 2;
+        }
+        if (score > bestScore && score >= 2) {
+          bestScore = score;
+          bestIdx = cIdx;
+        }
+      });
+      if (bestIdx !== null) return bestIdx;
+      const chapters = allSlides
+        .map((s, sIdx) => ({ s, sIdx }))
+        .filter(({ s, sIdx }) => sIdx !== idx && s.layout === "chapter");
+      if (chapters[entryPos]) return chapters[entryPos].sIdx;
+      const nonSpecial = allSlides
+        .map((s, sIdx) => ({ s, sIdx }))
+        .filter(({ s, sIdx }) => sIdx !== idx && s.layout !== "cover" && s.layout !== "index");
+      if (nonSpecial.length > 0) {
+        const mapped = Math.min(nonSpecial.length - 1, Math.round((entryPos / Math.max(1, bullets.length - 1)) * (nonSpecial.length - 1)));
+        return nonSpecial[mapped]?.sIdx ?? null;
+      }
+      return null;
+    };
+
+    if (bullets.length > 0) {
+      entries = bullets.slice(0, 10).map((b, bIdx) => {
+        const raw = String(b || "").trim();
+        const pipeIdx = raw.indexOf("|");
+        const cleanTitle = pipeIdx > 0 ? raw.slice(pipeIdx + 1).trim() : raw.replace(/^\d+[.)\s-]+/, "").trim();
+        const targetIdx = findMatchingSlideIdx(raw, bIdx);
+        return {
+          title: cleanTitle || raw,
+          pageLabel: targetIdx !== null ? `p.${String(targetIdx + 1).padStart(2, "0")}` : `0${bIdx + 1}`,
+          targetIdx,
+          bulletIdx: bIdx
+        };
+      });
+    } else if (Array.isArray(allSlides) && allSlides.length > 1) {
       const chapters = allSlides
         .map((s, sIdx) => ({ s, sIdx }))
         .filter(({ s, sIdx }) => sIdx !== idx && s.layout === "chapter");
@@ -648,6 +916,81 @@ export function renderSlideContentHtml(
       .join("");
 
     return `<div class="slide-index-wrap"><div class="index-left"><h2 class="slide-title"${titleEd}>${titleHtml}</h2>${bodyHtml}${calloutHtml}</div><div class="index-rows${isTwoCol ? " is-two-col" : ""}">${rowsHtml}</div></div>`;
+  }
+
+  // 1a. Modular 1-Block / 2-Block System (when blockMode or blocks[] is explicitly active)
+  if (slide.blockMode || (Array.isArray(slide.blocks) && slide.blocks.length > 0)) {
+    const { mode, blocks } = deriveSlideBlocks(slide);
+    const renderOneBlock = (blk: SlideBlock, bIdx: number) => {
+      const blkTitle = blk.title !== undefined ? blk.title : bIdx === 0 ? slide.title : "";
+      const blkBody = blk.body !== undefined ? blk.body : bIdx === 0 ? slide.body : "";
+      const blkBullets = Array.isArray(blk.bullets) ? blk.bullets : bIdx === 0 ? bullets : [];
+      const blkCallout = blk.callout !== undefined ? blk.callout : bIdx === 0 ? slide.callout : undefined;
+
+      const blkTitleEd = edAttrs(isEditMode, idx, bIdx === 0 ? "title" : `block-${bIdx}-title`);
+      const blkBodyEd = edAttrs(isEditMode, idx, bIdx === 0 ? "body" : `block-${bIdx}-body`);
+      const blkCalloutEd = edAttrs(isEditMode, idx, bIdx === 0 ? "callout" : `block-${bIdx}-callout`);
+      const blkTitleHtml = blkTitle ? renderHighlightedTitle(blkTitle) : "";
+      const blkBodyHtml = blkBody ? `<p class="slide-body"${blkBodyEd}>${renderInlineRichHtml(blkBody)}</p>` : "";
+      const blkCalloutHtml = blkCallout ? `<div class="slide-callout"${blkCalloutEd}>${renderInlineRichHtml(blkCallout)}</div>` : "";
+
+      const blockSlide: AcademySlide = {
+        ...slide,
+        title: blkTitle,
+        body: blkBody,
+        bullets: blkBullets,
+        callout: blkCallout,
+        image: blk.image ?? slide.image,
+        imagePlaceholder: blk.imagePlaceholder ?? slide.imagePlaceholder,
+        uiMockup: blk.uiMockup ?? slide.uiMockup
+      };
+
+      let inner = "";
+      if (blk.type === "ui") {
+        const uiContextSlide: AcademySlide = {
+          ...blockSlide,
+          title: blkTitle || slide.title,
+          body: blkBody || slide.body,
+          bullets: blkBullets.length > 0 ? blkBullets : bullets
+        };
+        const mockup = synthesizeUiMockupFromSlide(uiContextSlide);
+        const caption = (blockSlide.imagePlaceholder || blockSlide.captureInstruction || "")
+          .replace(/^capture\s*required\s*:\s*/i, "")
+          .trim();
+        const uploadBtn = isEditMode
+          ? `<button type="button" class="asv-img-upload-pill" data-upload-slide-img="${idx}">Upload Screenshot</button>`
+          : "";
+        inner = `<div class="split-mockup-wrap"${isEditMode ? ` data-drop-slide-img="${idx}"` : ""}>${renderUiMockupHtml(mockup, caption)}${uploadBtn}</div>`;
+      } else if (blk.type === "prose") {
+        const listHtml =
+          blkBullets.length > 0
+            ? `<ul class="slide-bullet-list">${blkBullets
+                .map((b, bi) => `<li${edAttrs(isEditMode, idx, bIdx === 0 ? "bullet" : `block-${bIdx}-bullet`, bi)}>${renderInlineRichHtml(b)}</li>`)
+                .join("")}</ul>`
+            : "";
+        inner = `${blkTitleHtml ? `<h2 class="slide-title"${blkTitleEd}>${blkTitleHtml}</h2>` : ""}${blkBodyHtml}${listHtml}${blkCalloutHtml}`;
+      } else {
+        inner = renderModularSlot(
+          blk.type as SlideSlotType,
+          blockSlide,
+          idx,
+          isEditMode,
+          blkTitleHtml,
+          blkTitleEd,
+          blkBodyHtml,
+          blkCalloutHtml,
+          blkBullets
+        );
+      }
+
+      const densityCls = mode === "1-block" ? "is-full" : "is-half";
+      const surf = blk.surface || "dark";
+      const splitSideCls = bIdx === 0 ? "is-block-a" : "is-block-b";
+      return `<div class="slide-block-slot ${densityCls} ${splitSideCls}" data-block-idx="${bIdx}" data-block-surface="${surf}">${inner}</div>`;
+    };
+
+    const gridCls = mode === "1-block" ? "is-one-block" : "is-two-blocks";
+    return `<div class="slide-blocks-grid ${gridCls}">${blocks.map((b, bIdx) => renderOneBlock(b, bIdx)).join("")}</div>`;
   }
 
   // 1b. Composable Modular 2-Column Slots (when AI or editor specifies leftSlot + rightSlot)

@@ -1,4 +1,7 @@
 ---
+import type { SlideUiMockup } from "../lib/academyDb";
+import { renderUiMockupHtml } from "../lib/uiMockupRenderer";
+
 const BG_PRESETS = [
   {
     key: "flow",
@@ -139,6 +142,67 @@ const UI_ARCHETYPES: { key: string; name: string; role: string; mockup: SlideUiM
         { label: "00:24–00:30", value: "Direct Response CTA", badge: "CTA" }
       ]
     }
+  },
+  {
+    key: "terminal-cli",
+    name: "Terminal CLI",
+    role: "Claude Code & Shell Setup",
+    mockup: {
+      archetype: "terminal-cli",
+      appTitle: "zsh · claude-code",
+      spotlightLabel: "CLI Session",
+      items: [
+        { label: "$", value: "claude --init-workspace ./automation", badge: "CMD" },
+        { label: "✓", value: "Environment & MCP tools verified", badge: "OK", highlight: true },
+        { label: "→", value: "Ready for autonomous execution", badge: "READY" }
+      ]
+    }
+  },
+  {
+    key: "flow-canvas",
+    name: "Flow Canvas",
+    role: "Connected Node Graph",
+    mockup: {
+      archetype: "flow-canvas",
+      appTitle: "Flow Canvas · Orchestrator",
+      spotlightLabel: "4-Node Graph",
+      items: [
+        { label: "Webhook Trigger", hint: "POST /events", badge: "Trigger" },
+        { label: "LLM Router", hint: "Classify & extract", badge: "Claude", highlight: true },
+        { label: "Tool / API", hint: "CRM + Vector DB", badge: "Action" },
+        { label: "Structured Output", hint: "Deliver & notify", badge: "Output" }
+      ]
+    }
+  },
+  {
+    key: "agent-trace",
+    name: "Agent Trace",
+    role: "LLM Reasoning & Tool Calls",
+    mockup: {
+      archetype: "agent-trace",
+      appTitle: "Agent Trace · Tool Execution",
+      spotlightLabel: "Live Trace",
+      items: [
+        { label: "USER", value: "Audit funnel conversion & fix bottlenecks", badge: "Prompt" },
+        { label: "TOOL CALL", value: "mcp.execute_workflow({ mode: 'auto' })", badge: "240ms", highlight: true },
+        { label: "RESULT", value: "Verified JSON payload returned", badge: "200 OK" }
+      ]
+    }
+  },
+  {
+    key: "code-artifact",
+    name: "Code Artifact",
+    role: "Live Snippet & Schema",
+    mockup: {
+      archetype: "code-artifact",
+      appTitle: "workflow.ts · Artifact",
+      spotlightLabel: "Preview Ready",
+      items: [
+        { label: "01", value: "const agent = createPipeline({ model: 'claude' });" },
+        { label: "02", value: "const result = await agent.run(context);", highlight: true },
+        { label: "03", value: "return { status: 'verified', data: result };" }
+      ]
+    }
   }
 ];
 ---
@@ -189,6 +253,35 @@ const UI_ARCHETYPES: { key: string; name: string; role: string; mockup: SlideUiM
             <button type="button" class="ag-inspect-btn" data-ag-inspect={bg.key} data-ag-name={bg.name}>
               Inspect
             </button>
+          </footer>
+        </article>
+      ))}
+    </div>
+  </div>
+
+  <div class="ag-section" id="ag-section-ui" style="margin-top: 36px;">
+    <div class="ag-section-head">
+      <div>
+        <span class="ag-eyebrow">PROCEDURAL UI LIBRARY</span>
+        <h2 class="ag-title">Slide UI Archetypes ({UI_ARCHETYPES.length})</h2>
+        <p class="ag-sub">Interactive, Adaptif-branded UI mockups automatically synthesized or manually selected per slide.</p>
+      </div>
+    </div>
+
+    <div class="ag-bg-grid">
+      {UI_ARCHETYPES.map((ui) => (
+        <article class="ag-bg-card ag-ui-card">
+          <div class="ag-ui-stage viewer-shell" style="min-height: 0; background: transparent; padding: 14px;">
+            <div set:html={renderUiMockupHtml(ui.mockup)} />
+          </div>
+          <footer class="ag-card-foot">
+            <div class="ag-card-meta">
+              <div class="ag-card-title-row">
+                <strong class="ag-card-name">{ui.name}</strong>
+                <span class="ag-pill">{ui.key}</span>
+              </div>
+              <span class="ag-card-desc">{ui.role}</span>
+            </div>
           </footer>
         </article>
       ))}

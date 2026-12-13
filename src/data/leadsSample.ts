@@ -1,6 +1,6 @@
 export type LeadEmailStatus = "verified" | "inferred" | "pending";
 export type LeadSource = "Job Board Signal" | "Web Scrape" | "CSV Import";
-export type LeadOutreachStatus = "new" | "contacted" | "replied" | "interested" | "bounced";
+export type LeadOutreachStatus = "new" | "contacted" | "called" | "replied" | "interested" | "bounced" | (string & {});
 
 export interface LeadItem {
   id: string;

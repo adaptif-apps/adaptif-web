@@ -16,6 +16,89 @@ export interface KlaviyoSyncSettings {
   minFitScore: number;
 }
 
+export interface WhatsAppOutreachConfig {
+  senderPhone: string;
+  defaultCountryCode: string;
+  businessName: string;
+  openMode: "wa_web" | "wa_app";
+}
+
+export interface PipelineTagItem {
+  value: string;
+  label: string;
+}
+
+export const DEFAULT_PIPELINE_STATUSES: PipelineTagItem[] = [
+  { value: "new", label: "New" },
+  { value: "contacted", label: "Contacted" },
+  { value: "called", label: "Called" },
+  { value: "replied", label: "Replied" },
+  { value: "interested", label: "Interested" },
+  { value: "bounced", label: "Bounced" },
+];
+
+export interface ScrapeEngineConfig {
+  blockedNoiseDomains: string[];
+  humanDelayMinMs: number;
+  humanDelayMaxMs: number;
+  safeDelayMinMs: number;
+  safeDelayMaxMs: number;
+  enableRemotive: boolean;
+  enableArbeitnow: boolean;
+  remotiveCategory: string;
+  enableSerperDorks: boolean;
+  enableHnFallback: boolean;
+  crawlPaths: string[];
+  crawlTimeoutMs: number;
+  enableDnsMxCheck: boolean;
+  fitWeightCompany: number;
+  fitWeightSignal: number;
+  fitWeightReachability: number;
+}
+
+export const DEFAULT_BLOCKED_NOISE_DOMAINS: string[] = [
+  "wikipedia.org",
+  "youtube.com",
+  "facebook.com",
+  "instagram.com",
+  "twitter.com",
+  "x.com",
+  "medium.com",
+  "reddit.com",
+  "quora.com",
+  "clutch.co",
+  "g2.com",
+  "capterra.com",
+  "glassdoor.com",
+  "indeed.com",
+  "yelp.com",
+  "forbes.com",
+  "techcrunch.com",
+  "github.com",
+  "ycombinator.com",
+  "remotive.com",
+  "arbeitnow.com",
+];
+
+export const DEFAULT_ENGINE_CONFIG: ScrapeEngineConfig = {
+  blockedNoiseDomains: DEFAULT_BLOCKED_NOISE_DOMAINS,
+  humanDelayMinMs: 800,
+  humanDelayMaxMs: 1600,
+  safeDelayMinMs: 1800,
+  safeDelayMaxMs: 3200,
+  enableRemotive: true,
+  enableArbeitnow: true,
+  remotiveCategory: "design",
+  enableSerperDorks: true,
+  enableHnFallback: true,
+  crawlPaths: ["/about", "/team", "/contact"],
+  crawlTimeoutMs: 3500,
+  enableDnsMxCheck: true,
+  fitWeightCompany: 35,
+  fitWeightSignal: 40,
+  fitWeightReachability: 25,
+};
+
 export interface ScrapeSettings {
   frequency: "daily" | "12h" | "manual";
   runHour: number;
@@ -29,8 +112,18 @@ export interface ScrapeSettings {
   roles: string[];
   signals: string[];
   sources: string[];
+  pipelineStatuses: PipelineTagItem[];
   klaviyoSync: KlaviyoSyncSettings;
+  whatsappConfig: WhatsAppOutreachConfig;
+  engineConfig: ScrapeEngineConfig;
 }
+
+export const DEFAULT_WHATSAPP_CONFIG: WhatsAppOutreachConfig = {
+  senderPhone: "",
+  defaultCountryCode: "+1",
+  businessName: "Adaptif Studio",
+  openMode: "wa_web",
+};
 
 export const DEFAULT_KLAVIYO_SYNC_SETTINGS: KlaviyoSyncSettings = {
   autoSyncEnabled: false,
@@ -53,7 +146,10 @@ export const DEFAULT_SCRAPE_SETTINGS: ScrapeSettings = {
   roles: ["Founder / CEO", "VP / Head of Marketing", "Head of Growth"],
   signals: ["Hiring Designers / Marketers", "Outdated Landing UX", "Scaling Paid Ads"],
   sources: ["Job Board Signal", "Public Search Index", "Website Crawl + MX"],
+  pipelineStatuses: DEFAULT_PIPELINE_STATUSES,
   klaviyoSync: DEFAULT_KLAVIYO_SYNC_SETTINGS,
+  whatsappConfig: DEFAULT_WHATSAPP_CONFIG,
+  engineConfig: DEFAULT_ENGINE_CONFIG,
 };
 
 const SETTINGS_KEY = "adaptif_leads_scrape_settings";
@@ -171,14 +267,8 @@ function mapRowToLead(row: Record<string, any>): LeadItem {
     row.source === "Job Board Signal" || row.source === "Web Scrape"
       ? row.source
       : "CSV Import";
-  const rawOutreach = String(row.outreach_status || "new");
-  const outreachStatus: LeadOutreachStatus =
-    rawOutreach === "contacted" ||
-    rawOutreach === "replied" ||
-    rawOutreach === "interested" ||
-    rawOutreach === "bounced"
-      ? rawOutreach
-      : "new";
+  const rawOutreach = String(row.outreach_status || "new").trim();
+  const outreachStatus: LeadOutreachStatus = rawOutreach || "new";
 
   return {
     id: String(row.id),
@@ -392,11 +482,12 @@ export function computeAdaptifFit(
   return { fitScore, companyFit, painSignal, reachability, reasons: reasons.slice(0, 2) };
 }
 
-export async function importLeadsBatch(items: CsvLeadInput[]): Promise<{ inserted: number; skipped: number }> {
+export async function importLeadsBatch(items: CsvLeadInput[]): Promise<{ inserted: number; skipped: number; insertedIds: string[] }> {
   await ensureLeadsSchema();
   const sql = getSql();
   let inserted = 0;
   let skipped = 0;
+  const insertedIds: string[] = [];
 
   for (const raw of items) {
     const name = (raw.name || "").trim();
@@ -444,9 +535,10 @@ export async function importLeadsBatch(items: CsvLeadInput[]): Promise<{ inserte
       )
     `;
     inserted += 1;
+    insertedIds.push(id);
   }
 
-  return { inserted, skipped };
+  return { inserted, skipped, insertedIds };
 }
 
 
@@ -461,11 +553,29 @@ function normalizeKeywords(raw: unknown, fallback: string[]): string[] {
   ).slice(0, 20);
 }
 
+function mergePipelineStatuses(raw: unknown): PipelineTagItem[] {
+  if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_PIPELINE_STATUSES;
+  const seen = new Set<string>();
+  const out: PipelineTagItem[] = [];
+  for (const item of raw) {
+    const label = String(item?.label || item?.value || "").trim().slice(0, 32);
+    const rawVal = String(item?.value || label)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 32);
+    if (!label || !rawVal || seen.has(rawVal)) continue;
+    seen.add(rawVal);
+    out.push({ value: rawVal, label });
+  }
+  return out.length > 0 ? out : DEFAULT_PIPELINE_STATUSES;
+}
+
 function mergeKlaviyoSyncSettings(raw: unknown): KlaviyoSyncSettings {
   const obj = raw && typeof raw === "object" ? (raw as Record<string, any>) : {};
-  const validStatuses = new Set<LeadOutreachStatus>(["new", "contacted", "replied", "interested", "bounced"]);
   const rawStatuses = Array.isArray(obj.triggerStatuses)
-    ? obj.triggerStatuses.filter((s): s is LeadOutreachStatus => validStatuses.has(s))
+    ? obj.triggerStatuses.map((s) => String(s || "").trim()).filter(Boolean)
     : DEFAULT_KLAVIYO_SYNC_SETTINGS.triggerStatuses;
   const rawMinFit = Number(obj.minFitScore);
   const minFitScore = [0, 65, 70, 75, 80, 85, 90].includes(rawMinFit) ? rawMinFit : 70;
@@ -476,6 +586,74 @@ function mergeKlaviyoSyncSettings(raw: unknown): KlaviyoSyncSettings {
     triggerStatuses: rawStatuses.length > 0 ? rawStatuses : ["interested"],
     verifiedOnly: obj.verifiedOnly === undefined ? true : Boolean(obj.verifiedOnly),
     minFitScore,
+  };
+}
+
+function mergeWhatsAppConfig(raw: unknown): WhatsAppOutreachConfig {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, any>) : {};
+  const senderPhone = typeof obj.senderPhone === "string" ? obj.senderPhone.trim().slice(0, 40) : "";
+  const rawCc = typeof obj.defaultCountryCode === "string" ? obj.defaultCountryCode.trim() : "+1";
+  const defaultCountryCode = rawCc ? (rawCc.startsWith("+") ? rawCc : `+${rawCc}`).slice(0, 8) : "+1";
+  const businessName =
+    typeof obj.businessName === "string" && obj.businessName.trim()
+      ? obj.businessName.trim().slice(0, 80)
+      : DEFAULT_WHATSAPP_CONFIG.businessName;
+  const openMode = obj.openMode === "wa_app" ? "wa_app" : "wa_web";
+  return { senderPhone, defaultCountryCode, businessName, openMode };
+}
+
+function clampNum(raw: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function mergeEngineConfig(raw: unknown): ScrapeEngineConfig {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, any>) : {};
+  const domains = Array.isArray(obj.blockedNoiseDomains)
+    ? Array.from(
+        new Set(
+          obj.blockedNoiseDomains
+            .map((d) => String(d || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0])
+            .filter((d) => d.includes("."))
+        )
+      ).slice(0, 100)
+    : DEFAULT_ENGINE_CONFIG.blockedNoiseDomains;
+  const paths = Array.isArray(obj.crawlPaths)
+    ? Array.from(
+        new Set(
+          obj.crawlPaths
+            .map((p) => String(p || "").trim())
+            .filter(Boolean)
+            .map((p) => (p.startsWith("/") ? p : `/${p}`))
+        )
+      ).slice(0, 10)
+    : DEFAULT_ENGINE_CONFIG.crawlPaths;
+  const hMin = clampNum(obj.humanDelayMinMs, 200, 10000, DEFAULT_ENGINE_CONFIG.humanDelayMinMs);
+  const hMax = Math.max(hMin, clampNum(obj.humanDelayMaxMs, 200, 15000, DEFAULT_ENGINE_CONFIG.humanDelayMaxMs));
+  const sMin = clampNum(obj.safeDelayMinMs, 500, 15000, DEFAULT_ENGINE_CONFIG.safeDelayMinMs);
+  const sMax = Math.max(sMin, clampNum(obj.safeDelayMaxMs, 500, 20000, DEFAULT_ENGINE_CONFIG.safeDelayMaxMs));
+
+  return {
+    blockedNoiseDomains: domains.length > 0 ? domains : DEFAULT_ENGINE_CONFIG.blockedNoiseDomains,
+    humanDelayMinMs: hMin,
+    humanDelayMaxMs: hMax,
+    safeDelayMinMs: sMin,
+    safeDelayMaxMs: sMax,
+    enableRemotive: obj.enableRemotive === undefined ? true : Boolean(obj.enableRemotive),
+    enableArbeitnow: obj.enableArbeitnow === undefined ? true : Boolean(obj.enableArbeitnow),
+    remotiveCategory:
+      typeof obj.remotiveCategory === "string" && obj.remotiveCategory.trim()
+        ? obj.remotiveCategory.trim().slice(0, 40)
+        : DEFAULT_ENGINE_CONFIG.remotiveCategory,
+    enableSerperDorks: obj.enableSerperDorks === undefined ? true : Boolean(obj.enableSerperDorks),
+    enableHnFallback: obj.enableHnFallback === undefined ? true : Boolean(obj.enableHnFallback),
+    crawlPaths: paths.length > 0 ? paths : DEFAULT_ENGINE_CONFIG.crawlPaths,
+    crawlTimeoutMs: clampNum(obj.crawlTimeoutMs, 1000, 12000, DEFAULT_ENGINE_CONFIG.crawlTimeoutMs),
+    enableDnsMxCheck: obj.enableDnsMxCheck === undefined ? true : Boolean(obj.enableDnsMxCheck),
+    fitWeightCompany: clampNum(obj.fitWeightCompany, 0, 100, DEFAULT_ENGINE_CONFIG.fitWeightCompany),
+    fitWeightSignal: clampNum(obj.fitWeightSignal, 0, 100, DEFAULT_ENGINE_CONFIG.fitWeightSignal),
+    fitWeightReachability: clampNum(obj.fitWeightReachability, 0, 100, DEFAULT_ENGINE_CONFIG.fitWeightReachability),
   };
 }
 
@@ -498,7 +676,10 @@ function mergeScrapeSettings(raw: Record<string, any>): ScrapeSettings {
     roles: Array.isArray(raw.roles) ? raw.roles.map(String) : DEFAULT_SCRAPE_SETTINGS.roles,
     signals: Array.isArray(raw.signals) ? raw.signals.map(String) : DEFAULT_SCRAPE_SETTINGS.signals,
     sources: Array.isArray(raw.sources) ? raw.sources.map(String) : DEFAULT_SCRAPE_SETTINGS.sources,
+    pipelineStatuses: mergePipelineStatuses(raw.pipelineStatuses),
     klaviyoSync: mergeKlaviyoSyncSettings(raw.klaviyoSync),
+    whatsappConfig: mergeWhatsAppConfig(raw.whatsappConfig),
+    engineConfig: mergeEngineConfig(raw.engineConfig),
   };
 }
 
@@ -516,7 +697,15 @@ export async function getScrapeSettings(): Promise<ScrapeSettings> {
 export async function saveScrapeSettings(input: Partial<ScrapeSettings>): Promise<ScrapeSettings> {
   await ensureLeadsSchema();
   const sql = getSql();
-  const merged = mergeScrapeSettings((input || {}) as Record<string, any>);
+  const existing = await getScrapeSettings();
+  const merged = mergeScrapeSettings({
+    ...existing,
+    ...((input || {}) as Record<string, any>),
+    engineConfig:
+      input && "engineConfig" in input && input.engineConfig
+        ? input.engineConfig
+        : existing.engineConfig,
+  });
 
   await sql`
     INSERT INTO site_settings (key, value, updated_at)
@@ -635,9 +824,10 @@ export async function saveScrapedLeads(
       )
     `;
     inserted += 1;
+    insertedIds.push(id);
   }
 
-  return { inserted, skipped };
+  return { inserted, skipped, insertedIds };
 }
 
 export interface OutreachTemplate {
@@ -977,7 +1167,7 @@ export async function getOutreachStats(options?: {
   const leadRows = isCurrentMonth
     ? await sql`
         SELECT
-          COUNT(*) FILTER (WHERE outreach_status IN ('contacted', 'replied', 'interested'))::int AS contacted_total,
+          COUNT(*) FILTER (WHERE outreach_status IN ('contacted', 'called', 'replied', 'interested'))::int AS contacted_total,
           COUNT(*) FILTER (WHERE outreach_status IN ('replied', 'interested'))::int AS replied_total,
           COUNT(*) FILTER (WHERE outreach_status = 'interested')::int AS interested_total,
           COUNT(*) FILTER (WHERE outreach_status = 'bounced')::int AS bounced_total
@@ -985,7 +1175,7 @@ export async function getOutreachStats(options?: {
       `
     : await sql`
         SELECT
-          COUNT(*) FILTER (WHERE outreach_status IN ('contacted', 'replied', 'interested'))::int AS contacted_total,
+          COUNT(*) FILTER (WHERE outreach_status IN ('contacted', 'called', 'replied', 'interested'))::int AS contacted_total,
           COUNT(*) FILTER (WHERE outreach_status IN ('replied', 'interested'))::int AS replied_total,
           COUNT(*) FILTER (WHERE outreach_status = 'interested')::int AS interested_total,
           COUNT(*) FILTER (WHERE outreach_status = 'bounced')::int AS bounced_total
@@ -1008,7 +1198,7 @@ export async function getOutreachStats(options?: {
 
 export async function recordOutreachEvent(params: {
   leadId: string;
-  channel: "email" | "whatsapp";
+  channel: "email" | "whatsapp" | "sms";
   templateId?: string;
   subject?: string;
   body: string;
@@ -1042,6 +1232,38 @@ export async function recordOutreachEvent(params: {
   return { outreachStatus: nextStatus, stats };
 }
 
+export interface LeadOutreachLog {
+  id: string;
+  leadId: string;
+  channel: string;
+  subject: string;
+  body: string;
+  status: string;
+  createdAt: string;
+}
+
+export async function listLeadOutreachLogs(leadId: string, limit = 25): Promise<LeadOutreachLog[]> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const safeLimit = Math.max(1, Math.min(50, limit));
+  const rows = await sql`
+    SELECT id, lead_id, channel, subject, body, status, created_at
+    FROM adaptif_outreach_logs
+    WHERE lead_id = ${leadId}
+    ORDER BY created_at DESC
+    LIMIT ${safeLimit}
+  `;
+  return rows.map((r) => ({
+    id: String(r.id),
+    leadId: String(r.lead_id),
+    channel: String(r.channel || "email"),
+    subject: String(r.subject || ""),
+    body: String(r.body || ""),
+    status: String(r.status || ""),
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+  }));
+}
+
 export async function updateLeadOutreachStatus(
   leadId: string,
   status: LeadOutreachStatus
@@ -1052,6 +1274,11 @@ export async function updateLeadOutreachStatus(
     UPDATE adaptif_leads
     SET outreach_status = ${status}, updated_at = NOW()
     WHERE id = ${leadId}
+  `;
+  const logId = `st-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  await sql`
+    INSERT INTO adaptif_outreach_logs (id, lead_id, channel, template_id, subject, body, status)
+    VALUES (${logId}, ${leadId}, ${"status"}, ${""}, ${"Pipeline status updated"}, ${status}, ${status})
   `;
   const stats = await getOutreachStats();
   return { outreachStatus: status, stats };

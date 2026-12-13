@@ -8,6 +8,7 @@ import {
   getOutreachMailboxesWithSecrets,
   getOutreachSignature,
   getScrapeSettings,
+  listLeadOutreachLogs,
   markLeadKlaviyoSynced,
   recordOutreachEvent,
   updateLeadOutreachStatus,
@@ -44,9 +45,32 @@ function getEmailCidAttachments() {
 
 export const prerender = false;
 
+export const GET: APIRoute = async ({ url }) => {
+  try {
+    const leadId = String(url.searchParams.get("leadId") || "").trim();
+    if (!leadId) {
+      return new Response(JSON.stringify({ ok: false, error: "leadId is required" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const logs = await listLeadOutreachLogs(leadId, 25);
+    return new Response(JSON.stringify({ ok: true, logs }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  } catch (err: any) {
+    return new Response(JSON.stringify({ ok: false, error: err?.message || "Failed to load activity logs" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+};
+
 const VALID_STATUSES = new Set<LeadOutreachStatus>([
   "new",
   "contacted",
+  "called",
   "replied",
   "interested",
   "bounced",
@@ -66,8 +90,13 @@ export const POST: APIRoute = async ({ request }) => {
     const action = String(payload?.action || "send");
 
     if (action === "status") {
-      const rawStatus = String(payload?.status || "new") as LeadOutreachStatus;
-      const status = VALID_STATUSES.has(rawStatus) ? rawStatus : "new";
+      const rawStatus = String(payload?.status || "new")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 32) as LeadOutreachStatus;
+      const status = (rawStatus || "new") as LeadOutreachStatus;
       const result = await updateLeadOutreachStatus(leadId, status);
 
       let klaviyoAutoSynced = false;
@@ -101,7 +130,12 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
-    const channel = payload?.channel === "whatsapp" ? "whatsapp" : "email";
+    const channel =
+      payload?.channel === "whatsapp"
+        ? "whatsapp"
+        : payload?.channel === "sms"
+        ? "sms"
+        : "email";
     const templateId = String(payload?.templateId || "");
     const mailboxId = String(payload?.mailboxId || "").trim();
     const fromOverride = String(payload?.from || "").trim();
@@ -113,7 +147,7 @@ export const POST: APIRoute = async ({ request }) => {
     const ctaLabel = String(payload?.ctaLabel || "").trim();
     const ctaUrl = String(payload?.ctaUrl || "").trim();
 
-    let sentVia: "gmail" | "resend" | "whatsapp" = "whatsapp";
+    let sentVia: "gmail" | "resend" | "whatsapp" | "sms" = channel === "sms" ? "sms" : "whatsapp";
 
     if (channel === "email") {
       if (!to || !subject || !(body || bodyHtmlRaw)) {

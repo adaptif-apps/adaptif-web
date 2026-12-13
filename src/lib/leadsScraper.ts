@@ -45,20 +45,30 @@ const BLOCKED_NOISE_DOMAINS = [
   "arbeitnow.com",
 ];
 
-function isBlockedNoiseDomain(domain: string): boolean {
+function isBlockedNoiseDomain(domain: string, engineConfig?: ScrapeSettings["engineConfig"]): boolean {
   if (!domain || !domain.includes(".")) return true;
   const d = domain.toLowerCase();
-  return BLOCKED_NOISE_DOMAINS.some((blocked) => d === blocked || d.endsWith(`.${blocked}`));
+  const list =
+    Array.isArray(engineConfig?.blockedNoiseDomains) && engineConfig.blockedNoiseDomains.length > 0
+      ? engineConfig.blockedNoiseDomains
+      : BLOCKED_NOISE_DOMAINS;
+  return list.some((blocked) => d === blocked || d.endsWith(`.${blocked}`));
 }
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function getHumanDelayMs(pace: ScrapeSettings["pace"]): number {
-  const min = pace === "safe" ? 1800 : 800;
-  const max = pace === "safe" ? 3200 : 1600;
-  return Math.floor(min + Math.random() * (max - min));
+function getHumanDelayMs(pace: ScrapeSettings["pace"], engineConfig?: ScrapeSettings["engineConfig"]): number {
+  const min =
+    pace === "safe"
+      ? engineConfig?.safeDelayMinMs ?? 1800
+      : engineConfig?.humanDelayMinMs ?? 800;
+  const max =
+    pace === "safe"
+      ? engineConfig?.safeDelayMaxMs ?? 3200
+      : engineConfig?.humanDelayMaxMs ?? 1600;
+  return Math.floor(min + Math.random() * Math.max(0, max - min));
 }
 
 function extractDomain(rawUrl: string): string {
@@ -309,7 +319,10 @@ interface CompanyCrawlResult {
   uxGaps: string[];
 }
 
-async function crawlCompanyWebsite(domain: string): Promise<CompanyCrawlResult> {
+async function crawlCompanyWebsite(
+  domain: string,
+  engineConfig?: ScrapeSettings["engineConfig"]
+): Promise<CompanyCrawlResult> {
   const empty: CompanyCrawlResult = {
     emails: [],
     bestEmail: "",
@@ -324,7 +337,8 @@ async function crawlCompanyWebsite(domain: string): Promise<CompanyCrawlResult> 
   };
   if (!domain) return empty;
 
-  const html = await fetchTextWithTimeout(`https://${domain}`, 5500);
+  const timeoutMs = engineConfig?.crawlTimeoutMs ?? 3500;
+  const html = await fetchTextWithTimeout(`https://${domain}`, Math.max(timeoutMs, 4500));
   if (!html) return empty;
 
   const titleMatch = html.match(/<title[^>]*>([^<]{1,160})<\/title>/i);
@@ -344,11 +358,11 @@ async function crawlCompanyWebsite(domain: string): Promise<CompanyCrawlResult> 
   const [heroWeightGap, subPages] = await Promise.all([
     checkHeroImageWeight(html, domain),
     needsSubPages
-      ? Promise.all([
-          fetchTextWithTimeout(`https://${domain}/about`, 3500),
-          fetchTextWithTimeout(`https://${domain}/team`, 3500),
-          fetchTextWithTimeout(`https://${domain}/contact`, 3500),
-        ])
+      ? Promise.all(
+          (engineConfig?.crawlPaths?.length ? engineConfig.crawlPaths : ["/about", "/team", "/contact"]).map((p) =>
+            fetchTextWithTimeout(`https://${domain}${p.startsWith("/") ? p : `/${p}`}`, timeoutMs)
+          )
+        )
       : Promise.resolve([] as string[]),
   ]);
 
@@ -399,7 +413,11 @@ interface RawCandidate {
   keywords: string[];
 }
 
-async function discoverFromJobBoards(query: string, limit: number): Promise<RawCandidate[]> {
+async function discoverFromJobBoards(
+  query: string,
+  limit: number,
+  engineConfig?: ScrapeSettings["engineConfig"]
+): Promise<RawCandidate[]> {
   const candidates: RawCandidate[] = [];
   const qLower = query.trim().toLowerCase();
   const seenCompanies = new Set<string>();
@@ -424,10 +442,12 @@ async function discoverFromJobBoards(query: string, limit: number): Promise<RawC
     return slug ? `${slug}.com` : "";
   };
 
+  if (engineConfig?.enableRemotive !== false) {
   try {
+    const remCat = encodeURIComponent(engineConfig?.remotiveCategory || "design");
     const remotiveUrl = qLower
       ? `https://remotive.com/api/remote-jobs?search=${encodeURIComponent(qLower)}`
-      : `https://remotive.com/api/remote-jobs?category=design`;
+      : `https://remotive.com/api/remote-jobs?category=${remCat}`;
     const res = await fetch(remotiveUrl);
     if (res.ok) {
       const data = (await res.json()) as { jobs?: Array<Record<string, any>> };
@@ -463,8 +483,9 @@ async function discoverFromJobBoards(query: string, limit: number): Promise<RawC
   } catch (err) {
     console.warn("[leadsScraper] Remotive fetch warning:", err);
   }
+  }
 
-  if (candidates.length < limit) {
+  if (engineConfig?.enableArbeitnow !== false && candidates.length < limit) {
     try {
       const res = await fetch("https://www.arbeitnow.com/api/job-board-api");
       if (res.ok) {
@@ -668,8 +689,8 @@ async function enrichLeadWithCrawl(
   settings: ScrapeSettings
 ) {
   const [crawl, hasMx] = await Promise.all([
-    crawlCompanyWebsite(base.domain),
-    checkDomainMx(base.domain),
+    crawlCompanyWebsite(base.domain, settings.engineConfig),
+    settings.engineConfig?.enableDnsMxCheck === false ? Promise.resolve(false) : checkDomainMx(base.domain),
   ]);
 
   const existingEmail = (base.email || "").trim().toLowerCase();
@@ -819,7 +840,7 @@ export async function runLiveScrape(params: {
   } else if (params.technique === "dorks") {
     candidates = await discoverFromPublicLaunches(effectiveQuery, batchLimit);
   } else {
-    candidates = await discoverFromJobBoards(effectiveQuery, batchLimit);
+    candidates = await discoverFromJobBoards(effectiveQuery, batchLimit, settings.engineConfig);
   }
 
   const enriched = [];
@@ -832,12 +853,12 @@ export async function runLiveScrape(params: {
     const candidateHay = `${c.name} ${c.role} ${c.company} ${c.signalNote}`.toLowerCase();
     const hitsNegative = excludeList.some((kw) => candidateHay.includes(kw));
 
-    if (isBlockedNoiseDomain(c.domain) || hitsNegative) {
+    if (isBlockedNoiseDomain(c.domain, settings.engineConfig) || hitsNegative) {
       filteredNoise += 1;
       continue;
     }
     if (i > 0) {
-      await sleep(getHumanDelayMs(settings.pace));
+      await sleep(getHumanDelayMs(settings.pace, settings.engineConfig));
     }
 
     const result = await enrichLeadWithCrawl(

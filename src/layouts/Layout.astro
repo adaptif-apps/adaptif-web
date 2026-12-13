@@ -166,6 +166,123 @@ const seo = resolvePageSeo(seoConfig, Astro.url.pathname, { title, description }
       initCmsTabsIndicators();
       document.addEventListener("astro:page-load", initCmsTabsIndicators);
     </script>
+    <script is:inline>
+      (() => {
+        const params = new URLSearchParams(window.location.search);
+        const previewTarget = params.get("ux_preview");
+
+        // Live section preview mode for UX Optimizer cards
+        if (previewTarget) {
+          const highlightPreview = () => {
+            const target =
+              document.getElementById(previewTarget) ||
+              document.querySelector(`[data-cms-key="${CSS.escape(previewTarget)}"]`) ||
+              document.querySelector("main section, section");
+            if (!target) return;
+            target.scrollIntoView({ behavior: "instant", block: "center" });
+            target.style.outline = "2px solid #48C8FF";
+            target.style.outlineOffset = "-2px";
+            target.style.boxShadow = "0 0 0 6px rgba(72, 200, 255, 0.22)";
+          };
+          if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", () => setTimeout(highlightPreview, 250));
+          } else {
+            setTimeout(highlightPreview, 250);
+          }
+          return;
+        }
+
+        const path = window.location.pathname || "/";
+        const ignoredPrefixes = ["/toolbox", "/ux-optimizer", "/studio-adaptif", "/leads", "/app", "/api"];
+        if (params.get("edit") === "1" || ignoredPrefixes.some((p) => path.startsWith(p))) {
+          return;
+        }
+
+        const queue = [];
+        const viewport = window.innerWidth <= 768 ? "mobile" : "desktop";
+        let recentClicks = [];
+
+        const getSectionInfo = (el) => {
+          const sec = el?.closest ? el.closest("section, footer, header") : null;
+          const heading = sec?.querySelector("h1, h2, h3");
+          return {
+            sectionId: sec?.id || "",
+            sectionTitle: (heading?.textContent || sec?.getAttribute("aria-label") || "").trim().slice(0, 80),
+          };
+        };
+
+        const flush = () => {
+          if (queue.length === 0) return;
+          const batch = queue.splice(0, 25);
+          const payload = JSON.stringify({ events: batch });
+          if (navigator.sendBeacon) {
+            navigator.sendBeacon("/api/telemetry/collect", new Blob([payload], { type: "application/json" }));
+          } else {
+            fetch("/api/telemetry/collect", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: payload,
+              keepalive: true,
+            }).catch(() => {});
+          }
+        };
+
+        queue.push({ path, eventType: "pageview", viewport });
+
+        document.addEventListener(
+          "click",
+          (e) => {
+            const target = e.target instanceof Element ? e.target : null;
+            if (!target) return;
+            const interactive = target.closest("a, button, [role='button'], input, select, summary");
+            const cmsEl = target.closest("[data-cms-key]");
+            const { sectionId, sectionTitle } = getSectionInfo(target);
+            const xPct = Math.round((e.clientX / Math.max(window.innerWidth, 1)) * 100);
+            const yPct = Math.round((e.clientY / Math.max(window.innerHeight, 1)) * 100);
+
+            const now = Date.now();
+            recentClicks = recentClicks.filter((c) => now - c.t < 900 && Math.hypot(c.x - e.clientX, c.y - e.clientY) < 40);
+            recentClicks.push({ t: now, x: e.clientX, y: e.clientY });
+
+            const isConversion = Boolean(
+              target.closest("[data-open-book-call], a[href*='whatsapp'], a[href*='wa.me']")
+            );
+
+            let eventType = interactive ? "click" : "dead_click";
+            if (isConversion) eventType = "conversion";
+            else if (recentClicks.length >= 3) eventType = "rage_click";
+
+            // Ignore dead clicks on huge outer wrappers
+            if (eventType === "dead_click" && (target.tagName === "BODY" || target.tagName === "HTML" || target.tagName === "MAIN" || target.tagName === "SECTION")) {
+              return;
+            }
+
+            const text = (interactive?.textContent || target.textContent || "").trim().replace(/\s+/g, " ").slice(0, 80);
+            queue.push({
+              path,
+              eventType,
+              cmsKey: cmsEl?.getAttribute("data-cms-key") || "",
+              sectionId,
+              sectionTitle,
+              elementText: text,
+              elementTag: (interactive || target).tagName.toLowerCase(),
+              viewport,
+              xPct,
+              yPct,
+            });
+
+            if (queue.length >= 8) flush();
+          },
+          { passive: true }
+        );
+
+        setInterval(flush, 6000);
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "hidden") flush();
+        });
+        window.addEventListener("pagehide", flush);
+      })();
+    </script>
   </body>
 </html>
 

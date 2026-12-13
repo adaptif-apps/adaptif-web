@@ -121,4 +121,18 @@ export const TOOLBOX_ITEMS: ToolboxItem[] = [
     icon: "sparkles",
     tags: ["Design System", "Global CSS", "Tokens"],
   },
+  {
+    id: "adaptif-ux-optimizer",
+    name: "UX & Conversion Optimizer",
+    description:
+      "Daily 3-item optimization report powered by live click, dead-click, and scroll telemetry with 1-click CMS apply & live section previews.",
+    href: "/ux-optimizer",
+    routeLabel: "/ux-optimizer",
+    category: "apps",
+    categoryLabel: "Apps & Ops",
+    status: "live",
+    statusLabel: "Live",
+    icon: "sparkles",
+    tags: ["Telemetry", "CRO", "CMS Apply"],
+  },
 ];

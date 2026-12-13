@@ -1,0 +1,767 @@
+---
+import "../styles/global.css";
+import {
+  ensureDailyRecommendations,
+  getTelemetrySummary,
+  listRecommendations,
+} from "../lib/uxOptimizerDb";
+
+export const prerender = false;
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+
+let initialRecs: Awaited<ReturnType<typeof listRecommendations>> = [];
+let initialSummary = {
+  totalPageviews: 0,
+  totalClicks: 0,
+  totalDeadClicks: 0,
+  totalRageClicks: 0,
+  totalConversions: 0,
+  topDeadSpots: [],
+  topPages: [],
+};
+let dbError = "";
+
+try {
+  await ensureDailyRecommendations(false);
+  const [recs, summary] = await Promise.all([
+    listRecommendations(),
+    getTelemetrySummary(7),
+  ]);
+  initialRecs = recs;
+  initialSummary = summary;
+} catch (err: any) {
+  dbError = err?.message || "Could not connect to Neon database.";
+}
+
+const pendingCount = initialRecs.filter((r) => r.status === "pending").length;
+const appliedCount = initialRecs.filter((r) => r.status === "applied").length;
+const archivedCount = initialRecs.filter((r) => r.status === "archived").length;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#010307" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>UX &amp; Conversion Optimizer — Adaptif Toolbox</title>
+  </head>
+  <body class="opt-body">
+    <div class="opt-atmosphere" aria-hidden="true"></div>
+
+    <main class="container opt-shell">
+      <header class="opt-header">
+        <div class="opt-header-top">
+          <div class="opt-brand-row">
+            <a href="/toolbox" class="opt-back-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="19" y1="12" x2="5" y2="12" />
+                <polyline points="12 19 5 12 12 5" />
+              </svg>
+              <span>Toolbox</span>
+            </a>
+            <span class="opt-divider" aria-hidden="true"></span>
+            <h1 class="opt-title">
+              UX &amp; Conversion <span class="title-highlight">Optimizer</span>
+            </h1>
+          </div>
+
+          <button type="button" id="btn-generate-batch" class="adaptif-btn opt-gen-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z" />
+            </svg>
+            <span>Generate 3 New</span>
+          </button>
+        </div>
+
+        <p class="opt-subtitle">
+          Daily 3-recommendation report from live click, dead-click, rage-click, and conversion telemetry. Apply directly to live CMS overrides or archive for later.
+        </p>
+      </header>
+
+      {dbError && (
+        <div class="opt-alert glass-panel" role="alert">
+          <strong>Database Notice:</strong> {dbError}
+        </div>
+      )}
+
+      <!-- Telemetry KPI Strip -->
+      <section class="opt-kpis" aria-label="7-day telemetry summary">
+        <div class="kpi-card glass-panel">
+          <span class="kpi-label">7d Pageviews</span>
+          <strong class="kpi-value">{initialSummary.totalPageviews}</strong>
+        </div>
+        <div class="kpi-card glass-panel">
+          <span class="kpi-label">Total Clicks</span>
+          <strong class="kpi-value">{initialSummary.totalClicks}</strong>
+        </div>
+        <div class="kpi-card glass-panel">
+          <span class="kpi-label">Dead &amp; Rage Clicks</span>
+          <strong class="kpi-value kpi-warn">
+            {initialSummary.totalDeadClicks + initialSummary.totalRageClicks}
+          </strong>
+        </div>
+        <div class="kpi-card glass-panel">
+          <span class="kpi-label">Conversions</span>
+          <strong class="kpi-value kpi-cyan">{initialSummary.totalConversions}</strong>
+        </div>
+      </section>
+
+      <!-- Filter Tabs -->
+      <section class="opt-controls" aria-label="Recommendation filters">
+        <div class="cms-tabs-bar opt-tabs" role="tablist" aria-label="Recommendation status">
+          <button
+            type="button"
+            role="tab"
+            aria-selected="true"
+            class="cms-tab-btn opt-tab is-active"
+            data-status-filter="pending"
+          >
+            Not Applied (<span data-count="pending">{pendingCount}</span>)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected="false"
+            class="cms-tab-btn opt-tab"
+            data-status-filter="applied"
+          >
+            Applied (<span data-count="applied">{appliedCount}</span>)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected="false"
+            class="cms-tab-btn opt-tab"
+            data-status-filter="archived"
+          >
+            Archived (<span data-count="archived">{archivedCount}</span>)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected="false"
+            class="cms-tab-btn opt-tab"
+            data-status-filter="all"
+          >
+            All (<span data-count="all">{initialRecs.length}</span>)
+          </button>
+        </div>
+      </section>
+
+      <!-- Recommendations List -->
+      <section class="opt-list" id="opt-list" aria-label="Daily recommendations">
+        {initialRecs.map((rec) => {
+          const previewParam = encodeURIComponent(rec.cmsKey || rec.sectionId || "");
+          const previewUrl = `${rec.path}?ux_preview=${previewParam}`;
+          return (
+            <article
+              class="opt-card glass-panel"
+              data-rec-id={rec.id}
+              data-status={rec.status}
+            >
+              <!-- Live Section Visual Capture -->
+              <div class="opt-preview-col">
+                <div class="opt-preview-frame">
+                  <iframe
+                    src={previewUrl}
+                    title={`Preview of ${rec.sectionTitle} on ${rec.path}`}
+                    loading="lazy"
+                    tabindex="-1"
+                  ></iframe>
+                  <span class="opt-preview-badge">
+                    {rec.path} · {rec.sectionTitle || "Section"}
+                  </span>
+                </div>
+                <div class="opt-preview-links">
+                  <a href={rec.path} target="_blank" rel="noopener noreferrer" class="opt-mini-link">
+                    Open Page
+                  </a>
+                  <a href={`${rec.path}?edit=1`} target="_blank" rel="noopener noreferrer" class="opt-mini-link">
+                    Open in Edit Mode
+                  </a>
+                </div>
+              </div>
+
+              <!-- Recommendation Details & Actions -->
+              <div class="opt-info-col">
+                <div class="opt-meta-row">
+                  <span class={`opt-impact impact-${rec.impact}`}>{rec.impact} impact</span>
+                  <span class="opt-cat">{rec.category}</span>
+                  <span class="opt-date">{rec.batchDate}</span>
+                  <span class={`opt-status status-${rec.status}`}>{rec.status}</span>
+                </div>
+
+                <h2 class="opt-card-title">{rec.title}</h2>
+                <p class="opt-card-reason">{rec.reason}</p>
+
+                <div class="opt-diff-grid">
+                  <div class="diff-box diff-before">
+                    <span class="diff-label">Current</span>
+                    <p class="diff-text">{rec.beforeValue?.text || rec.beforeValue?.href || "Current element"}</p>
+                  </div>
+                  <div class="diff-box diff-after">
+                    <span class="diff-label">Proposed</span>
+                    <p class="diff-text">
+                      {rec.afterValue?.text || ""}
+                      {rec.afterValue?.href ? ` → ${rec.afterValue.href}` : ""}
+                    </p>
+                  </div>
+                </div>
+
+                <div class="opt-actions">
+                  {rec.status === "pending" && (
+                    <>
+                      <button type="button" class="adaptif-btn opt-action-btn" data-action="apply" data-id={rec.id}>
+                        <span>Apply Change</span>
+                      </button>
+                      <button type="button" class="opt-ghost-btn" data-action="archive" data-id={rec.id}>
+                        Archive
+                      </button>
+                    </>
+                  )}
+                  {rec.status === "applied" && (
+                    <>
+                      <button type="button" class="opt-ghost-btn opt-revert-btn" data-action="revert" data-id={rec.id}>
+                        Revert to Previous
+                      </button>
+                      <button type="button" class="opt-ghost-btn" data-action="archive" data-id={rec.id}>
+                        Archive
+                      </button>
+                    </>
+                  )}
+                  {rec.status === "archived" && (
+                    <button type="button" class="opt-ghost-btn" data-action="restore" data-id={rec.id}>
+                      Restore to Not Applied
+                    </button>
+                  )}
+                </div>
+              </div>
+            </article>
+          );
+        })}
+
+        <div id="opt-empty" class="opt-empty glass-panel" hidden={pendingCount > 0}>
+          No recommendations in this filter yet.
+        </div>
+      </section>
+    </main>
+
+    <script>
+      import { initCmsTabsIndicators } from "../lib/cmsTabs";
+
+      initCmsTabsIndicators();
+
+      let activeFilter = "pending";
+      const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-status-filter]"));
+      const cards = () => Array.from(document.querySelectorAll<HTMLElement>(".opt-card"));
+      const emptyEl = document.getElementById("opt-empty");
+      const genBtn = document.getElementById("btn-generate-batch") as HTMLButtonElement | null;
+
+      const applyFilter = () => {
+        let visible = 0;
+        const allCards = cards();
+        for (const card of allCards) {
+          const st = card.dataset.status || "pending";
+          const show = activeFilter === "all" || st === activeFilter;
+          card.hidden = !show;
+          if (show) visible++;
+        }
+        if (emptyEl) emptyEl.hidden = visible > 0;
+
+        const counts = {
+          pending: allCards.filter((c) => c.dataset.status === "pending").length,
+          applied: allCards.filter((c) => c.dataset.status === "applied").length,
+          archived: allCards.filter((c) => c.dataset.status === "archived").length,
+          all: allCards.length,
+        };
+        for (const [key, val] of Object.entries(counts)) {
+          const el = document.querySelector(`[data-count="${key}"]`);
+          if (el) el.textContent = String(val);
+        }
+      };
+
+      for (const tab of tabs) {
+        tab.addEventListener("click", () => {
+          activeFilter = tab.dataset.statusFilter || "pending";
+          for (const t of tabs) {
+            const isSel = t === tab;
+            t.classList.toggle("is-active", isSel);
+            t.setAttribute("aria-selected", isSel ? "true" : "false");
+          }
+          applyFilter();
+        });
+      }
+
+      document.getElementById("opt-list")?.addEventListener("click", async (e) => {
+        const btn = (e.target as Element | null)?.closest<HTMLButtonElement>("[data-action]");
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const id = Number(btn.dataset.id || 0);
+        if (!action || !id) return;
+
+        btn.disabled = true;
+        const origText = btn.textContent;
+        btn.textContent = "Working...";
+
+        try {
+          const res = await fetch("/api/ux-optimizer/recommendations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action, id }),
+          });
+          const data = await res.json();
+          if (data?.ok && data.recommendation) {
+            window.location.reload();
+          } else {
+            btn.disabled = false;
+            btn.textContent = origText;
+          }
+        } catch {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      });
+
+      genBtn?.addEventListener("click", async () => {
+        genBtn.disabled = true;
+        try {
+          await fetch("/api/ux-optimizer/recommendations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "generate" }),
+          });
+          window.location.reload();
+        } catch {
+          genBtn.disabled = false;
+        }
+      });
+
+      applyFilter();
+    </script>
+
+    <style>
+      .opt-body {
+        min-height: 100dvh;
+        background: var(--color-void);
+        color: var(--color-text-primary);
+        position: relative;
+      }
+
+      .opt-atmosphere {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(
+          ellipse 75% 45% at 50% 0%,
+          rgba(72, 200, 255, 0.14) 0%,
+          rgba(14, 28, 66, 0.22) 45%,
+          transparent 80%
+        );
+        z-index: 0;
+      }
+
+      .opt-shell {
+        position: relative;
+        z-index: 1;
+        padding-top: 2.5rem;
+        padding-bottom: 5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.75rem;
+      }
+
+      .opt-header {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+
+      .opt-header-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+
+      .opt-brand-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.9rem;
+      }
+
+      .opt-back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.45rem 0.85rem;
+        border-radius: var(--radius-pill);
+        background: var(--glass-bg-card);
+        border: var(--border-subtle);
+        font-size: 0.85rem;
+        color: var(--color-text-primary);
+        white-space: nowrap;
+        transition:
+          border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+          transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .opt-back-link svg {
+        width: 15px;
+        height: 15px;
+        color: var(--color-brand-cyan);
+      }
+
+      .opt-back-link:hover {
+        border-color: rgba(72, 200, 255, 0.45);
+        transform: translate3d(-2px, 0, 0);
+      }
+
+      .opt-divider {
+        width: 1px;
+        height: 22px;
+        background: rgba(255, 255, 255, 0.14);
+      }
+
+      .opt-title {
+        margin: 0;
+        font-family: var(--font-family-body);
+        font-size: clamp(1.55rem, 3vw, 2.25rem);
+        font-weight: 500;
+        letter-spacing: -0.02em;
+      }
+
+      .opt-title .title-highlight {
+        font-family: var(--font-family-display);
+        font-style: italic;
+        font-weight: 400;
+      }
+
+      .opt-subtitle {
+        margin: 0;
+        color: var(--color-text-secondary);
+        font-size: 0.95rem;
+        line-height: 1.55;
+        max-width: 72ch;
+      }
+
+      .opt-gen-btn {
+        white-space: nowrap;
+        padding: 10px 20px;
+        font-size: 0.88rem;
+      }
+
+      .opt-alert {
+        padding: 1rem 1.25rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid rgba(251, 191, 36, 0.35);
+        color: #fde68a;
+        font-size: 0.9rem;
+      }
+
+      .opt-kpis {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1rem;
+      }
+
+      .kpi-card {
+        border-radius: var(--radius-md);
+        padding: 1.1rem 1.25rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+      }
+
+      .kpi-label {
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--color-text-secondary);
+      }
+
+      .kpi-value {
+        font-size: 1.75rem;
+        font-weight: 600;
+        color: var(--color-text-white);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .kpi-cyan {
+        color: var(--color-brand-cyan);
+      }
+
+      .kpi-warn {
+        color: #fbbf24;
+      }
+
+      .opt-controls {
+        display: flex;
+        align-items: center;
+      }
+
+      .opt-list {
+        display: flex;
+        flex-direction: column;
+        gap: 1.35rem;
+      }
+
+      .opt-card {
+        border-radius: var(--radius-lg);
+        padding: 1.35rem;
+        display: grid;
+        grid-template-columns: 360px minmax(0, 1fr);
+        gap: 1.5rem;
+        align-items: start;
+      }
+
+      .opt-card[hidden] {
+        display: none;
+      }
+
+      .opt-preview-col {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+
+      .opt-preview-frame {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        border-radius: var(--radius-sm);
+        overflow: hidden;
+        background: #02050e;
+        border: var(--border-subtle);
+      }
+
+      .opt-preview-frame iframe {
+        width: 200%;
+        height: 200%;
+        border: 0;
+        transform: scale(0.5);
+        transform-origin: top left;
+        pointer-events: none;
+      }
+
+      .opt-preview-badge {
+        position: absolute;
+        left: 0.6rem;
+        bottom: 0.6rem;
+        padding: 0.28rem 0.65rem;
+        border-radius: var(--radius-pill);
+        background: rgba(2, 5, 14, 0.85);
+        border: var(--border-glow-cyan);
+        color: var(--color-brand-cyan);
+        font-size: 0.72rem;
+        font-weight: 500;
+        white-space: nowrap;
+        max-width: calc(100% - 1.2rem);
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .opt-preview-links {
+        display: flex;
+        gap: 0.85rem;
+      }
+
+      .opt-mini-link {
+        font-size: 0.8rem;
+        color: var(--color-brand-cyan);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        white-space: nowrap;
+      }
+
+      .opt-info-col {
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+      }
+
+      .opt-meta-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .opt-impact,
+      .opt-cat,
+      .opt-date,
+      .opt-status {
+        display: inline-flex;
+        align-items: center;
+        white-space: nowrap;
+        padding: 0.25rem 0.65rem;
+        border-radius: var(--radius-pill);
+        font-size: 0.74rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+
+      .impact-high {
+        background: rgba(248, 113, 113, 0.14);
+        border: 1px solid rgba(248, 113, 113, 0.35);
+        color: #fca5a5;
+      }
+
+      .impact-medium {
+        background: rgba(251, 191, 36, 0.14);
+        border: 1px solid rgba(251, 191, 36, 0.35);
+        color: #fde68a;
+      }
+
+      .impact-low {
+        background: rgba(56, 189, 248, 0.14);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        color: #bae6fd;
+      }
+
+      .opt-cat,
+      .opt-date {
+        background: rgba(255, 255, 255, 0.05);
+        border: var(--border-hairline);
+        color: var(--color-text-secondary);
+      }
+
+      .status-pending {
+        background: rgba(72, 200, 255, 0.12);
+        border: 1px solid rgba(72, 200, 255, 0.35);
+        color: var(--color-brand-cyan);
+      }
+
+      .status-applied {
+        background: rgba(52, 211, 153, 0.14);
+        border: 1px solid rgba(52, 211, 153, 0.38);
+        color: #6ee7b7;
+      }
+
+      .status-archived {
+        background: rgba(148, 163, 184, 0.12);
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        color: var(--color-text-secondary);
+      }
+
+      .opt-card-title {
+        margin: 0;
+        font-size: 1.2rem;
+        font-weight: 500;
+        color: var(--color-text-white);
+      }
+
+      .opt-card-reason {
+        margin: 0;
+        font-size: 0.92rem;
+        line-height: 1.6;
+        color: rgba(248, 250, 252, 0.8);
+      }
+
+      .opt-diff-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+
+      .diff-box {
+        padding: 0.75rem 0.9rem;
+        border-radius: var(--radius-xs);
+        border: var(--border-hairline);
+        background: rgba(2, 5, 14, 0.55);
+      }
+
+      .diff-after {
+        border-color: rgba(72, 200, 255, 0.28);
+        background: rgba(8, 24, 48, 0.45);
+      }
+
+      .diff-label {
+        display: block;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--color-text-secondary);
+        margin-bottom: 0.3rem;
+      }
+
+      .diff-after .diff-label {
+        color: var(--color-brand-cyan);
+      }
+
+      .diff-text {
+        margin: 0;
+        font-size: 0.88rem;
+        line-height: 1.45;
+        color: var(--color-text-primary);
+      }
+
+      .opt-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        margin-top: 0.25rem;
+      }
+
+      .opt-action-btn {
+        padding: 10px 22px;
+        font-size: 0.88rem;
+        white-space: nowrap;
+      }
+
+      .opt-ghost-btn {
+        padding: 10px 18px;
+        border-radius: var(--radius-pill);
+        border: var(--border-subtle);
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--color-text-primary);
+        font-size: 0.86rem;
+        font-weight: 500;
+        white-space: nowrap;
+        transition:
+          background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+          border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+          transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .opt-ghost-btn:hover {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: rgba(255, 255, 255, 0.26);
+        transform: translate3d(0, -1px, 0);
+      }
+
+      .opt-revert-btn {
+        border-color: rgba(251, 191, 36, 0.35);
+        color: #fde68a;
+      }
+
+      .opt-empty {
+        padding: 2.5rem;
+        border-radius: var(--radius-md);
+        text-align: center;
+        color: var(--color-text-secondary);
+      }
+
+      @media (max-width: 900px) {
+        .opt-kpis {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .opt-card {
+          grid-template-columns: 1fr;
+        }
+
+        .opt-diff-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </body>
+</html>

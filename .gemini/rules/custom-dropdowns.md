@@ -1,0 +1,6 @@
+# Custom Global Dropdowns (Never Use Native `<select>` UI)
+
+- **Always use the project's custom dropdown component (`.outreach-dropdown`):** Never render raw native `<select>` elements in user-facing UI (including drawers, filters, forms, and modals), because native `<select>` renders OS/browser-default arrows (`▼`) and unstyled option popups.
+- **Standard pattern:** Use `<input type="hidden">` + `.outreach-dropdown` containing `.outreach-dropdown-trigger` (with `.outreach-dropdown-label` and the standard chevron SVG) and `.outreach-dropdown-menu` (`.outreach-dropdown-option` buttons), styled with our global design tokens.
+- **Mandatory open & close animation:** Every dropdown menu MUST animate smoothly (`150–220ms`, `cubic-bezier(0.22, 1, 0.36, 1)`) on both **open** and **close** (`opacity` + `transform` + chevron rotation). Never set `menu.hidden = true` immediately before the closing transition finishes, and always force a layout reflow/frame after `menu.hidden = false` before adding `.is-open` so the opening animation plays cleanly.
+- **Audit across views:** Whenever adding or updating a selector, replace any adjacent native `<select>` in the same component/flow with the custom `.outreach-dropdown` pattern.

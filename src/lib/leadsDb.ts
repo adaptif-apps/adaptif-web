@@ -236,6 +236,23 @@ export async function ensureLeadsSchema(): Promise<void> {
         ADD COLUMN IF NOT EXISTS contact_links JSONB NOT NULL DEFAULT '{}'::jsonb
       `;
       await sql`
+        CREATE TABLE IF NOT EXISTS adaptif_lead_lists (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS adaptif_lead_list_members (
+          list_id TEXT NOT NULL,
+          lead_id TEXT NOT NULL,
+          added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (list_id, lead_id)
+        )
+      `;
+      await sql`
         CREATE TABLE IF NOT EXISTS adaptif_scrape_runs (
           id TEXT PRIMARY KEY,
           technique TEXT NOT NULL,
@@ -1265,6 +1282,43 @@ export async function recordOutreachEvent(params: {
   return { outreachStatus: nextStatus, stats };
 }
 
+export async function recordLeadNoteEvent(params: {
+  leadId: string;
+  noteType?: "note" | "call";
+  body: string;
+}): Promise<LeadOutreachLog> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const channel = params.noteType === "call" ? "call" : "note";
+  const subject = channel === "call" ? "Call Log" : "Internal Note";
+  const logId = `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const rows = await sql`
+    INSERT INTO adaptif_outreach_logs (id, lead_id, channel, template_id, subject, body, status)
+    VALUES (
+      ${logId},
+      ${params.leadId},
+      ${channel},
+      '',
+      ${subject},
+      ${params.body.trim()},
+      'logged'
+    )
+    RETURNING id, lead_id, channel, subject, body, status, created_at
+  `;
+
+  const row = rows[0];
+  return {
+    id: String(row.id),
+    leadId: String(row.lead_id),
+    channel: String(row.channel),
+    subject: String(row.subject || ""),
+    body: String(row.body || ""),
+    status: String(row.status || "logged"),
+    createdAt: new Date(row.created_at).toISOString(),
+  };
+}
+
 export interface LeadOutreachLog {
   id: string;
   leadId: string;
@@ -1448,6 +1502,182 @@ export async function updateLeadContactLinks(
     SET contact_links = ${JSON.stringify(contactLinks || {})}::jsonb, updated_at = NOW()
     WHERE id = ${leadId}
   `;
+}
+
+export async function deleteLeadsByIds(leadIds: string[]): Promise<number> {
+  if (!leadIds.length) return 0;
+  await ensureLeadsSchema();
+  const sql = getSql();
+  let deleted = 0;
+  for (const id of leadIds) {
+    await sql`DELETE FROM adaptif_lead_list_members WHERE lead_id = ${id}`;
+    await sql`DELETE FROM adaptif_outreach_logs WHERE lead_id = ${id}`;
+    const rows = await sql`DELETE FROM adaptif_leads WHERE id = ${id} RETURNING id`;
+    if (rows.length > 0) deleted += 1;
+  }
+  return deleted;
+}
+
+export async function updateLeadConfirmedInfo(
+  leadId: string,
+  patch: {
+    name?: string;
+    role?: string;
+    company?: string;
+    domain?: string;
+    email?: string;
+    emailStatus?: LeadEmailStatus;
+    phone?: string;
+    location?: string;
+    department?: string;
+    employees?: number;
+    linkedinUrl?: string;
+    webSignalNote?: string;
+    contactLinks?: LeadItem["contactLinks"];
+  }
+): Promise<LeadItem | null> {
+  await ensureLeadsSchema();
+  const existing = await getLeadById(leadId);
+  if (!existing) return null;
+
+  const nextName = typeof patch.name === "string" && patch.name.trim() ? patch.name.trim() : existing.name;
+  const nextRole = typeof patch.role === "string" ? patch.role.trim() : existing.role;
+  const nextCompany = typeof patch.company === "string" && patch.company.trim() ? patch.company.trim() : existing.company;
+  const nextDomain = typeof patch.domain === "string"
+    ? patch.domain.trim().replace(/^https?:\/\/(www\.)?/i, "").split("/")[0].toLowerCase()
+    : existing.domain;
+  const nextEmail = typeof patch.email === "string" ? patch.email.trim().toLowerCase() : existing.email;
+  const nextEmailStatus: LeadEmailStatus =
+    patch.emailStatus === "verified" || patch.emailStatus === "inferred" || patch.emailStatus === "pending"
+      ? patch.emailStatus
+      : existing.emailStatus;
+  const nextPhone = typeof patch.phone === "string" ? patch.phone.trim() : (existing.phone || "");
+  const nextLocation = typeof patch.location === "string" ? patch.location.trim() : existing.location;
+  const nextDepartment = typeof patch.department === "string" ? patch.department.trim() : existing.department;
+  const nextEmployees = Number.isFinite(Number(patch.employees)) && Number(patch.employees) > 0
+    ? Math.round(Number(patch.employees))
+    : existing.employees;
+  const nextLinkedin = typeof patch.linkedinUrl === "string" ? patch.linkedinUrl.trim() : existing.linkedinUrl;
+  const nextNotes = typeof patch.webSignalNote === "string" ? patch.webSignalNote.trim() : existing.webSignalNote;
+  const nextLinks = patch.contactLinks && typeof patch.contactLinks === "object"
+    ? { ...(existing.contactLinks || {}), ...patch.contactLinks }
+    : (existing.contactLinks || {});
+
+  const sql = getSql();
+  const rows = await sql`
+    UPDATE adaptif_leads
+    SET
+      name = ${nextName},
+      role = ${nextRole},
+      company = ${nextCompany},
+      domain = ${nextDomain},
+      email = ${nextEmail},
+      email_status = ${nextEmailStatus},
+      phone = ${nextPhone},
+      location = ${nextLocation},
+      department = ${nextDepartment},
+      employees = ${nextEmployees},
+      linkedin_url = ${nextLinkedin},
+      web_signal_note = ${nextNotes},
+      contact_links = ${JSON.stringify(nextLinks)}::jsonb,
+      updated_at = NOW()
+    WHERE id = ${leadId}
+    RETURNING *
+  `;
+  return rows[0] ? mapRowToLead(rows[0]) : null;
+}
+
+export interface LeadListItem {
+  id: string;
+  name: string;
+  description: string;
+  leadIds: string[];
+  createdAt: string;
+}
+
+export async function listLeadLists(): Promise<LeadListItem[]> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const [listRows, memberRows] = await Promise.all([
+    sql`SELECT id, name, description, created_at FROM adaptif_lead_lists ORDER BY created_at DESC`,
+    sql`SELECT list_id, lead_id FROM adaptif_lead_list_members`,
+  ]);
+  const membersByList = new Map<string, string[]>();
+  for (const m of memberRows) {
+    const lid = String(m.list_id);
+    const arr = membersByList.get(lid) || [];
+    arr.push(String(m.lead_id));
+    membersByList.set(lid, arr);
+  }
+  return listRows.map((r) => ({
+    id: String(r.id),
+    name: String(r.name),
+    description: String(r.description || ""),
+    leadIds: membersByList.get(String(r.id)) || [],
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+  }));
+}
+
+export async function createLeadList(
+  name: string,
+  description = "",
+  leadIds: string[] = []
+): Promise<LeadListItem> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const id = `list-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const cleanName = name.trim().slice(0, 80);
+  const cleanDesc = description.trim().slice(0, 240);
+  await sql`
+    INSERT INTO adaptif_lead_lists (id, name, description)
+    VALUES (${id}, ${cleanName}, ${cleanDesc})
+  `;
+  const uniqueIds = Array.from(new Set(leadIds.map((v) => String(v || "").trim()).filter(Boolean)));
+  for (const leadId of uniqueIds) {
+    await sql`
+      INSERT INTO adaptif_lead_list_members (list_id, lead_id)
+      VALUES (${id}, ${leadId})
+      ON CONFLICT (list_id, lead_id) DO NOTHING
+    `;
+  }
+  return {
+    id,
+    name: cleanName,
+    description: cleanDesc,
+    leadIds: uniqueIds,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export async function addLeadsToList(listId: string, leadIds: string[]): Promise<LeadListItem | null> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const existing = await sql`SELECT id, name, description, created_at FROM adaptif_lead_lists WHERE id = ${listId} LIMIT 1`;
+  if (!existing.length) return null;
+  const uniqueIds = Array.from(new Set(leadIds.map((v) => String(v || "").trim()).filter(Boolean)));
+  for (const leadId of uniqueIds) {
+    await sql`
+      INSERT INTO adaptif_lead_list_members (list_id, lead_id)
+      VALUES (${listId}, ${leadId})
+      ON CONFLICT (list_id, lead_id) DO NOTHING
+    `;
+  }
+  await sql`UPDATE adaptif_lead_lists SET updated_at = NOW() WHERE id = ${listId}`;
+  const all = await listLeadLists();
+  return all.find((l) => l.id === listId) || null;
+}
+
+export async function removeLeadFromList(listId: string, leadId: string): Promise<void> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  await sql`DELETE FROM adaptif_lead_list_members WHERE list_id = ${listId} AND lead_id = ${leadId}`;
+}
+
+export async function deleteLeadList(listId: string): Promise<void> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  await sql`DELETE FROM adaptif_lead_list_members WHERE list_id = ${listId}`;
+  await sql`DELETE FROM adaptif_lead_lists WHERE id = ${listId}`;
 }
 
 export async function getLeadById(leadId: string): Promise<LeadItem | null> {

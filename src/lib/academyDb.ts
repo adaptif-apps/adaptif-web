@@ -345,6 +345,61 @@ export type CourseThemePreset =
   | "studio-light"
   | "executive-minimal";
 
+export type CourseArchetype =
+  | "image-generation"
+  | "video-generation"
+  | "automations"
+  | "creative-strategy";
+
+export interface CourseArchetypeMeta {
+  id: CourseArchetype;
+  name: string;
+  badge: string;
+  tagline: string;
+  heroStyle: string;
+  specializedSections: string[];
+  slideFocus: string;
+}
+
+export const COURSE_ARCHETYPES: CourseArchetypeMeta[] = [
+  {
+    id: "image-generation",
+    name: "Image Generation",
+    badge: "Visual AI",
+    tagline: "Prompt-to-image showcase hero, style consistency grid, before/after comparison, and visual prompt recipes.",
+    heroStyle: "Visual Split & Prompt Output Showcase",
+    specializedSections: ["Prompt Anatomy", "Style Consistency Grid", "Before & After", "Gallery Showcase"],
+    slideFocus: "prompt-recipe, split visual comparisons, style parameter grids",
+  },
+  {
+    id: "video-generation",
+    name: "Video Generation",
+    badge: "Motion AI",
+    tagline: "Motion reel hero, storyboard pipeline, camera & physics controls, and frame-to-video workflow.",
+    heroStyle: "Motion Reel & Storyboard Frame Hero",
+    specializedSections: ["Storyboard Pipeline", "Camera & Motion Controls", "Frame-to-Video Workflow", "Production Comparison"],
+    slideFocus: "timeline storyboards, motion control breakdowns, frame-by-frame recipes",
+  },
+  {
+    id: "automations",
+    name: "Automations & Workflows",
+    badge: "Systems AI",
+    tagline: "Interactive node-flow hero, trigger-to-output blueprint, integration stack matrix, and ROI time-saved breakdown.",
+    heroStyle: "Node Blueprint & ROI Metric Hero",
+    specializedSections: ["Trigger-to-Output Blueprint", "Integrations Matrix", "ROI & Time Saved", "Live Workflow Walkthrough"],
+    slideFocus: "diagram node flows, funnel/architecture charts, checklist & system specs",
+  },
+  {
+    id: "creative-strategy",
+    name: "Creative Strategy / General",
+    badge: "Editorial",
+    tagline: "Signature Adaptif editorial hero, strategic pillars, interactive curriculum explorer, and executive takeaways.",
+    heroStyle: "Editorial Value & Curriculum Hero",
+    specializedSections: ["Value Strip", "Strategic Pillars", "Curriculum Explorer", "Executive Outcomes"],
+    slideFocus: "pillars, venn/radar frameworks, editorial spreads, strategic timelines",
+  },
+];
+
 export const COURSE_THEME_PRESETS: {
   id: CourseThemePreset;
   name: string;
@@ -399,6 +454,7 @@ export interface AcademyLandingData {
   takeaways: string[];
   faq: { q: string; a: string }[];
   themePreset?: CourseThemePreset;
+  archetype?: CourseArchetype;
   funnelVisibility?: FunnelVisibility;
   funnelOrder?: FunnelBlockKey[];
   funnel?: Partial<CourseFunnelData>;

@@ -10,6 +10,7 @@ import {
   getScrapeSettings,
   listLeadOutreachLogs,
   markLeadKlaviyoSynced,
+  recordLeadNoteEvent,
   recordOutreachEvent,
   updateLeadOutreachStatus,
 } from "../../../lib/leadsDb";
@@ -137,6 +138,22 @@ export const POST: APIRoute = async ({ request }) => {
       }
 
       return new Response(JSON.stringify({ ok: true, klaviyoAutoSynced, clickupSynced, ...result }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "note") {
+      const noteBody = String(payload?.body || "").trim();
+      const noteType = payload?.noteType === "call" ? "call" : "note";
+      if (!noteBody) {
+        return new Response(JSON.stringify({ ok: false, error: "Note text is required" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      const log = await recordLeadNoteEvent({ leadId, noteType, body: noteBody });
+      return new Response(JSON.stringify({ ok: true, log }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });

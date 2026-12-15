@@ -1,3 +1,5 @@
+import { initSegmentedToggles } from "./segmentedToggle";
+
 const dropdownMap = new WeakMap<HTMLSelectElement, () => void>();
 let globalListenersAttached = false;
 
@@ -138,4 +140,5 @@ export function initStudioDropdowns(root?: Element | null): void {
 
   (window as any).__STUDIO_ENHANCE_SELECT__ = enhanceStudioSelect;
   (window as any).__STUDIO_SYNC_SELECT__ = syncStudioDropdown;
+  initSegmentedToggles(document);
 }

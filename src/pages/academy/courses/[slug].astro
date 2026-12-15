@@ -4,6 +4,7 @@ import Header from "../../../components/Header.astro";
 import Footer from "../../../components/Footer.astro";
 import FaqSection from "../../../components/FaqSection.astro";
 import CourseHeroShaderBg from "../../../components/CourseHeroShaderBg.astro";
+import CourseArchetypeShowcase from "../../../components/CourseArchetypeShowcase.astro";
 import UpsellBanner from "../../../components/UpsellBanner.astro";
 import AcademyDraftBadge from "../../../components/AcademyDraftBadge.astro";
 import { hasStudioSession } from "../../../lib/studioAuth";
@@ -15,7 +16,8 @@ import {
   getAcademyItemBySlug,
   getAcademySettings,
   listAcademyItems,
-  verifyAccessToken
+  verifyAccessToken,
+  type CourseArchetype
 } from "../../../lib/academyDb";
 import { resolveUpsellBanner } from "../../../lib/upsell";
 import { getPaymentSettings } from "../../../lib/paymentDb";
@@ -308,11 +310,18 @@ const primaryCtaHref = isUnlocked
   : checkoutHref || "#course-enroll";
 const primaryCtaExternal = !isUnlocked && Boolean(checkoutHref);
 const themePreset = item.landingData?.themePreset || "obsidian-editorial";
+const archetype: CourseArchetype = item.landingData?.archetype || "creative-strategy";
+const defaultArchTags: Record<CourseArchetype, string[]> = {
+  "image-generation": ["FRONT VIEW", "SIDE VIEW", "THREE-QUARTER", "LIGHTING", "MACRO", "LIFESTYLE", "EDITORIAL"],
+  "video-generation": ["KEYFRAME 01", "DOLLY IN", "ORBIT SHOT", "LIP-SYNC", "COLOR GRADE", "9:16 REEL"],
+  "automations": ["WEBHOOK", "ENRICH", "AI AGENT", "JSON SCHEMA", "CRM SYNC", "SLACK ALERT"],
+  "creative-strategy": ["STRATEGY", "PILLARS", "SYSTEM", "WORKFLOW", "OUTCOMES", "PLAYBOOK"],
+};
 ---
 
 <Layout title={`${item.title} — Course | Adaptif Academy`} description={item.subtitle || item.description}>
   <Header />
-  <main class:list={["course-funnel", { "is-edit-mode": isEditMode }]} data-theme-preset={themePreset}>
+  <main class:list={["course-funnel", { "is-edit-mode": isEditMode }]} data-theme-preset={themePreset} data-archetype={archetype}>
     <style set:html={orderCss}></style>
     <!-- 1. HERO SPLIT -->
     <section class="cf-hero is-visible">
@@ -423,7 +432,7 @@ const themePreset = item.landingData?.themePreset || "obsidian-editorial";
               <div class="cf-flow-tags" id="cf-flow-tags">
                 {(item.landingData?.heroGallery?.length
                   ? item.landingData.heroGallery
-                  : ["FRONT VIEW", "SIDE VIEW", "BACK VIEW", "THREE-QUARTER", "TOP", "CLOSE-UP", "HERO", "LIFESTYLE", "EDITORIAL"].map((label) => ({ label, image: coverImg }))
+                  : (defaultArchTags[archetype] || defaultArchTags["creative-strategy"]).map((label) => ({ label, image: coverImg }))
                 ).map((tagItem, idx) => (
                   <button
                     type="button"
@@ -468,6 +477,8 @@ const themePreset = item.landingData?.themePreset || "obsidian-editorial";
         </div>
       </section>
     )}
+
+    <CourseArchetypeShowcase archetype={archetype} item={item} />
 
     <!-- 3. BEFORE / AFTER GRID -->
     {(vis.beforeAfter || isEditMode) && (

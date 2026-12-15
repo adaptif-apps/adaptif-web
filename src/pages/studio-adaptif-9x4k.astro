@@ -3,19 +3,16 @@ import { listProjects } from "../lib/portfolioDb";
 import { getBookCallConfig } from "../lib/bookCallDb";
 import { getActiveCampaignConfig } from "../lib/activeCampaignDb";
 import { getActiveCrmProvider, getKlaviyoConfig } from "../lib/klaviyoDb";
-import { listAcademyItems, getAcademySettings } from "../lib/academyDb";
+import { getAcademySettings } from "../lib/academyDb";
 import { getWhatsAppConfig } from "../lib/whatsappDb";
 import { getSeoConfig } from "../lib/seoDb";
-import { listBlogPosts } from "../lib/blogDb";
 import { getTurnstileConfig } from "../lib/turnstile";
 import { issueStudioSessionCookie } from "../lib/studioAuth";
-import StudioAcademyModule from "../components/StudioAcademyModule.astro";
 import StudioActivityModule from "../components/StudioActivityModule.astro";
 import StudioKlaviyoModule from "../components/StudioKlaviyoModule.astro";
 import StudioFormBuilder from "../components/StudioFormBuilder.astro";
 import StudioWhatsAppModule from "../components/StudioWhatsAppModule.astro";
 import StudioSeoModule from "../components/StudioSeoModule.astro";
-import StudioBlogModule from "../components/StudioBlogModule.astro";
 import StudioHeader from "../components/StudioHeader.astro";
 import StudioTurnstileModule from "../components/StudioTurnstileModule.astro";
 import "../styles/global.css";
@@ -31,11 +28,9 @@ const [
   rawAcConfig,
   rawKlaviyoConfig,
   initialCrmProvider,
-  initialAcademyItems,
   initialAcademySettings,
   initialWhatsAppConfig,
   initialSeoConfig,
-  initialBlogPosts,
   rawTurnstileConfig,
 ] = await Promise.all([
   listProjects({ includeHidden: true }),
@@ -43,11 +38,9 @@ const [
   getActiveCampaignConfig(),
   getKlaviyoConfig(),
   getActiveCrmProvider(),
-  listAcademyItems({ includeUnpublished: true }),
   getAcademySettings(),
   getWhatsAppConfig(),
   getSeoConfig({ bypassCache: true }),
-  listBlogPosts({ includeDrafts: true }),
   getTurnstileConfig(),
 ]);
 
@@ -163,15 +156,9 @@ const tagPresets = [
               <button type="button" class="nav-item is-active" data-module-tab="portfolio" aria-current="page">
                 <span>Portfolio</span>
               </button>
-              <button type="button" class="nav-item" data-module-tab="blogs">
-                <span>Blogs</span>
-              </button>
-              <button type="button" class="nav-item" data-module-tab="courses">
-                <span>Courses</span>
-              </button>
-              <button type="button" class="nav-item" data-module-tab="guides">
-                <span>Guides</span>
-              </button>
+              <a href="/campaign-builder" class="nav-item">
+                <span>Campaign Builder →</span>
+              </a>
             </div>
           </div>
 
@@ -571,19 +558,9 @@ const tagPresets = [
           </form>
         </div>
 
-        <StudioAcademyModule
-          initialItems={initialAcademyItems}
-          initialSettings={initialAcademySettings}
-        />
-
         <StudioWhatsAppModule initialConfig={initialWhatsAppConfig} />
 
         <StudioSeoModule initialConfig={initialSeoConfig} />
-
-        <StudioBlogModule
-          initialPosts={initialBlogPosts}
-          academyItems={initialAcademyItems}
-        />
 
         <StudioActivityModule />
 
@@ -1192,7 +1169,6 @@ const tagPresets = [
           }
           const activeCampaignModule = document.getElementById("module-activecampaign");
           const klaviyoModule = document.getElementById("module-klaviyo");
-          const academyModule = document.getElementById("module-academy");
           const activityModule = document.getElementById("module-activity");
           const generalInfoModule = document.getElementById("module-general-info");
           const paymentModule = document.getElementById("module-payment");
@@ -1200,7 +1176,6 @@ const tagPresets = [
           const whatsappModule = document.getElementById("module-whatsapp");
           const turnstileModule = document.getElementById("module-turnstile");
           const seoModule = document.getElementById("module-seo");
-          const blogsModule = document.getElementById("module-blogs");
           moduleTabs.forEach((t) => {
             const active = t.dataset.moduleTab === target;
             t.classList.toggle("is-active", active);
@@ -1211,15 +1186,6 @@ const tagPresets = [
           if (bookCallModule) bookCallModule.hidden = target !== "book-call";
           if (activeCampaignModule) activeCampaignModule.hidden = target !== "activecampaign";
           if (klaviyoModule) klaviyoModule.hidden = target !== "klaviyo";
-          const isAcademyTab = target === "academy" || target === "courses" || target === "guides";
-          if (academyModule) academyModule.hidden = !isAcademyTab;
-          if (target === "courses" || target === "guides") {
-            window.dispatchEvent(
-              new CustomEvent("academy:select-kind", {
-                detail: { kind: target === "courses" ? "course" : "guide" },
-              })
-            );
-          }
           if (activityModule) activityModule.hidden = target !== "activity";
           if (generalInfoModule) generalInfoModule.hidden = target !== "general-info";
           if (paymentModule) paymentModule.hidden = target !== "payment";
@@ -1227,7 +1193,6 @@ const tagPresets = [
           if (whatsappModule) whatsappModule.hidden = target !== "whatsapp";
           if (turnstileModule) turnstileModule.hidden = target !== "turnstile";
           if (seoModule) seoModule.hidden = target !== "seo";
-          if (blogsModule) blogsModule.hidden = target !== "blogs";
           document.querySelector(".studio-sidebar")?.classList.remove("is-mobile-open");
           document.getElementById("btn-studio-mobile-menu")?.setAttribute("aria-expanded", "false");
           window.scrollTo({ top: 0, behavior: "instant" });
@@ -1299,14 +1264,7 @@ const tagPresets = [
       try {
         const hashTab = window.location.hash.replace(/^#/, "");
         const savedTab = hashTab || localStorage.getItem("adaptif_studio_tab") || "";
-        if (savedTab === "academy") {
-          const savedAcdId = localStorage.getItem("adaptif_studio_academy_id") || "";
-          const acdBtn =
-            (savedAcdId
-              ? document.querySelector<HTMLButtonElement>(`[data-sidebar-academy-id="${savedAcdId}"]`)
-              : null) || document.querySelector<HTMLButtonElement>("[data-sidebar-academy-id]");
-          acdBtn?.click();
-        } else if (savedTab && savedTab !== "portfolio") {
+        if (savedTab && savedTab !== "portfolio" && savedTab !== "academy" && savedTab !== "courses" && savedTab !== "guides" && savedTab !== "blogs") {
           const targetBtn = document.querySelector<HTMLButtonElement>(`[data-module-tab="${savedTab}"]`);
           targetBtn?.click();
         }

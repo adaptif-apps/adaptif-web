@@ -1,0 +1,1072 @@
+---
+import type { Campaign } from "../lib/campaignDb";
+import { COURSE_ARCHETYPES, COURSE_THEME_PRESETS, type AcademyItem } from "../lib/academyDb";
+import type { BlogPost } from "../lib/blogDb";
+import { PLAN_CATALOG } from "../lib/upsell";
+
+interface Props {
+  initialCampaigns: Campaign[];
+  academyItems: AcademyItem[];
+  blogPosts: BlogPost[];
+}
+
+const { initialCampaigns, academyItems, blogPosts } = Astro.props;
+const planNames = Object.keys(PLAN_CATALOG);
+---
+
+<div id="module-campaigns" class="cmp-shell" hidden>
+  <aside class="cmp-sidebar" aria-label="Campaigns list">
+    <div class="cmp-sidebar-head">
+      <div class="cmp-sidebar-title-row">
+        <span class="cmp-eyebrow">Funnel Campaigns</span>
+        <span class="cmp-count" id="cmp-total-count">{initialCampaigns.length}</span>
+      </div>
+      <input
+        type="search"
+        id="cmp-search-input"
+        class="cms-input cmp-search"
+        placeholder="Search campaigns..."
+        aria-label="Search campaigns"
+      />
+    </div>
+
+    <div class="cmp-list" id="cmp-list">
+      {initialCampaigns.length === 0 ? (
+        <div class="cmp-empty-list" id="cmp-empty-list">
+          <p>No campaigns yet.</p>
+          <span>Create your first 4-piece funnel campaign to connect Blog, Guide, Slides, and Landing.</span>
+        </div>
+      ) : (
+        initialCampaigns.map((cmp, idx) => {
+          const arch = COURSE_ARCHETYPES.find((a) => a.id === cmp.archetype);
+          return (
+            <button
+              type="button"
+              class:list={["cmp-list-item", { "is-active": idx === 0 }]}
+              data-cmp-id={cmp.id}
+              data-cmp-title={cmp.title.toLowerCase()}
+            >
+              <div class="cmp-item-top">
+                <span class="cmp-item-title">{cmp.title}</span>
+                <span class:list={["cmp-status-pill", `is-${cmp.status}`]}>{cmp.status}</span>
+              </div>
+              <div class="cmp-item-meta">
+                <span>{arch?.name || cmp.archetype}</span>
+                <span aria-hidden="true">·</span>
+                <span>{cmp.funnelGoal === "plan" ? `Goal: ${cmp.planName}` : "Goal: Paid Course"}</span>
+              </div>
+            </button>
+          );
+        })
+      )}
+    </div>
+  </aside>
+
+  <section class="cmp-workspace" aria-label="Campaign workspace">
+    <div id="cmp-empty-state" class="cmp-empty-workspace" hidden={initialCampaigns.length > 0}>
+      <div class="cmp-empty-card">
+        <span class="cmp-eyebrow">Adaptif Campaign Builder</span>
+        <h2>Build a connected 4-piece funnel</h2>
+        <p>
+          Generate and link a Blog post, a Free Guide, a Course Slide Deck, and a specialized Course Landing
+          from one unified brief.
+        </p>
+        <button type="button" class="adaptif-btn" id="btn-cmp-empty-create">
+          + New Campaign
+        </button>
+      </div>
+    </div>
+
+    <div id="cmp-detail-panel" class="cmp-detail" hidden={initialCampaigns.length === 0}>
+      <div class="cmp-detail-head">
+        <div>
+          <span class="cmp-eyebrow" id="cmp-detail-archetype-badge">Creative Strategy</span>
+          <h2 class="cmp-detail-title" id="cmp-detail-title">{initialCampaigns[0]?.title || "Campaign"}</h2>
+        </div>
+        <div class="cmp-detail-actions">
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-cmp-generate-all">Generate 4-Piece Funnel</button>
+          <button type="button" class="cms-btn cmp-btn-danger" id="btn-cmp-delete">Delete</button>
+          <button type="button" class="cms-btn" id="btn-cmp-save">Save Campaign</button>
+        </div>
+      </div>
+
+      <div id="cmp-gen-progress" class="cmp-gen-progress" hidden>
+        <div class="cmp-gen-head">
+          <span class="cmp-eyebrow" id="cmp-gen-status-label">Generating Campaign Funnel...</span>
+          <span class="cmp-gen-pct" id="cmp-gen-pct">0%</span>
+        </div>
+        <div class="cmp-gen-bar-track">
+          <div class="cmp-gen-bar-fill" id="cmp-gen-bar-fill" style="width: 0%;"></div>
+        </div>
+        <div class="cmp-gen-steps">
+          <span class="cmp-gen-step-pill" data-gen-step="blueprint">01 Blueprint</span>
+          <span class="cmp-gen-step-pill" data-gen-step="course">02 Course + Slides</span>
+          <span class="cmp-gen-step-pill" data-gen-step="guide">03 Free Guide</span>
+          <span class="cmp-gen-step-pill" data-gen-step="blog">04 Blog Post</span>
+        </div>
+      </div>
+
+      <div class="cmp-funnel-strip" aria-label="Campaign funnel flow">
+        <div class="cmp-funnel-node" data-funnel-node="blog">
+          <span class="cmp-node-step">01 · Top of Funnel</span>
+          <strong class="cmp-node-name">Blog Post</strong>
+          <span class="cmp-node-status" id="cmp-node-blog-status">Not linked</span>
+          <div class="cmp-node-actions">
+            <button type="button" class="cms-btn cmp-node-btn" data-jump-tab="blog">Open</button>
+            <button type="button" class="cms-btn cmp-node-btn" data-regen-step="blog">Generate</button>
+          </div>
+        </div>
+        <div class="cmp-funnel-arrow" aria-hidden="true">→</div>
+        <div class="cmp-funnel-node" data-funnel-node="guide">
+          <span class="cmp-node-step">02 · Lead Magnet</span>
+          <strong class="cmp-node-name">Free Guide</strong>
+          <span class="cmp-node-status" id="cmp-node-guide-status">Not linked</span>
+          <div class="cmp-node-actions">
+            <button type="button" class="cms-btn cmp-node-btn" data-jump-tab="guide">Open</button>
+            <button type="button" class="cms-btn cmp-node-btn" data-regen-step="guide">Generate</button>
+          </div>
+        </div>
+        <div class="cmp-funnel-arrow" aria-hidden="true">→</div>
+        <div class="cmp-funnel-node" data-funnel-node="course">
+          <span class="cmp-node-step">03 · Core Product</span>
+          <strong class="cmp-node-name">Course + Slides</strong>
+          <span class="cmp-node-status" id="cmp-node-course-status">Not linked</span>
+          <div class="cmp-node-actions">
+            <button type="button" class="cms-btn cmp-node-btn" data-jump-tab="course">Open</button>
+            <button type="button" class="cms-btn cmp-node-btn" data-regen-step="course">Generate</button>
+          </div>
+        </div>
+        <div class="cmp-funnel-arrow" aria-hidden="true">→</div>
+        <div class="cmp-funnel-node is-goal" data-funnel-node="goal">
+          <span class="cmp-node-step">04 · Conversion Goal</span>
+          <strong class="cmp-node-name" id="cmp-node-goal-label">Paid Course / Plan</strong>
+          <span class="cmp-node-status" id="cmp-node-goal-sub">Upsell configured</span>
+        </div>
+      </div>
+
+      <div class="cmp-form-grid">
+        <label class="cmp-field">
+          <span>Campaign Title</span>
+          <input type="text" id="cmp-edit-title" class="cms-input" />
+        </label>
+
+        <label class="cmp-field">
+          <span>Status</span>
+          <select id="cmp-edit-status" class="cms-input">
+            <option value="draft">Draft</option>
+            <option value="active">Active</option>
+            <option value="archived">Archived</option>
+          </select>
+        </label>
+
+        <label class="cmp-field">
+          <span>Course Archetype (Hero + Sections + Slides)</span>
+          <select id="cmp-edit-archetype" class="cms-input">
+            {COURSE_ARCHETYPES.map((arch) => (
+              <option value={arch.id}>{arch.name} ({arch.badge})</option>
+            ))}
+          </select>
+        </label>
+
+        <label class="cmp-field">
+          <span>Visual Theme Preset</span>
+          <select id="cmp-edit-theme" class="cms-input">
+            {COURSE_THEME_PRESETS.map((preset) => (
+              <option value={preset.id}>{preset.name}</option>
+            ))}
+          </select>
+        </label>
+
+        <label class="cmp-field">
+          <span>Primary Funnel Goal</span>
+          <select id="cmp-edit-goal" class="cms-input">
+            <option value="course">Sell Paid Course</option>
+            <option value="plan">Convert to Adaptif Plan</option>
+          </select>
+        </label>
+
+        <label class="cmp-field">
+          <span>Target Adaptif Plan</span>
+          <select id="cmp-edit-plan" class="cms-input">
+            {planNames.map((p) => (
+              <option value={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+
+        <label class="cmp-field cmp-field-full">
+          <span>Campaign Brief &amp; Angle</span>
+          <textarea id="cmp-edit-brief" class="cms-input" rows="4" placeholder="Describe the topic, target audience, core promise, and assets..."></textarea>
+        </label>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="cmp-new-modal" class="cmp-modal-backdrop" hidden>
+  <div class="cmp-modal" role="dialog" aria-modal="true" aria-labelledby="cmp-modal-title">
+    <div class="cmp-modal-head">
+      <div>
+        <span class="cmp-eyebrow">Campaign Blueprint</span>
+        <h3 id="cmp-modal-title">New Funnel Campaign</h3>
+      </div>
+      <button type="button" class="cms-btn" id="btn-cmp-modal-close">Close</button>
+    </div>
+
+    <form id="cmp-new-form" class="cmp-modal-body">
+      <label class="cmp-field">
+        <span>Campaign Title</span>
+        <input type="text" id="cmp-new-title" class="cms-input" placeholder="e.g. AI Video Production Bootcamp" required />
+      </label>
+
+      <div class="cmp-modal-row">
+        <label class="cmp-field">
+          <span>Course Archetype</span>
+          <select id="cmp-new-archetype" class="cms-input">
+            {COURSE_ARCHETYPES.map((arch) => (
+              <option value={arch.id}>{arch.name}</option>
+            ))}
+          </select>
+        </label>
+
+        <label class="cmp-field">
+          <span>Theme Preset</span>
+          <select id="cmp-new-theme" class="cms-input">
+            {COURSE_THEME_PRESETS.map((preset) => (
+              <option value={preset.id}>{preset.name}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div class="cmp-modal-row">
+        <label class="cmp-field">
+          <span>Funnel Goal</span>
+          <select id="cmp-new-goal" class="cms-input">
+            <option value="course">Sell Paid Course</option>
+            <option value="plan">Convert to Adaptif Plan</option>
+          </select>
+        </label>
+
+        <label class="cmp-field">
+          <span>Target Plan</span>
+          <select id="cmp-new-plan" class="cms-input">
+            {planNames.map((p) => (
+              <option value={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <label class="cmp-field">
+        <span>Campaign Brief</span>
+        <textarea id="cmp-new-brief" class="cms-input" rows="3" placeholder="Core topic, audience, key transformation, and deliverables..."></textarea>
+      </label>
+
+      <div class="cmp-modal-foot">
+        <button type="button" class="cms-btn" id="btn-cmp-modal-cancel">Cancel</button>
+        <button type="submit" class="adaptif-btn adaptif-btn--sm" id="btn-cmp-modal-submit">Create Campaign</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script
+  type="application/json"
+  id="cmp-initial-data"
+  set:html={JSON.stringify({
+    campaigns: initialCampaigns,
+    archetypes: COURSE_ARCHETYPES,
+    academyItems: academyItems.map((i) => ({ id: i.id, title: i.title, kind: i.kind, status: i.status, slug: i.slug })),
+    blogPosts: blogPosts.map((b) => ({ id: b.id, title: b.title, status: b.status, slug: b.slug })),
+  })}
+></script>
+
+<script>
+  (() => {
+    const dataEl = document.getElementById("cmp-initial-data");
+    const parsed = dataEl ? JSON.parse(dataEl.textContent || "{}") : {};
+    let campaigns: any[] = Array.isArray(parsed.campaigns) ? parsed.campaigns : [];
+    const archetypes: any[] = Array.isArray(parsed.archetypes) ? parsed.archetypes : [];
+    const academyItems: any[] = Array.isArray(parsed.academyItems) ? parsed.academyItems : [];
+    const blogPosts: any[] = Array.isArray(parsed.blogPosts) ? parsed.blogPosts : [];
+
+    let selectedId: string | null = campaigns[0]?.id || null;
+
+    const listEl = document.getElementById("cmp-list");
+    const totalCountEl = document.getElementById("cmp-total-count");
+    const searchInput = document.getElementById("cmp-search-input") as HTMLInputElement | null;
+    const emptyStateEl = document.getElementById("cmp-empty-state");
+    const detailPanelEl = document.getElementById("cmp-detail-panel");
+
+    const editTitle = document.getElementById("cmp-edit-title") as HTMLInputElement | null;
+    const editStatus = document.getElementById("cmp-edit-status") as HTMLSelectElement | null;
+    const editArchetype = document.getElementById("cmp-edit-archetype") as HTMLSelectElement | null;
+    const editTheme = document.getElementById("cmp-edit-theme") as HTMLSelectElement | null;
+    const editGoal = document.getElementById("cmp-edit-goal") as HTMLSelectElement | null;
+    const editPlan = document.getElementById("cmp-edit-plan") as HTMLSelectElement | null;
+    const editBrief = document.getElementById("cmp-edit-brief") as HTMLTextAreaElement | null;
+
+    const detailTitleEl = document.getElementById("cmp-detail-title");
+    const detailBadgeEl = document.getElementById("cmp-detail-archetype-badge");
+    const blogStatusEl = document.getElementById("cmp-node-blog-status");
+    const guideStatusEl = document.getElementById("cmp-node-guide-status");
+    const courseStatusEl = document.getElementById("cmp-node-course-status");
+    const goalLabelEl = document.getElementById("cmp-node-goal-label");
+    const goalSubEl = document.getElementById("cmp-node-goal-sub");
+
+    const modalEl = document.getElementById("cmp-new-modal");
+    const newForm = document.getElementById("cmp-new-form") as HTMLFormElement | null;
+
+    function showToast(msg: string) {
+      const toast = document.getElementById("studio-toast");
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.classList.add("is-visible");
+      setTimeout(() => toast.classList.remove("is-visible"), 2400);
+    }
+
+    function renderList() {
+      if (!listEl) return;
+      const q = (searchInput?.value || "").trim().toLowerCase();
+      const filtered = q
+        ? campaigns.filter((c) => (c.title || "").toLowerCase().includes(q))
+        : campaigns;
+
+      if (totalCountEl) totalCountEl.textContent = String(campaigns.length);
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="cmp-empty-list"><p>${campaigns.length === 0 ? "No campaigns yet." : "No matching campaigns."}</p><span>Create a 4-piece funnel campaign to connect Blog, Guide, Slides, and Landing.</span></div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered
+        .map((c) => {
+          const arch = archetypes.find((a) => a.id === c.archetype);
+          const isActive = c.id === selectedId;
+          const goalTxt = c.funnelGoal === "plan" ? `Goal: ${c.planName}` : "Goal: Paid Course";
+          return `
+            <button type="button" class="cmp-list-item ${isActive ? "is-active" : ""}" data-cmp-id="${c.id}">
+              <div class="cmp-item-top">
+                <span class="cmp-item-title">${escapeHtml(c.title)}</span>
+                <span class="cmp-status-pill is-${c.status}">${escapeHtml(c.status)}</span>
+              </div>
+              <div class="cmp-item-meta">
+                <span>${escapeHtml(arch?.name || c.archetype)}</span>
+                <span aria-hidden="true">·</span>
+                <span>${escapeHtml(goalTxt)}</span>
+              </div>
+            </button>
+          `;
+        })
+        .join("");
+
+      listEl.querySelectorAll<HTMLButtonElement>("[data-cmp-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedId = btn.dataset.cmpId || null;
+          renderList();
+          renderDetail();
+        });
+      });
+    }
+
+    function escapeHtml(s: string) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderDetail() {
+      const cmp = campaigns.find((c) => c.id === selectedId) || null;
+      if (emptyStateEl) emptyStateEl.hidden = Boolean(cmp);
+      if (detailPanelEl) detailPanelEl.hidden = !cmp;
+      if (!cmp) return;
+
+      const arch = archetypes.find((a) => a.id === cmp.archetype);
+      if (detailTitleEl) detailTitleEl.textContent = cmp.title;
+      if (detailBadgeEl) detailBadgeEl.textContent = arch ? `${arch.name} · ${arch.badge}` : cmp.archetype;
+
+      if (editTitle) editTitle.value = cmp.title || "";
+      if (editStatus) editStatus.value = cmp.status || "draft";
+      if (editArchetype) editArchetype.value = cmp.archetype || "creative-strategy";
+      if (editTheme) editTheme.value = cmp.themePreset || "obsidian-editorial";
+      if (editGoal) editGoal.value = cmp.funnelGoal || "course";
+      if (editPlan) editPlan.value = cmp.planName || "Creative Plan";
+      if (editBrief) editBrief.value = cmp.brief || "";
+
+      const w = window as any;
+      [editStatus, editArchetype, editTheme, editGoal, editPlan].forEach((sel) => {
+        if (sel) w.__STUDIO_SYNC_SELECT__?.(sel);
+      });
+
+      const linkedBlog = cmp.blogPostId ? blogPosts.find((b) => b.id === cmp.blogPostId) : null;
+      const linkedGuide = cmp.guideId ? academyItems.find((i) => i.id === cmp.guideId) : null;
+      const linkedCourse = cmp.courseId ? academyItems.find((i) => i.id === cmp.courseId) : null;
+
+      if (blogStatusEl) blogStatusEl.textContent = linkedBlog ? `${linkedBlog.status} · ${linkedBlog.title}` : "Not generated yet";
+      if (guideStatusEl) guideStatusEl.textContent = linkedGuide ? `${linkedGuide.status} · ${linkedGuide.title}` : "Not generated yet";
+      if (courseStatusEl) courseStatusEl.textContent = linkedCourse ? `${linkedCourse.status} · ${linkedCourse.title}` : "Not generated yet";
+      if (goalLabelEl) goalLabelEl.textContent = cmp.funnelGoal === "plan" ? cmp.planName : "Paid Course";
+      if (goalSubEl) goalSubEl.textContent = cmp.funnelGoal === "plan" ? "Course upsells to Plan" : "Blog & Guide feed Course";
+
+      const regenBlogBtn = document.querySelector<HTMLButtonElement>('[data-regen-step="blog"]');
+      const regenGuideBtn = document.querySelector<HTMLButtonElement>('[data-regen-step="guide"]');
+      const regenCourseBtn = document.querySelector<HTMLButtonElement>('[data-regen-step="course"]');
+      if (regenBlogBtn) regenBlogBtn.textContent = linkedBlog ? "Regenerate" : "Generate";
+      if (regenGuideBtn) regenGuideBtn.textContent = linkedGuide ? "Regenerate" : "Generate";
+      if (regenCourseBtn) regenCourseBtn.textContent = linkedCourse ? "Regenerate" : "Generate";
+    }
+
+    const genProgressEl = document.getElementById("cmp-gen-progress");
+    const genStatusLabel = document.getElementById("cmp-gen-status-label");
+    const genPctEl = document.getElementById("cmp-gen-pct");
+    const genBarFill = document.getElementById("cmp-gen-bar-fill") as HTMLElement | null;
+
+    function setStepPillState(stepName: string, state: "pending" | "active" | "done" | "error") {
+      const pill = document.querySelector<HTMLElement>(`[data-gen-step="${stepName}"]`);
+      if (!pill) return;
+      pill.classList.remove("is-active", "is-done", "is-error");
+      if (state !== "pending") pill.classList.add(`is-${state}`);
+    }
+
+    async function runCampaignStep(cmpId: string, stepName: "blueprint" | "course" | "guide" | "blog") {
+      const res = await fetch(`/api/campaigns/${encodeURIComponent(cmpId)}/generate-step`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step: stepName }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || `Failed on ${stepName}`);
+      if (data.campaign) {
+        campaigns = campaigns.map((c) => (c.id === cmpId ? data.campaign : c));
+      }
+      if (data.course) {
+        const idx = academyItems.findIndex((i) => i.id === data.course.id);
+        if (idx >= 0) academyItems[idx] = data.course;
+        else academyItems.unshift(data.course);
+      }
+      if (data.guide) {
+        const idx = academyItems.findIndex((i) => i.id === data.guide.id);
+        if (idx >= 0) academyItems[idx] = data.guide;
+        else academyItems.unshift(data.guide);
+      }
+      if (data.post) {
+        const idx = blogPosts.findIndex((b) => b.id === data.post.id);
+        if (idx >= 0) blogPosts[idx] = data.post;
+        else blogPosts.unshift(data.post);
+      }
+      renderList();
+      renderDetail();
+      return data;
+    }
+
+    async function runFullFunnelGeneration(cmpId: string) {
+      const steps: Array<{ key: "blueprint" | "course" | "guide" | "blog"; label: string; pct: number }> = [
+        { key: "blueprint", label: "01/04 Designing Campaign Blueprint...", pct: 25 },
+        { key: "course", label: "02/04 Generating Course Landing & Slides...", pct: 55 },
+        { key: "guide", label: "03/04 Generating Free Lead-Magnet Guide...", pct: 80 },
+        { key: "blog", label: "04/04 Writing Top-of-Funnel Blog Post...", pct: 100 },
+      ];
+      const genAllBtn = document.getElementById("btn-cmp-generate-all") as HTMLButtonElement | null;
+      if (genAllBtn) genAllBtn.disabled = true;
+      if (genProgressEl) genProgressEl.hidden = false;
+      steps.forEach((s) => setStepPillState(s.key, "pending"));
+      if (genBarFill) genBarFill.style.width = "6%";
+      if (genPctEl) genPctEl.textContent = "6%";
+
+      try {
+        for (const s of steps) {
+          if (genStatusLabel) genStatusLabel.textContent = s.label;
+          setStepPillState(s.key, "active");
+          await runCampaignStep(cmpId, s.key);
+          setStepPillState(s.key, "done");
+          if (genBarFill) genBarFill.style.width = `${s.pct}%`;
+          if (genPctEl) genPctEl.textContent = `${s.pct}%`;
+        }
+        if (genStatusLabel) genStatusLabel.textContent = "4-Piece Funnel Generated & Linked";
+        showToast("4-piece funnel generated");
+      } catch (err: any) {
+        if (genStatusLabel) genStatusLabel.textContent = err?.message || "Generation paused on error";
+        showToast(err?.message || "Generation failed");
+      } finally {
+        if (genAllBtn) genAllBtn.disabled = false;
+      }
+    }
+
+    document.getElementById("btn-cmp-generate-all")?.addEventListener("click", () => {
+      if (!selectedId) return;
+      runFullFunnelGeneration(selectedId);
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-regen-step]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!selectedId) return;
+        const stepName = btn.dataset.regenStep as "course" | "guide" | "blog";
+        if (!stepName) return;
+        const prevText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "Generating...";
+        try {
+          await runCampaignStep(selectedId, stepName);
+          showToast(`${stepName} generated`);
+        } catch (err: any) {
+          showToast(err?.message || `Failed to generate ${stepName}`);
+        } finally {
+          btn.disabled = false;
+          if (prevText) btn.textContent = prevText;
+        }
+      });
+    });
+
+    function openNewModal() {
+      if (modalEl) modalEl.hidden = false;
+    }
+
+    function closeNewModal() {
+      if (modalEl) modalEl.hidden = true;
+    }
+
+    document.getElementById("btn-cmp-empty-create")?.addEventListener("click", openNewModal);
+    document.getElementById("btn-new-campaign")?.addEventListener("click", openNewModal);
+    document.getElementById("btn-cmp-modal-close")?.addEventListener("click", closeNewModal);
+    document.getElementById("btn-cmp-modal-cancel")?.addEventListener("click", closeNewModal);
+
+    searchInput?.addEventListener("input", renderList);
+
+    document.querySelectorAll<HTMLButtonElement>("[data-jump-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.jumpTab;
+        if (!target) return;
+        const tabBtn = document.querySelector<HTMLButtonElement>(`[data-cb-kind="${target}"]`);
+        tabBtn?.click();
+      });
+    });
+
+    newForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const submitBtn = document.getElementById("btn-cmp-modal-submit") as HTMLButtonElement | null;
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const payload = {
+          title: (document.getElementById("cmp-new-title") as HTMLInputElement)?.value.trim(),
+          archetype: (document.getElementById("cmp-new-archetype") as HTMLSelectElement)?.value,
+          themePreset: (document.getElementById("cmp-new-theme") as HTMLSelectElement)?.value,
+          funnelGoal: (document.getElementById("cmp-new-goal") as HTMLSelectElement)?.value,
+          planName: (document.getElementById("cmp-new-plan") as HTMLSelectElement)?.value,
+          brief: (document.getElementById("cmp-new-brief") as HTMLTextAreaElement)?.value.trim(),
+        };
+        const res = await fetch("/api/campaigns", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to create campaign");
+        campaigns.unshift(data.campaign);
+        selectedId = data.campaign.id;
+        newForm.reset();
+        closeNewModal();
+        renderList();
+        renderDetail();
+        showToast("Campaign created");
+      } catch (err: any) {
+        showToast(err?.message || "Error creating campaign");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("btn-cmp-save")?.addEventListener("click", async () => {
+      if (!selectedId) return;
+      const saveBtn = document.getElementById("btn-cmp-save") as HTMLButtonElement | null;
+      if (saveBtn) saveBtn.disabled = true;
+      try {
+        const patch = {
+          title: editTitle?.value.trim() || "Untitled Campaign",
+          status: editStatus?.value || "draft",
+          archetype: editArchetype?.value || "creative-strategy",
+          themePreset: editTheme?.value || "obsidian-editorial",
+          funnelGoal: editGoal?.value || "course",
+          planName: editPlan?.value || "Creative Plan",
+          brief: editBrief?.value.trim() || "",
+        };
+        const res = await fetch(`/api/campaigns/${encodeURIComponent(selectedId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to save campaign");
+        campaigns = campaigns.map((c) => (c.id === selectedId ? data.campaign : c));
+        renderList();
+        renderDetail();
+        showToast("Campaign saved");
+      } catch (err: any) {
+        showToast(err?.message || "Error saving campaign");
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("btn-cmp-delete")?.addEventListener("click", async () => {
+      if (!selectedId) return;
+      if (!confirm("Delete this campaign? Linked Blog, Guide, and Course items will remain in their tabs.")) return;
+      try {
+        const res = await fetch(`/api/campaigns/${encodeURIComponent(selectedId)}`, { method: "DELETE" });
+        if (!res.ok) throw new Error("Failed to delete campaign");
+        campaigns = campaigns.filter((c) => c.id !== selectedId);
+        selectedId = campaigns[0]?.id || null;
+        renderList();
+        renderDetail();
+        showToast("Campaign deleted");
+      } catch (err: any) {
+        showToast(err?.message || "Error deleting campaign");
+      }
+    });
+
+    renderList();
+    renderDetail();
+  })();
+</script>
+
+<style is:global>
+  .cmp-shell {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr);
+    min-height: calc(100vh - 64px);
+  }
+
+  .cmp-sidebar {
+    border-right: 1px solid rgba(148, 163, 184, 0.14);
+    background: rgba(5, 10, 20, 0.55);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .cmp-sidebar-head {
+    padding: 18px 16px 14px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .cmp-sidebar-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .cmp-eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-cyan-400, #10b3f0);
+    white-space: nowrap;
+  }
+
+  .cmp-count {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(16, 179, 240, 0.14);
+    color: #48c8ff;
+    white-space: nowrap;
+  }
+
+  .cmp-list {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow-y: auto;
+  }
+
+  .cmp-list-item {
+    width: 100%;
+    text-align: left;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    background: rgba(15, 23, 42, 0.45);
+    color: var(--color-text-primary, #f4f7fb);
+    cursor: pointer;
+    transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .cmp-list-item:hover {
+    border-color: rgba(72, 200, 255, 0.35);
+    background: rgba(18, 44, 88, 0.35);
+  }
+
+  .cmp-list-item.is-active {
+    border-color: rgba(16, 179, 240, 0.65);
+    background: rgba(18, 44, 88, 0.52);
+  }
+
+  .cmp-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .cmp-item-title {
+    font-size: 13px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cmp-status-pill {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    color: #94a3b8;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .cmp-status-pill.is-active {
+    border-color: rgba(52, 211, 153, 0.4);
+    color: #34d399;
+    background: rgba(52, 211, 153, 0.1);
+  }
+
+  .cmp-item-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cmp-empty-list {
+    padding: 24px 14px;
+    text-align: center;
+    color: #94a3b8;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .cmp-empty-list p {
+    margin: 0 0 6px;
+    color: #f4f7fb;
+    font-weight: 600;
+  }
+
+  .cmp-workspace {
+    padding: 26px 30px 44px;
+    min-width: 0;
+  }
+
+  .cmp-empty-workspace {
+    min-height: 62vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .cmp-empty-workspace[hidden],
+  .cmp-detail[hidden] {
+    display: none !important;
+  }
+
+  .cmp-empty-card {
+    max-width: 480px;
+    text-align: center;
+    padding: 32px 28px;
+    border-radius: 16px;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    background: rgba(10, 18, 34, 0.65);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .cmp-empty-card h2 {
+    margin: 0;
+    font-size: 22px;
+  }
+
+  .cmp-empty-card p {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: #94a3b8;
+    line-height: 1.55;
+  }
+
+  .cmp-detail-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    margin-bottom: 20px;
+  }
+
+  .cmp-detail-title {
+    margin: 4px 0 0;
+    font-size: 22px;
+    font-weight: 600;
+  }
+
+  .cmp-detail-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .cmp-btn-danger {
+    color: #fca5a5;
+    border-color: rgba(248, 113, 113, 0.28);
+  }
+
+  .cmp-funnel-strip {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+
+  .cmp-funnel-node {
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    background: rgba(11, 20, 38, 0.62);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .cmp-funnel-node.is-goal {
+    border-color: rgba(16, 179, 240, 0.45);
+    background: rgba(16, 179, 240, 0.08);
+  }
+
+  .cmp-node-step {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: #94a3b8;
+  }
+
+  .cmp-node-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: #f4f7fb;
+  }
+
+  .cmp-node-status {
+    font-size: 11px;
+    color: #94a3b8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cmp-node-btn {
+    margin-top: 4px;
+    align-self: flex-start;
+    font-size: 11px;
+    padding: 4px 10px;
+    white-space: nowrap;
+  }
+
+  .cmp-funnel-arrow {
+    color: #48c8ff;
+    font-size: 16px;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .cmp-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .cmp-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    color: #94a3b8;
+  }
+
+  .cmp-field-full {
+    grid-column: 1 / -1;
+  }
+
+  .cmp-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(1, 3, 7, 0.72);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .cmp-modal-backdrop[hidden] {
+    display: none !important;
+  }
+
+  .cmp-modal {
+    width: 100%;
+    max-width: 560px;
+    border-radius: 16px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: #070d1a;
+    padding: 22px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  }
+
+  .cmp-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .cmp-modal-head h3 {
+    margin: 4px 0 0;
+    font-size: 18px;
+  }
+
+  .cmp-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .cmp-modal-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .cmp-modal-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 6px;
+  }
+
+  .cmp-node-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    flex-wrap: nowrap;
+  }
+
+  .cmp-gen-progress {
+    margin-bottom: 20px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(16, 179, 240, 0.28);
+    background: rgba(11, 20, 38, 0.72);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .cmp-gen-progress[hidden] {
+    display: none !important;
+  }
+
+  .cmp-gen-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .cmp-gen-pct {
+    font-size: 12px;
+    font-weight: 600;
+    color: #48c8ff;
+    white-space: nowrap;
+  }
+
+  .cmp-gen-bar-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.16);
+    overflow: hidden;
+  }
+
+  .cmp-gen-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #10b3f0, #48c8ff);
+    transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .cmp-gen-steps {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .cmp-gen-step-pill {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    color: #94a3b8;
+    white-space: nowrap;
+    transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .cmp-gen-step-pill.is-active {
+    border-color: rgba(16, 179, 240, 0.55);
+    background: rgba(16, 179, 240, 0.16);
+    color: #48c8ff;
+  }
+
+  .cmp-gen-step-pill.is-done {
+    border-color: rgba(52, 211, 153, 0.45);
+    background: rgba(52, 211, 153, 0.12);
+    color: #34d399;
+  }
+
+  @media (max-width: 1024px) {
+    .cmp-shell {
+      grid-template-columns: 1fr;
+    }
+    .cmp-funnel-strip {
+      grid-template-columns: 1fr;
+    }
+    .cmp-funnel-arrow {
+      display: none;
+    }
+    .cmp-form-grid,
+    .cmp-modal-row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

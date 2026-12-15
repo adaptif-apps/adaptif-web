@@ -181,6 +181,24 @@ try {
                     <input type="text" id="acd-category" placeholder="AI Workflows" />
                   </label>
 
+                  <label class="acd-field" id="acd-archetype-field">
+                    <span class="acd-label-row">
+                      Course Archetype
+                      <span class="acd-tip-wrap">
+                        <button type="button" class="acd-tip-btn" aria-label="Course Archetype info">?</button>
+                        <span class="acd-tip-box" role="tooltip">
+                          Controls specialized landing hero tags, archetype showcase sections, and AI slide structure.
+                        </span>
+                      </span>
+                    </span>
+                    <select id="acd-archetype" class="ac-select">
+                      <option value="creative-strategy">Creative Strategy / General (Editorial)</option>
+                      <option value="image-generation">Image Generation (Visual AI)</option>
+                      <option value="video-generation">Video Generation (Motion AI)</option>
+                      <option value="automations">Automations &amp; Workflows (Systems AI)</option>
+                    </select>
+                  </label>
+
                   <label class="acd-field">
                     <span class="acd-label-row">
                       Publishing Status
@@ -1374,6 +1392,13 @@ try {
 
       el("acd-slug")!.value = item.slug || "";
       el("acd-category")!.value = item.category || "";
+      const archFieldEl = document.getElementById("acd-archetype-field") as HTMLElement | null;
+      const archSelEl = document.getElementById("acd-archetype") as HTMLSelectElement | null;
+      if (archFieldEl) archFieldEl.hidden = item.kind !== "course";
+      if (archSelEl) {
+        archSelEl.value = (item.landingData?.archetype || "creative-strategy") as string;
+        (window as any).__STUDIO_SYNC_SELECT__?.(archSelEl);
+      }
 
       const activeCover = pendingCoverImage !== undefined ? pendingCoverImage : (item.coverImage ?? "");
       if (coverPreviewEl) {
@@ -1645,6 +1670,7 @@ try {
         const nextLandingData = {
           ...(item.landingData || {}),
           themePreset: (item.landingData?.themePreset || "obsidian-editorial") as any,
+          archetype: (genVal("acd-archetype") || item.landingData?.archetype || "creative-strategy") as any,
           upsell: acdUpsellCtrl.getConfig()
         };
         if (pendingCustomPdfUrl === null) {

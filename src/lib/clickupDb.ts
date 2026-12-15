@@ -239,22 +239,33 @@ export function normalizeClickUpStatusToPipeline(
 }
 
 function buildLeadMarkdownDescription(lead: LeadItem): string {
+  const socials = [
+    lead.contactLinks?.twitter ? `X/Twitter: ${lead.contactLinks.twitter}` : "",
+    lead.contactLinks?.instagram ? `Instagram: ${lead.contactLinks.instagram}` : "",
+    lead.contactLinks?.facebook ? `Facebook: ${lead.contactLinks.facebook}` : "",
+    lead.contactLinks?.blog ? `Blog: ${lead.contactLinks.blog}` : "",
+    lead.contactLinks?.contactForm ? `Contact Form: ${lead.contactLinks.contactForm}` : "",
+  ].filter(Boolean);
+
   const lines = [
-    `### Lead Profile`,
+    `### Contact Information`,
     `- **Name:** ${lead.name}`,
     `- **Role:** ${lead.role || "N/A"}`,
     `- **Company:** ${lead.company}`,
-    `- **Domain:** ${lead.domain ? `https://${lead.domain}` : "N/A"}`,
+    `- **Website:** ${lead.domain ? `https://${lead.domain}` : "N/A"}`,
     `- **Email:** ${lead.email || "N/A"} (${lead.emailStatus})`,
-    `- **Phone:** ${lead.phone || "N/A"}`,
+    `- **Phone / WhatsApp:** ${lead.phone || "N/A"}`,
     `- **Location:** ${lead.location || "N/A"}`,
+    `- **Department:** ${lead.department || "N/A"}`,
     `- **Company Size:** ${lead.employees || 0} employees`,
     `- **LinkedIn:** ${lead.linkedinUrl || "N/A"}`,
+    ...(socials.length ? [`- **Social & Links:** ${socials.join(" | ")}`] : []),
     ``,
-    `### Adaptif Fit & Signals`,
+    `### Adaptif Fit & Web Intelligence`,
     `- **Adaptif Fit:** ${lead.fitScore}% (Company ${lead.fitBreakdown?.companyFit ?? 0}%, Pain ${lead.fitBreakdown?.painSignal ?? 0}%, Reachability ${lead.fitBreakdown?.reachability ?? 0}%)`,
     `- **Source:** ${lead.source}`,
-    `- **Signals:** ${(lead.reasons || []).join(", ") || "None"}`,
+    `- **Detected Signals:** ${(lead.reasons || []).join(", ") || "None"}`,
+    `- **Keywords:** ${(lead.keywords || []).join(", ") || "None"}`,
     `- **Notes:** ${lead.webSignalNote || "N/A"}`,
   ];
   return lines.join("\n");
@@ -319,6 +330,7 @@ export async function syncLeadItemToClickUp(
     try {
       const updatePayload: Record<string, any> = {
         name: taskName,
+        description: markdownDescription,
         markdown_description: markdownDescription,
       };
       if (validListStatus) {
@@ -336,6 +348,7 @@ export async function syncLeadItemToClickUp(
   if (!task) {
     const createPayload: Record<string, any> = {
       name: taskName,
+      description: markdownDescription,
       markdown_description: markdownDescription,
       tags: [`pipeline:${desiredLabel.toLowerCase()}`],
     };
@@ -346,6 +359,33 @@ export async function syncLeadItemToClickUp(
       method: "POST",
       body: JSON.stringify(createPayload),
     });
+  }
+
+  // Populate matching ClickUp custom fields (e.g. WhatsApp / Phone / Email / Website) if present on list
+  if (task?.id) {
+    try {
+      const fieldsRes = await clickUpFetch<{ fields?: Array<{ id: string; name: string; type: string }> }>(
+        `/list/${listId}/field`,
+        cfg.apiToken
+      );
+      for (const f of fieldsRes.fields || []) {
+        const fname = String(f.name || "").toLowerCase();
+        let val: string | null = null;
+        if ((fname.includes("whatsapp") || fname.includes("phone")) && lead.phone) {
+          val = lead.phone;
+        } else if (fname.includes("email") && lead.email) {
+          val = lead.email;
+        } else if ((fname.includes("website") || fname.includes("domain")) && lead.domain) {
+          val = `https://${lead.domain}`;
+        }
+        if (val) {
+          await clickUpFetch(`/task/${task.id}/field/${f.id}`, cfg.apiToken, {
+            method: "POST",
+            body: JSON.stringify({ value: val }),
+          }).catch(() => {});
+        }
+      }
+    } catch {}
   }
 
   const listName =

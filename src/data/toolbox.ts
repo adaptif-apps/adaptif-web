@@ -95,17 +95,17 @@ export const TOOLBOX_ITEMS: ToolboxItem[] = [
   },
   {
     id: "adaptif-course-builder",
-    name: "Adaptif Course Builder",
+    name: "Adaptif Campaign Builder",
     description:
-      "Visual course & slide studio with branding templates, UI screenshot capture, interactive web decks, and PDF export.",
-    href: "/course-builder",
-    routeLabel: "/course-builder",
+      "Unified 4-piece funnel studio for Campaigns, Courses, Guides, Blog posts, specialized archetype templates, and interactive slides.",
+    href: "/campaign-builder",
+    routeLabel: "/campaign-builder",
     category: "apps",
     categoryLabel: "Apps & Ops",
     status: "beta",
     statusLabel: "Beta",
     icon: "layers",
-    tags: ["Courses", "UI/UX", "Slides", "PDF"],
+    tags: ["Campaigns", "Courses", "Blog", "Slides"],
   },
   {
     id: "adaptif-brand-style",

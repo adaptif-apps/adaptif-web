@@ -6,6 +6,7 @@ import {
   getOutreachStats,
   getOutreachTemplates,
   getScrapeSettings,
+  listLeadLists,
   listLeads,
   listRecentScrapeRuns,
 } from "../lib/leadsDb";
@@ -17,7 +18,7 @@ export const prerender = false;
 
 Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
 
-const [leads, scrapeSettings, recentRuns, outreachTemplates, outreachStats, outreachSignature, outreachMailboxes, initialKlaviyoCfg, clickupConfig] = await Promise.all([
+const [leads, scrapeSettings, recentRuns, outreachTemplates, outreachStats, outreachSignature, outreachMailboxes, initialKlaviyoCfg, clickupConfig, leadLists] = await Promise.all([
   listLeads(),
   getScrapeSettings(),
   listRecentScrapeRuns(5),
@@ -27,6 +28,7 @@ const [leads, scrapeSettings, recentRuns, outreachTemplates, outreachStats, outr
   getOutreachMailboxes(),
   getKlaviyoConfig(),
   getClickUpConfig(),
+  listLeadLists(),
 ]);
 const clickupLists = clickupConfig.apiToken
   ? await fetchClickUpLists(clickupConfig).catch(() => clickupConfig.cachedLists)
@@ -236,9 +238,11 @@ function getPipelineStatusLabel(status?: string): string {
               <div class="leads-bulk-bar" id="leads-bulk-bar" hidden>
                 <span class="leads-bulk-count" id="leads-bulk-count">0 selected</span>
                 <button type="button" class="cms-btn cms-btn--save" id="bulk-scan-btn" style="white-space: nowrap;">Scan Selected</button>
+                <button type="button" class="cms-btn" id="bulk-add-list-btn" style="white-space: nowrap;">Add to List</button>
                 <button type="button" class="cms-btn" id="bulk-klaviyo-btn" style="white-space: nowrap;">Sync to Klaviyo</button>
                 <button type="button" class="cms-btn" id="bulk-clickup-btn" style="white-space: nowrap;">Sync to ClickUp</button>
                 <button type="button" class="cms-btn" id="bulk-export-btn" style="white-space: nowrap;">Export CSV</button>
+                <button type="button" class="cms-btn cms-btn--danger" id="bulk-delete-btn" style="white-space: nowrap;">Delete</button>
               </div>
 
               <div class="columns-toggle-wrap" id="columns-toggle-wrap">
@@ -294,6 +298,69 @@ function getPipelineStatusLabel(status?: string): string {
                   Companies
                 </button>
               </div>
+            </div>
+          </div>
+
+          <div class="leads-smart-filter-bar" id="leads-smart-filter-bar">
+            <div class="leads-smart-filter-group">
+              <div class="outreach-dropdown smart-filter-dd" id="smart-list-dropdown">
+                <input type="hidden" id="filter-list-id" value="all" />
+                <button type="button" class="outreach-dropdown-trigger smart-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="outreach-dropdown-label" id="smart-list-label">List: All Leads</span>
+                  <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div class="outreach-dropdown-menu" id="smart-list-menu" role="listbox" hidden>
+                  <button type="button" class="outreach-dropdown-option is-selected" data-smart-filter="list" data-val="all" role="option">All Leads</button>
+                  {leadLists.map((lst) => (
+                    <button type="button" class="outreach-dropdown-option" data-smart-filter="list" data-val={lst.id} role="option">
+                      {lst.name} ({lst.leadIds.length})
+                    </button>
+                  ))}
+                  <button type="button" class="outreach-dropdown-option smart-filter-create-opt" data-create-list-trigger role="option">+ New List...</button>
+                </div>
+              </div>
+
+              <div class="outreach-dropdown smart-filter-dd" id="smart-reach-dropdown">
+                <input type="hidden" id="filter-reachability" value="all" />
+                <button type="button" class="outreach-dropdown-trigger smart-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="outreach-dropdown-label">Contact: Any</span>
+                  <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div class="outreach-dropdown-menu" role="listbox" hidden>
+                  <button type="button" class="outreach-dropdown-option is-selected" data-smart-filter="reach" data-val="all" role="option">Contact: Any</button>
+                  <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="verified-email" role="option">Verified Email</button>
+                  <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="has-email" role="option">Has Email</button>
+                  <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="has-phone" role="option">Has Phone / WhatsApp</button>
+                  <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="missing-email" role="option">Missing Email</button>
+                </div>
+              </div>
+
+              <div class="outreach-dropdown smart-filter-dd" id="smart-size-dropdown">
+                <input type="hidden" id="filter-company-size" value="all" />
+                <button type="button" class="outreach-dropdown-trigger smart-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="outreach-dropdown-label">Size: All</span>
+                  <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div class="outreach-dropdown-menu" role="listbox" hidden>
+                  <button type="button" class="outreach-dropdown-option is-selected" data-smart-filter="size" data-val="all" role="option">Size: All</button>
+                  <button type="button" class="outreach-dropdown-option" data-smart-filter="size" data-val="small" role="option">Small (1 to 20)</button>
+                  <button type="button" class="outreach-dropdown-option" data-smart-filter="size" data-val="medium" role="option">Medium (21 to 100)</button>
+                  <button type="button" class="outreach-dropdown-option" data-smart-filter="size" data-val="growth" role="option">Growth (101 to 500)</button>
+                  <button type="button" class="outreach-dropdown-option" data-smart-filter="size" data-val="enterprise" role="option">Enterprise (500+)</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="leads-smart-filter-actions">
+              <button type="button" class="cms-btn" id="export-active-list-btn" style="white-space: nowrap;">Export List CSV</button>
+              <button type="button" class="cms-btn cms-btn--danger" id="delete-active-list-btn" style="white-space: nowrap;" hidden>Delete List</button>
+              <button type="button" class="cms-btn" id="clear-all-filters-btn" style="white-space: nowrap;" hidden>Clear Filters</button>
             </div>
           </div>
         </div>
@@ -421,9 +488,35 @@ function getPipelineStatusLabel(status?: string): string {
                   const waHref = waDigits
                     ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waMessage)}`
                     : "";
+                  const contactItems = [
+                    lead.linkedinUrl
+                      ? { kind: "linkedin", href: lead.linkedinUrl, label: "LinkedIn", title: `LinkedIn (${lead.name})` }
+                      : null,
+                    lead.domain
+                      ? { kind: "website", href: `https://${lead.domain}`, label: "Website", title: `Website (${lead.domain})` }
+                      : null,
+                    lead.contactLinks?.twitter
+                      ? { kind: "twitter", href: lead.contactLinks.twitter, label: "X / Twitter", title: `X / Twitter (${lead.company})` }
+                      : null,
+                    lead.contactLinks?.instagram
+                      ? { kind: "instagram", href: lead.contactLinks.instagram, label: "Instagram", title: `Instagram (${lead.company})` }
+                      : null,
+                    lead.contactLinks?.facebook
+                      ? { kind: "facebook", href: lead.contactLinks.facebook, label: "Facebook", title: `Facebook (${lead.company})` }
+                      : null,
+                    lead.contactLinks?.blog
+                      ? { kind: "blog", href: lead.contactLinks.blog, label: "Blog", title: `Blog (${lead.company})` }
+                      : null,
+                    lead.contactLinks?.contactForm
+                      ? { kind: "contactForm", href: lead.contactLinks.contactForm, label: "Contact Form", title: `Contact Form (${lead.company})` }
+                      : null,
+                  ].filter(Boolean);
+                  const visibleContactItems = contactItems.slice(0, 3);
+                  const hiddenContactCount = Math.max(0, contactItems.length - 3);
                   return (
                     <tr
                       class="leads-row"
+                      tabindex="0"
                       data-lead-id={lead.id}
                       data-fit={lead.fitScore}
                       data-source={lead.source}
@@ -467,12 +560,17 @@ function getPipelineStatusLabel(status?: string): string {
                         </button>
                       </td>
                       <td data-col-key="signal">
-                        <div class="lead-reasons">
-                          {lead.reasons.map((reason, idx) => (
-                            <span class={`adaptif-tag ${idx === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"} lead-reason-tag`}>
-                              {reason}
+                        <div class="lead-reasons" title={lead.reasons.join(" · ")}>
+                          {lead.reasons[0] && (
+                            <span class="adaptif-tag adaptif-tag--cyan lead-reason-tag">
+                              {lead.reasons[0]}
                             </span>
-                          ))}
+                          )}
+                          {lead.reasons.length > 1 && (
+                            <span class="adaptif-tag adaptif-tag--muted lead-reason-tag lead-reason-more">
+                              +{lead.reasons.length - 1}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td data-col-key="source">
@@ -581,114 +679,74 @@ function getPipelineStatusLabel(status?: string): string {
                       </td>
                       <td class="col-actions">
                         <div class="lead-actions-row">
-                          {lead.linkedinUrl && (
+                          {visibleContactItems.map((item) => (
                             <a
-                              href={lead.linkedinUrl}
+                              href={item.href}
                               target="_blank"
                               rel="noopener noreferrer"
                               class="icon-mini-btn"
-                              title={`LinkedIn (${lead.name})`}
-                              aria-label={`Find ${lead.name} on LinkedIn`}
+                              title={item.title}
+                              aria-label={item.title}
                             >
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
-                                <rect x="2" y="9" width="4" height="12" />
-                                <circle cx="4" cy="4" r="2" />
-                              </svg>
+                              {item.kind === "linkedin" && (
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                  <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
+                                  <rect x="2" y="9" width="4" height="12" />
+                                  <circle cx="4" cy="4" r="2" />
+                                </svg>
+                              )}
+                              {item.kind === "website" && (
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                  <circle cx="12" cy="12" r="10" />
+                                  <line x1="2" y1="12" x2="22" y2="12" />
+                                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                                </svg>
+                              )}
+                              {item.kind === "twitter" && (
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                  <path d="M4 4l16 16" />
+                                  <path d="M20 4L4 20" />
+                                </svg>
+                              )}
+                              {item.kind === "instagram" && (
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                                </svg>
+                              )}
+                              {item.kind === "facebook" && (
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                  <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+                                </svg>
+                              )}
+                              {item.kind === "blog" && (
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                                </svg>
+                              )}
+                              {item.kind === "contactForm" && (
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                  <polyline points="14 2 14 8 20 8" />
+                                  <line x1="8" y1="13" x2="16" y2="13" />
+                                  <line x1="8" y1="17" x2="13" y2="17" />
+                                </svg>
+                              )}
                             </a>
-                          )}
-                          {lead.domain && (
-                            <a
-                              href={`https://${lead.domain}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class="icon-mini-btn"
-                              title={`Website (${lead.domain})`}
-                              aria-label={`Visit ${lead.domain}`}
+                          ))}
+                          {hiddenContactCount > 0 && (
+                            <button
+                              type="button"
+                              class="lead-contact-more-btn"
+                              data-contact-more={lead.id}
+                              aria-haspopup="true"
+                              aria-expanded="false"
+                              title={`Show ${hiddenContactCount} more contact links`}
                             >
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <circle cx="12" cy="12" r="10" />
-                                <line x1="2" y1="12" x2="22" y2="12" />
-                                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-                              </svg>
-                            </a>
-                          )}
-                          {lead.contactLinks?.twitter && (
-                            <a
-                              href={lead.contactLinks.twitter}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class="icon-mini-btn"
-                              title={`X / Twitter (${lead.company})`}
-                              aria-label={`Open ${lead.company} on X`}
-                            >
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M4 4l16 16" />
-                                <path d="M20 4L4 20" />
-                              </svg>
-                            </a>
-                          )}
-                          {lead.contactLinks?.instagram && (
-                            <a
-                              href={lead.contactLinks.instagram}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class="icon-mini-btn"
-                              title={`Instagram (${lead.company})`}
-                              aria-label={`Open ${lead.company} on Instagram`}
-                            >
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-                                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-                              </svg>
-                            </a>
-                          )}
-                          {lead.contactLinks?.facebook && (
-                            <a
-                              href={lead.contactLinks.facebook}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class="icon-mini-btn"
-                              title={`Facebook (${lead.company})`}
-                              aria-label={`Open ${lead.company} on Facebook`}
-                            >
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
-                              </svg>
-                            </a>
-                          )}
-                          {lead.contactLinks?.blog && (
-                            <a
-                              href={lead.contactLinks.blog}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class="icon-mini-btn"
-                              title={`Blog (${lead.company})`}
-                              aria-label={`Open ${lead.company} blog`}
-                            >
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-                                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-                              </svg>
-                            </a>
-                          )}
-                          {lead.contactLinks?.contactForm && (
-                            <a
-                              href={lead.contactLinks.contactForm}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class="icon-mini-btn"
-                              title={`Contact Form (${lead.company})`}
-                              aria-label={`Open ${lead.company} contact form`}
-                            >
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                                <polyline points="14 2 14 8 20 8" />
-                                <line x1="8" y1="13" x2="16" y2="13" />
-                                <line x1="8" y1="17" x2="13" y2="17" />
-                              </svg>
-                            </a>
+                              +{hiddenContactCount}
+                            </button>
                           )}
                         </div>
                       </td>
@@ -720,6 +778,7 @@ function getPipelineStatusLabel(status?: string): string {
               <button type="button" class="cms-btn leads-page-btn" id="people-next-btn">Next</button>
             </div>
           </div>
+
         </div>
 
         <!-- Companies Table -->
@@ -885,12 +944,17 @@ function getPipelineStatusLabel(status?: string): string {
                         )}
                       </td>
                       <td data-col-key="co-signal">
-                        <div class="lead-reasons">
-                          {signalBadges.map((badge, idx) => (
-                            <span class={`adaptif-tag ${idx === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"} lead-reason-tag`}>
-                              {badge}
+                        <div class="lead-reasons" title={signalBadges.join(" · ")}>
+                          {signalBadges[0] && (
+                            <span class="adaptif-tag adaptif-tag--cyan lead-reason-tag">
+                              {signalBadges[0]}
                             </span>
-                          ))}
+                          )}
+                          {signalBadges.length > 1 && (
+                            <span class="adaptif-tag adaptif-tag--muted lead-reason-tag lead-reason-more">
+                              +{signalBadges.length - 1}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td data-col-key="co-source">
@@ -964,6 +1028,7 @@ function getPipelineStatusLabel(status?: string): string {
               <button type="button" class="cms-btn leads-page-btn" id="companies-next-btn">Next</button>
             </div>
           </div>
+
         </div>
       </section>
 
@@ -1019,6 +1084,7 @@ function getPipelineStatusLabel(status?: string): string {
               </div>
             </div>
           </div>
+
         </div>
 
         <div class="leads-stats-grid">
@@ -1150,12 +1216,6 @@ function getPipelineStatusLabel(status?: string): string {
 
           <div class="outreach-email-unified cms-tab-panel-animated" id="outreach-email-unified">
             <div class="outreach-inbox-frame">
-              <div class="outreach-inbox-chrome">
-                <div class="outreach-inbox-dots" aria-hidden="true">
-                  <span></span><span></span><span></span>
-                </div>
-                <span class="outreach-inbox-chrome-title">Inbox Preview &middot; Click anywhere to edit</span>
-              </div>
               <div class="outreach-inbox-meta">
                 <div class="outreach-inbox-meta-row">
                   <span class="outreach-inbox-meta-key">From</span>
@@ -1325,108 +1385,245 @@ function getPipelineStatusLabel(status?: string): string {
         </div>
 
         <div class="drawer-tab-panel cms-tab-panel-animated" id="drawer-tab-sheet" hidden>
-          <div class="drawer-col-head">
+          <div class="drawer-col-head drawer-col-head--sheet">
             <span class="leads-drawer-label">Technical Sheet</span>
-          </div>
-          <div class="leads-drawer-score-box">
-            <div class="leads-drawer-score-top">
-              <span>Overall Buy Probability</span>
-              <strong id="drawer-score-total">0%</strong>
-            </div>
-            <div class="leads-drawer-meters">
-              <div class="meter-row">
-                <span>Company Fit</span>
-                <div class="meter-track"><div class="meter-fill" id="meter-company"></div></div>
-                <span id="meter-company-val">0%</span>
-              </div>
-              <div class="meter-row">
-                <span>Pain Signal</span>
-                <div class="meter-track"><div class="meter-fill" id="meter-signal"></div></div>
-                <span id="meter-signal-val">0%</span>
-              </div>
-              <div class="meter-row">
-                <span>Reachability</span>
-                <div class="meter-track"><div class="meter-fill" id="meter-reach"></div></div>
-                <span id="meter-reach-val">0%</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="drawer-outreach-bar" id="drawer-outreach-bar">
-            <a href="#" class="cms-btn" id="drawer-btn-call">Call</a>
-            <a href="#" class="cms-btn" id="drawer-btn-sms">SMS</a>
-            <a href="#" target="_blank" rel="noopener noreferrer" class="cms-btn" id="drawer-btn-linkedin">LinkedIn</a>
-            <a href="#" target="_blank" rel="noopener noreferrer" class="cms-btn" id="drawer-btn-website">Website</a>
-          </div>
-
-          <div class="drawer-crm-row" id="drawer-crm-row">
-            <button type="button" class="scan-site-btn drawer-klaviyo-btn" id="drawer-btn-klaviyo">
+            <button
+              type="button"
+              class="icon-mini-btn sheet-toggle-all-btn"
+              id="sheet-toggle-all-btn"
+              title="Collapse all sections"
+              aria-label="Collapse all sections"
+              aria-expanded="true"
+            >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3m9 9a9 9 0 0 1-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9" />
+                <polyline points="7 15 12 20 17 15" />
+                <polyline points="7 9 12 4 17 9" />
               </svg>
-              <span class="drawer-klaviyo-label">Sync to Klaviyo</span>
             </button>
-            <button type="button" class="scan-site-btn drawer-clickup-btn" id="drawer-btn-clickup">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="4 17 12 7 20 17" />
-                <path d="M6 20c3.5 2 8.5 2 12 0" />
-              </svg>
-              <span class="drawer-clickup-label">Sync to ClickUp</span>
-            </button>
-            <span class="leads-drawer-sub drawer-klaviyo-feedback" id="drawer-klaviyo-feedback" hidden></span>
-            <a href="#" target="_blank" rel="noopener noreferrer" class="leads-drawer-sub drawer-klaviyo-feedback" id="drawer-clickup-feedback" hidden></a>
           </div>
 
-          <div class="drawer-meta-grid">
+          <div class="leads-drawer-score-box sheet-acc-item" data-acc-open="true">
+            <button type="button" class="sheet-acc-trigger sheet-acc-trigger--score" aria-expanded="true">
+              <span class="sheet-acc-title-inline">Overall Buy Probability</span>
+              <span class="sheet-acc-right">
+                <strong id="drawer-score-total">0%</strong>
+                <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </span>
+            </button>
+            <div class="sheet-acc-body">
+              <div class="sheet-acc-inner">
+                <div class="leads-drawer-meters">
+                  <div class="meter-row">
+                    <span>Company Fit</span>
+                    <div class="meter-track"><div class="meter-fill" id="meter-company"></div></div>
+                    <span id="meter-company-val">0%</span>
+                  </div>
+                  <div class="meter-row">
+                    <span>Pain Signal</span>
+                    <div class="meter-track"><div class="meter-fill" id="meter-signal"></div></div>
+                    <span id="meter-signal-val">0%</span>
+                  </div>
+                  <div class="meter-row">
+                    <span>Reachability</span>
+                    <div class="meter-track"><div class="meter-fill" id="meter-reach"></div></div>
+                    <span id="meter-reach-val">0%</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="drawer-contact-section sheet-acc-item" data-acc-open="true">
+            <button type="button" class="sheet-acc-trigger" aria-expanded="true">
+              <span class="leads-drawer-label">Contact</span>
+              <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div class="sheet-acc-body">
+              <div class="sheet-acc-inner">
+                <div class="drawer-outreach-bar" id="drawer-outreach-bar"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="drawer-crm-section sheet-acc-item" data-acc-open="true">
+            <button type="button" class="sheet-acc-trigger" aria-expanded="true">
+              <span class="leads-drawer-label">CRM Sync</span>
+              <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div class="sheet-acc-body">
+              <div class="sheet-acc-inner">
+                <div class="drawer-crm-row" id="drawer-crm-row">
+                  <button type="button" class="scan-site-btn drawer-klaviyo-btn" id="drawer-btn-klaviyo">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3m9 9a9 9 0 0 1-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9" />
+                    </svg>
+                    <span class="drawer-klaviyo-label">Sync to Klaviyo</span>
+                  </button>
+                  <span class="acd-tip-wrap drawer-clickup-tip-wrap" id="drawer-clickup-tip-wrap">
+                    <button type="button" class="scan-site-btn drawer-clickup-btn" id="drawer-btn-clickup">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="4 17 12 7 20 17" />
+                        <path d="M6 20c3.5 2 8.5 2 12 0" />
+                      </svg>
+                      <span class="drawer-clickup-label">Sync to ClickUp</span>
+                    </button>
+                    <span class="acd-tip-box" id="drawer-clickup-tooltip" role="tooltip">Send this lead to ClickUp</span>
+                  </span>
+                  <a
+                    href="#"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="scan-site-btn drawer-clickup-open-btn"
+                    id="drawer-btn-clickup-open"
+                    title="Open task in ClickUp"
+                    aria-label="Open task in ClickUp"
+                    hidden
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                      <polyline points="15 3 21 3 21 9" />
+                      <line x1="10" y1="14" x2="21" y2="3" />
+                    </svg>
+                  </a>
+                  <span class="leads-drawer-sub drawer-klaviyo-feedback" id="drawer-klaviyo-feedback" hidden></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="drawer-details-section sheet-acc-item" data-acc-open="true">
+            <button type="button" class="sheet-acc-trigger drawer-details-head" aria-expanded="true">
+              <span class="leads-drawer-label">Contact &amp; Company</span>
+              <span class="sheet-acc-right">
+                <span class="leads-drawer-sub drawer-manage-feedback" id="drawer-manage-feedback" aria-live="polite">Saved</span>
+                <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </span>
+            </button>
+            <div class="sheet-acc-body">
+              <div class="sheet-acc-inner">
+                <div class="drawer-meta-grid" id="drawer-meta-grid">
             <div class="drawer-meta-cell drawer-meta-cell--full">
-              <span class="leads-drawer-label">Email</span>
-              <span class="drawer-meta-val" id="drawer-email-line">—</span>
+              <label class="leads-drawer-label" for="edit-lead-email">Email</label>
+              <div class="drawer-seam-copy-row">
+                <input type="email" class="drawer-seam-input" id="edit-lead-email" placeholder="Add email..." />
+                <button type="button" class="icon-mini-btn drawer-seam-copy-btn" id="drawer-copy-email-btn" title="Copy email" aria-label="Copy email">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                </button>
+              </div>
             </div>
             <div class="drawer-meta-cell">
               <span class="leads-drawer-label">Email Status</span>
-              <span class="drawer-meta-val" id="drawer-email-status">—</span>
+              <div class="outreach-dropdown drawer-inline-dropdown" id="inline-email-status-dropdown">
+                <input type="hidden" id="edit-lead-email-status" value="pending" />
+                <button
+                  type="button"
+                  class="outreach-dropdown-trigger drawer-seam-dropdown-trigger"
+                  id="inline-email-status-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                >
+                  <span class="outreach-dropdown-label" id="inline-email-status-label">Pending</span>
+                  <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div class="outreach-dropdown-menu drawer-inline-dropdown-menu" id="inline-email-status-menu" role="listbox" hidden>
+                  <button type="button" class="outreach-dropdown-option" data-inline-email-status="verified" role="option">
+                    <span class="verified-check-inline">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                      Verified
+                    </span>
+                  </button>
+                  <button type="button" class="outreach-dropdown-option" data-inline-email-status="inferred" role="option">Inferred</button>
+                  <button type="button" class="outreach-dropdown-option" data-inline-email-status="pending" role="option">Pending</button>
+                </div>
+              </div>
             </div>
             <div class="drawer-meta-cell">
-              <span class="leads-drawer-label">Phone</span>
-              <span class="drawer-meta-val" id="drawer-phone-line">—</span>
+              <label class="leads-drawer-label" for="edit-lead-phone">Phone</label>
+              <div class="drawer-seam-copy-row">
+                <input type="text" class="drawer-seam-input" id="edit-lead-phone" placeholder="Add a phone number" />
+                <button type="button" class="icon-mini-btn drawer-seam-copy-btn" id="drawer-copy-phone-btn" title="Copy phone" aria-label="Copy phone">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                </button>
+              </div>
             </div>
             <div class="drawer-meta-cell">
-              <span class="leads-drawer-label">Location</span>
-              <span class="drawer-meta-val" id="drawer-location-line">—</span>
+              <label class="leads-drawer-label" for="edit-lead-location">Location</label>
+              <input type="text" class="drawer-seam-input" id="edit-lead-location" placeholder="Add location..." />
             </div>
             <div class="drawer-meta-cell">
-              <span class="leads-drawer-label">Department</span>
-              <span class="drawer-meta-val" id="drawer-dept-line">—</span>
+              <label class="leads-drawer-label" for="edit-lead-dept">Department</label>
+              <input type="text" class="drawer-seam-input" id="edit-lead-dept" placeholder="Add department..." />
             </div>
             <div class="drawer-meta-cell">
-              <span class="leads-drawer-label">Company Size</span>
-              <span class="drawer-meta-val" id="drawer-size-line">—</span>
+              <label class="leads-drawer-label" for="edit-lead-employees">Company Size</label>
+              <div class="drawer-seam-size-wrap">
+                <input type="number" min="1" class="drawer-seam-input drawer-seam-input--num" id="edit-lead-employees" placeholder="15" />
+                <span class="drawer-seam-suffix">employees</span>
+              </div>
             </div>
             <div class="drawer-meta-cell">
               <span class="leads-drawer-label">Discovery Source</span>
               <span class="drawer-meta-val" id="drawer-source-line">—</span>
             </div>
             <div class="drawer-meta-cell">
-              <span class="leads-drawer-label">Domain</span>
-              <span class="drawer-meta-val" id="drawer-domain-line">—</span>
+              <span class="leads-drawer-label">Last Contacted</span>
+              <span class="drawer-meta-val" id="drawer-last-contacted-line">Not contacted yet</span>
+            </div>
+            <div class="drawer-meta-cell">
+              <label class="leads-drawer-label" for="edit-lead-domain">Domain</label>
+              <input type="text" class="drawer-seam-input" id="edit-lead-domain" placeholder="example.com" />
+            </div>
+            <div class="drawer-meta-cell">
+              <label class="leads-drawer-label" for="edit-lead-linkedin">LinkedIn URL</label>
+              <input type="url" class="drawer-seam-input" id="edit-lead-linkedin" placeholder="https://linkedin.com/in/..." />
+            </div>
+          </div>
+              </div>
             </div>
           </div>
 
-          <div class="leads-drawer-block">
-            <span class="leads-drawer-label outreach-label-with-tip">
-              Detected Signals &amp; Keywords
-              <span class="acd-tip-wrap">
-                <button type="button" class="acd-tip-btn" aria-label="Detected Signals & Keywords info">?</button>
-                <span class="acd-tip-box" role="tooltip">
-                  Intent signals and keywords matched from job boards, tech stack checks, and web scraping.
+          <div class="leads-drawer-block sheet-acc-item" data-acc-open="true">
+            <div class="sheet-acc-trigger" role="button" tabindex="0" aria-expanded="true">
+              <span class="leads-drawer-label outreach-label-with-tip">
+                Detected Signals &amp; Keywords
+                <span class="acd-tip-wrap">
+                  <button type="button" class="acd-tip-btn" aria-label="Detected Signals & Keywords info">?</button>
+                  <span class="acd-tip-box" role="tooltip">
+                    Intent signals and keywords matched from job boards, tech stack checks, and web scraping.
+                  </span>
                 </span>
               </span>
-            </span>
-            <div class="drawer-tags-wrap" id="drawer-tags-wrap"></div>
+              <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </div>
+            <div class="sheet-acc-body">
+              <div class="sheet-acc-inner">
+                <div class="drawer-tags-wrap" id="drawer-tags-wrap"></div>
+              </div>
+            </div>
           </div>
 
-          <div class="leads-drawer-block">
-            <div class="drawer-intel-head">
+          <div class="leads-drawer-block sheet-acc-item" data-acc-open="true">
+            <div class="sheet-acc-trigger drawer-intel-head" role="button" tabindex="0" aria-expanded="true">
               <span class="leads-drawer-label outreach-label-with-tip">
                 Scraped Web &amp; Hiring Intelligence
                 <span class="acd-tip-wrap">
@@ -1436,18 +1633,40 @@ function getPipelineStatusLabel(status?: string): string {
                   </span>
                 </span>
               </span>
-              <button type="button" class="scan-site-btn" id="drawer-btn-scan-site">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M3 7V5a2 2 0 0 1 2-2h2" />
-                  <path d="M17 3h2a2 2 0 0 1 2 2v2" />
-                  <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
-                  <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
-                  <line x1="7" y1="12" x2="17" y2="12" />
+              <span class="sheet-acc-right">
+                <button type="button" class="scan-site-btn" id="drawer-btn-scan-site">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                    <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                    <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                    <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                    <line x1="7" y1="12" x2="17" y2="12" />
+                  </svg>
+                  <span class="scan-site-btn-label">Scan Site</span>
+                </button>
+                <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
                 </svg>
-                <span class="scan-site-btn-label">Scan Site</span>
-              </button>
+              </span>
             </div>
-            <p class="leads-drawer-note" id="drawer-signal-note">—</p>
+            <div class="sheet-acc-body">
+              <div class="sheet-acc-inner">
+                <div class="leads-drawer-note" id="drawer-signal-note">—</div>
+                <textarea rows="3" class="adaptif-input drawer-inline-input drawer-inline-notes-input" id="edit-lead-notes" hidden></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="drawer-danger-footer">
+            <button type="button" class="drawer-delete-ghost-btn" id="drawer-delete-lead-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                <path d="M10 11v6" />
+                <path d="M14 11v6" />
+              </svg>
+              <span>Delete Lead</span>
+            </button>
           </div>
         </div>
 
@@ -1471,16 +1690,57 @@ function getPipelineStatusLabel(status?: string): string {
               <button type="button" class="drawer-activity-filter-pill" data-activity-filter="email">Email</button>
               <button type="button" class="drawer-activity-filter-pill" data-activity-filter="whatsapp">WhatsApp</button>
               <button type="button" class="drawer-activity-filter-pill" data-activity-filter="sms">SMS</button>
+              <button type="button" class="drawer-activity-filter-pill" data-activity-filter="note">Notes</button>
               <button type="button" class="drawer-activity-filter-pill" data-activity-filter="status">Pipeline</button>
             </div>
           </div>
           <div class="drawer-activity-list" id="drawer-activity-list">
-            <p class="drawer-activity-empty">No outreach activity logged yet.</p>
+            <div class="drawer-activity-empty-card">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <polyline points="12 7 12 12 15 14" />
+              </svg>
+              <p class="drawer-activity-empty">No outreach activity logged yet.</p>
+            </div>
           </div>
+          <form class="drawer-activity-note-box" id="drawer-activity-note-form">
+            <textarea
+              id="drawer-activity-note-input"
+              class="adaptif-input drawer-activity-note-input"
+              rows="2"
+              placeholder="Log a quick call outcome or internal note..."
+              aria-label="Log a quick note or call"
+            ></textarea>
+            <div class="drawer-activity-note-actions">
+              <div class="outreach-dropdown note-type-dropdown" id="note-type-dropdown">
+                <input type="hidden" id="drawer-activity-note-type" value="note" />
+                <button
+                  type="button"
+                  class="outreach-dropdown-trigger note-type-trigger"
+                  id="note-type-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                >
+                  <span class="outreach-dropdown-label" id="note-type-label">Internal Note</span>
+                  <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div class="outreach-dropdown-menu note-type-menu" id="note-type-menu" role="listbox" hidden>
+                  <button type="button" class="outreach-dropdown-option is-selected" data-note-type-val="note" role="option">Internal Note</button>
+                  <button type="button" class="outreach-dropdown-option" data-note-type-val="call" role="option">Call Log</button>
+                </div>
+              </div>
+              <button type="submit" class="cms-btn drawer-activity-note-submit" id="drawer-activity-note-submit">Save Log</button>
+            </div>
+          </form>
         </div>
         </div>
       </aside>
     </div>
+
+    <div class="outreach-dropdown-menu smart-contact-popover-menu" id="contact-links-popover" hidden></div>
+    <div class="undo-redo-toast" id="undo-redo-toast" role="status" aria-live="polite"></div>
 
     <!-- Import CSV Modal -->
     <div class="adaptif-modal-backdrop" id="csv-modal-backdrop" hidden>
@@ -1532,12 +1792,21 @@ function getPipelineStatusLabel(status?: string): string {
         </div>
         <div class="leads-modal-form">
           <div class="leads-filter-group">
-            <label for="scrape-source-select" class="leads-filter-label">Discovery Technique</label>
-            <select id="scrape-source-select" class="adaptif-input leads-select">
-              <option value="jobs">Job Boards (Hiring Designers / Marketers)</option>
-              <option value="dorks">Public Search Index (Decision Makers)</option>
-              <option value="domains">Company Website Crawl + MX Email Check</option>
-            </select>
+            <span class="leads-filter-label">Discovery Technique</span>
+            <div class="outreach-dropdown settings-dropdown" data-custom-dropdown="scrape-source-select">
+              <input type="hidden" id="scrape-source-select" value="jobs" />
+              <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="outreach-dropdown-label" data-custom-select-label="scrape-source-select">Job Boards (Hiring Designers / Marketers)</span>
+                <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="outreach-dropdown-menu" role="listbox" hidden>
+                <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="scrape-source-select" data-val="jobs" role="option">Job Boards (Hiring Designers / Marketers)</button>
+                <button type="button" class="outreach-dropdown-option" data-custom-select-for="scrape-source-select" data-val="dorks" role="option">Public Search Index (Decision Makers)</button>
+                <button type="button" class="outreach-dropdown-option" data-custom-select-for="scrape-source-select" data-val="domains" role="option">Company Website Crawl + MX Email Check</button>
+              </div>
+            </div>
           </div>
           <div class="leads-filter-group">
             <label for="scrape-query-input" class="leads-filter-label">Target Niche or Keywords</label>
@@ -1594,6 +1863,7 @@ function getPipelineStatusLabel(status?: string): string {
               </div>
             </div>
           </div>
+
         </div>
         <div class="adaptif-modal-foot">
           <span class="settings-saved-note" id="klaviyo-sync-modal-status" hidden></span>
@@ -1646,11 +1916,87 @@ function getPipelineStatusLabel(status?: string): string {
               </div>
             </div>
           </div>
+
         </div>
         <div class="adaptif-modal-foot">
           <span class="settings-saved-note" id="clickup-sync-modal-status" hidden></span>
           <button type="button" class="cms-btn" data-close-modal="clickup-sync-modal-backdrop">Cancel</button>
           <button type="button" class="adaptif-btn adaptif-btn--sm" id="confirm-clickup-sync-btn">Sync Now</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add to Database List Modal -->
+    <div class="adaptif-modal-backdrop" id="add-to-list-modal-backdrop" hidden>
+      <div class="adaptif-modal" role="dialog" aria-modal="true" aria-labelledby="add-to-list-modal-title">
+        <div class="adaptif-modal-head">
+          <div>
+            <span class="adaptif-eyebrow">Lead Lists</span>
+            <h3 class="leads-drawer-title" id="add-to-list-modal-title">Save to Database List</h3>
+          </div>
+          <button type="button" class="icon-mini-btn" data-close-modal="add-to-list-modal-backdrop" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="leads-modal-form">
+          <p class="leads-drawer-sub" id="add-to-list-modal-desc">Organize selected leads into a reusable list inside the database.</p>
+          <div class="leads-filter-group">
+            <span class="leads-filter-label">Existing List</span>
+            <div class="outreach-dropdown settings-dropdown" data-custom-dropdown="add-to-list-select">
+              <input type="hidden" id="add-to-list-select" value="" />
+              <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="outreach-dropdown-label" data-custom-select-label="add-to-list-select">Create a new list below...</span>
+                <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="outreach-dropdown-menu" id="add-to-list-menu" role="listbox" hidden>
+                <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="add-to-list-select" data-val="" role="option">Create a new list below...</button>
+                {leadLists.map((lst) => (
+                  <button type="button" class="outreach-dropdown-option" data-custom-select-for="add-to-list-select" data-val={lst.id} role="option">
+                    {lst.name} ({lst.leadIds.length})
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div class="leads-filter-group">
+            <label for="new-list-name-input" class="leads-filter-label">Or New List Name</label>
+            <input type="text" id="new-list-name-input" class="adaptif-input" placeholder="e.g. Q1 SaaS Priority" maxlength="80" />
+          </div>
+        </div>
+        <div class="adaptif-modal-foot">
+          <span class="settings-saved-note" id="add-to-list-modal-status" hidden></span>
+          <button type="button" class="cms-btn" data-close-modal="add-to-list-modal-backdrop">Cancel</button>
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="confirm-add-to-list-btn">Save to List</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete Confirmation Warning Modal -->
+    <div class="adaptif-modal-backdrop" id="delete-confirm-modal-backdrop" hidden>
+      <div class="adaptif-modal" role="dialog" aria-modal="true" aria-labelledby="delete-confirm-modal-title">
+        <div class="adaptif-modal-head">
+          <div>
+            <span class="adaptif-eyebrow" style="color: #fca5a5;">Warning · Permanent Action</span>
+            <h3 class="leads-drawer-title" id="delete-confirm-modal-title">Confirm Deletion</h3>
+          </div>
+          <button type="button" class="icon-mini-btn" data-close-modal="delete-confirm-modal-backdrop" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="leads-modal-form">
+          <p class="leads-drawer-sub" id="delete-confirm-modal-desc" style="color: #e2e8f0; line-height: 1.5;"></p>
+        </div>
+        <div class="adaptif-modal-foot">
+          <button type="button" class="cms-btn" data-close-modal="delete-confirm-modal-backdrop">Cancel</button>
+          <button type="button" class="cms-btn cms-btn--danger" id="confirm-delete-modal-btn" style="white-space: nowrap;">Delete Permanently</button>
         </div>
       </div>
     </div>
@@ -2309,9 +2655,6 @@ function getPipelineStatusLabel(status?: string): string {
                   </p>
                 </div>
                 <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: nowrap;">
-                  <button type="button" class="cms-btn" id="import-clickup-btn" style="white-space: nowrap;">
-                    Import &amp; Enrich
-                  </button>
                   <button type="button" class="cms-btn" id="register-clickup-webhook-btn" style="white-space: nowrap;">
                     Register Webhook
                   </button>
@@ -2528,10 +2871,19 @@ function getPipelineStatusLabel(status?: string): string {
                       <span class="acd-tip-box" role="tooltip">Verifies that the company domain has active mail exchanger (MX) records before marking emails as deliverable.</span>
                     </span>
                   </label>
-                  <select id="eng-dns-mx" class="adaptif-input leads-select">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
-                  </select>
+                  <div class="outreach-dropdown settings-dropdown" data-custom-dropdown="eng-dns-mx">
+                    <input type="hidden" id="eng-dns-mx" value="true" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label" data-custom-select-label="eng-dns-mx">Enabled</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="eng-dns-mx" data-val="true" role="option">Enabled</button>
+                      <button type="button" class="outreach-dropdown-option" data-custom-select-for="eng-dns-mx" data-val="false" role="option">Disabled</button>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div class="leads-filter-group" style="margin-top:0.75rem;">
@@ -2565,10 +2917,19 @@ function getPipelineStatusLabel(status?: string): string {
                       <span class="acd-tip-box" role="tooltip">Queries Remotive public job listings to discover companies actively hiring for design, marketing, or product roles.</span>
                     </span>
                   </label>
-                  <select id="eng-remotive" class="adaptif-input leads-select">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
-                  </select>
+                  <div class="outreach-dropdown settings-dropdown" data-custom-dropdown="eng-remotive">
+                    <input type="hidden" id="eng-remotive" value="true" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label" data-custom-select-label="eng-remotive">Enabled</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="eng-remotive" data-val="true" role="option">Enabled</button>
+                      <button type="button" class="outreach-dropdown-option" data-custom-select-for="eng-remotive" data-val="false" role="option">Disabled</button>
+                    </div>
+                  </div>
                 </div>
                 <div class="leads-filter-group">
                   <label for="eng-arbeitnow" class="leads-filter-label outreach-label-with-tip">
@@ -2578,10 +2939,19 @@ function getPipelineStatusLabel(status?: string): string {
                       <span class="acd-tip-box" role="tooltip">Queries Arbeitnow remote and European/US tech job boards for additional hiring-intent prospects.</span>
                     </span>
                   </label>
-                  <select id="eng-arbeitnow" class="adaptif-input leads-select">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
-                  </select>
+                  <div class="outreach-dropdown settings-dropdown" data-custom-dropdown="eng-arbeitnow">
+                    <input type="hidden" id="eng-arbeitnow" value="true" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label" data-custom-select-label="eng-arbeitnow">Enabled</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="eng-arbeitnow" data-val="true" role="option">Enabled</button>
+                      <button type="button" class="outreach-dropdown-option" data-custom-select-for="eng-arbeitnow" data-val="false" role="option">Disabled</button>
+                    </div>
+                  </div>
                 </div>
                 <div class="leads-filter-group">
                   <label for="eng-remotive-cat" class="leads-filter-label outreach-label-with-tip">
@@ -2601,10 +2971,19 @@ function getPipelineStatusLabel(status?: string): string {
                       <span class="acd-tip-box" role="tooltip">Uses Serper Google Search API dorks to find Founders, CMOs, and Growth leads matching your ICP keywords.</span>
                     </span>
                   </label>
-                  <select id="eng-serper" class="adaptif-input leads-select">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
-                  </select>
+                  <div class="outreach-dropdown settings-dropdown" data-custom-dropdown="eng-serper">
+                    <input type="hidden" id="eng-serper" value="true" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label" data-custom-select-label="eng-serper">Enabled</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="eng-serper" data-val="true" role="option">Enabled</button>
+                      <button type="button" class="outreach-dropdown-option" data-custom-select-for="eng-serper" data-val="false" role="option">Disabled</button>
+                    </div>
+                  </div>
                 </div>
                 <div class="leads-filter-group">
                   <label for="eng-hn" class="leads-filter-label outreach-label-with-tip">
@@ -2614,10 +2993,19 @@ function getPipelineStatusLabel(status?: string): string {
                       <span class="acd-tip-box" role="tooltip">Fallback discovery feed that surfaces newly launched startups from Show HN when Serper quota or results are limited.</span>
                     </span>
                   </label>
-                  <select id="eng-hn" class="adaptif-input leads-select">
-                    <option value="true">Enabled</option>
-                    <option value="false">Disabled</option>
-                  </select>
+                  <div class="outreach-dropdown settings-dropdown" data-custom-dropdown="eng-hn">
+                    <input type="hidden" id="eng-hn" value="true" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label" data-custom-select-label="eng-hn">Enabled</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="eng-hn" data-val="true" role="option">Enabled</button>
+                      <button type="button" class="outreach-dropdown-option" data-custom-select-for="eng-hn" data-val="false" role="option">Disabled</button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2707,6 +3095,7 @@ function getPipelineStatusLabel(status?: string): string {
               </ol>
             </div>
           </div>
+
         </div>
 
         <div class="mailbox-animated-section" id="mb-section-resend" data-open="false">
@@ -2719,6 +3108,7 @@ function getPipelineStatusLabel(status?: string): string {
               </ol>
             </div>
           </div>
+
         </div>
 
         <div class="mailbox-form-grid">
@@ -2746,6 +3136,7 @@ function getPipelineStatusLabel(status?: string): string {
               </div>
             </div>
           </div>
+
         </div>
 
         <div class="mailbox-modal-foot">
@@ -2777,7 +3168,7 @@ function getPipelineStatusLabel(status?: string): string {
       });
     </script>
 
-    <script is:inline define:vars={{ leadsData: leads, initialSettings: scrapeSettings, initialTemplates: outreachTemplates, initialSignature: outreachSignature, initialMailboxes: outreachMailboxes, initialKlaviyo: { hasApiKey: Boolean(klaviyoConfig.apiKey), listId: klaviyoConfig.listId, cachedLists: klaviyoConfig.cachedLists }, initialClickUp: { configured: Boolean(clickupConfig.apiToken), spaceId: clickupConfig.spaceId, spaceName: clickupConfig.spaceName, defaultListId: clickupConfig.defaultListId, cachedLists: clickupLists } }}>
+    <script is:inline define:vars={{ leadsData: leads, initialSettings: scrapeSettings, initialTemplates: outreachTemplates, initialSignature: outreachSignature, initialMailboxes: outreachMailboxes, initialKlaviyo: { hasApiKey: Boolean(klaviyoConfig.apiKey), listId: klaviyoConfig.listId, cachedLists: klaviyoConfig.cachedLists }, initialClickUp: { configured: Boolean(clickupConfig.apiToken), spaceId: clickupConfig.spaceId, spaceName: clickupConfig.spaceName, defaultListId: clickupConfig.defaultListId, cachedLists: clickupLists }, initialLeadLists: leadLists }}>
       (() => {
         const viewTabs = Array.from(document.querySelectorAll(".leads-view-tab"));
         const peopleWrap = document.getElementById("people-table-wrap");
@@ -2936,6 +3327,13 @@ function getPipelineStatusLabel(status?: string): string {
           const emailStatus = emailStatusSelect?.value || "all";
           const pipelineStatus = pipelineStatusSelect?.value || "all";
           const syncStatus = document.getElementById("filter-sync-status")?.value || "all";
+          const activeListId = document.getElementById("filter-list-id")?.value || "all";
+          const reachFilter = document.getElementById("filter-reachability")?.value || "all";
+          const sizeFilter = document.getElementById("filter-company-size")?.value || "all";
+          const activeListObj = activeListId !== "all"
+            ? (window.__leadLists || initialLeadLists || []).find((l) => l.id === activeListId)
+            : null;
+          const activeListSet = activeListObj ? new Set(activeListObj.leadIds || []) : null;
           const { slots: autoSlots, slotH: autoSlotH, availableH, wrap } = computeSlotMetrics();
           const customPerPage = readCustomPerPage(perPageInput);
           const customCoPerPage = readCustomPerPage(companiesPerPageInput);
@@ -2971,16 +3369,62 @@ function getPipelineStatusLabel(status?: string): string {
                 ? !rowClickUpSynced
                 : true);
 
+            const leadObj = leadsData.find((l) => l.id === row.getAttribute("data-lead-id"));
+            const matchesList = !activeListSet || (leadObj && activeListSet.has(leadObj.id));
+            const matchesReach =
+              reachFilter === "all" ||
+              (reachFilter === "verified-email"
+                ? rowEmailStatus === "verified" && Boolean(leadObj?.email)
+                : reachFilter === "has-email"
+                ? Boolean(leadObj?.email && leadObj.email.includes("@"))
+                : reachFilter === "has-phone"
+                ? Boolean(leadObj?.phone && leadObj.phone.trim())
+                : reachFilter === "missing-email"
+                ? !leadObj?.email || !leadObj.email.includes("@")
+                : true);
+            const emp = Number(leadObj?.employees || 0);
+            const matchesSize =
+              sizeFilter === "all" ||
+              (sizeFilter === "small"
+                ? emp >= 1 && emp <= 20
+                : sizeFilter === "medium"
+                ? emp >= 21 && emp <= 100
+                : sizeFilter === "growth"
+                ? emp >= 101 && emp <= 500
+                : sizeFilter === "enterprise"
+                ? emp > 500
+                : true);
+
             const match =
               (!q || hay.includes(q)) &&
               fit >= minFit &&
               (source === "all" || rowSource === source) &&
               (emailStatus === "all" || rowEmailStatus === emailStatus) &&
               matchesPipeline &&
-              matchesSync;
+              matchesSync &&
+              matchesList &&
+              matchesReach &&
+              matchesSize;
 
             row.setAttribute("data-match", match ? "1" : "0");
           });
+
+          const clearBtn = document.getElementById("clear-all-filters-btn");
+          const delListBtn = document.getElementById("delete-active-list-btn");
+          if (delListBtn) delListBtn.hidden = activeListId === "all";
+          if (clearBtn) {
+            const anyActive =
+              Boolean(q) ||
+              minFit > 0 ||
+              source !== "all" ||
+              emailStatus !== "all" ||
+              pipelineStatus !== "all" ||
+              syncStatus !== "all" ||
+              activeListId !== "all" ||
+              reachFilter !== "all" ||
+              sizeFilter !== "all";
+            clearBtn.hidden = !anyActive;
+          }
 
           peoplePage = paginateRows(
             peopleRows,
@@ -3280,10 +3724,110 @@ function getPipelineStatusLabel(status?: string): string {
           ).map((s) => [s.value, s.label])
         );
 
-        async function updateLeadPipelineStatus(leadId, status, { persist = true } = {}) {
+        const undoStack = [];
+        const redoStack = [];
+        let isApplyingHistory = false;
+        const undoRedoToast = document.getElementById("undo-redo-toast");
+
+        function showUndoRedoToast(msg) {
+          if (!undoRedoToast) return;
+          if (undoRedoToast._timer) {
+            clearTimeout(undoRedoToast._timer);
+            undoRedoToast._timer = null;
+          }
+          undoRedoToast.textContent = msg;
+          undoRedoToast.classList.add("is-visible");
+          undoRedoToast._timer = setTimeout(() => {
+            undoRedoToast.classList.remove("is-visible");
+          }, 2200);
+        }
+
+        function pushHistoryEntry(entry) {
+          if (isApplyingHistory) return;
+          undoStack.push(entry);
+          if (undoStack.length > 40) undoStack.shift();
+          redoStack.length = 0;
+        }
+
+        async function applyHistoryEntry(entry, direction) {
+          if (!entry) return;
+          isApplyingHistory = true;
+          try {
+            if (entry.type === "pipeline-status") {
+              const targetStatus = direction === "undo" ? entry.beforeStatus : entry.afterStatus;
+              await updateLeadPipelineStatus(entry.leadId, targetStatus, { persist: true, skipHistory: true });
+              showUndoRedoToast(`${direction === "undo" ? "Undone" : "Redone"}: Pipeline -> ${STATUS_LABELS[targetStatus] || targetStatus}`);
+            } else if (entry.type === "lead-patch") {
+              const patch = direction === "undo" ? entry.beforePatch : entry.afterPatch;
+              const res = await fetch("/api/leads/manage", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "update", leadId: entry.leadId, patch }),
+              });
+              const data = await res.json();
+              if (res.ok && data?.ok && data?.lead) {
+                const idx = leadsData.findIndex((l) => l.id === data.lead.id);
+                if (idx >= 0) leadsData[idx] = data.lead;
+                if (activeLead?.id === data.lead.id) {
+                  activeLead = data.lead;
+                  populateEditForm(data.lead);
+                }
+                if (typeof syncLeadRowInTable === "function") syncLeadRowInTable(data.lead);
+                showUndoRedoToast(`${direction === "undo" ? "Undone" : "Redone"}: ${entry.label}`);
+              }
+            }
+          } finally {
+            isApplyingHistory = false;
+          }
+        }
+
+        async function performUndo() {
+          const entry = undoStack.pop();
+          if (!entry) return;
+          redoStack.push(entry);
+          await applyHistoryEntry(entry, "undo");
+        }
+
+        async function performRedo() {
+          const entry = redoStack.pop();
+          if (!entry) return;
+          undoStack.push(entry);
+          await applyHistoryEntry(entry, "redo");
+        }
+
+        document.addEventListener("keydown", (e) => {
+          if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+          const key = e.key.toLowerCase();
+          if (key !== "z" && key !== "y") return;
+          const activeEl = document.activeElement;
+          if (
+            activeEl instanceof HTMLElement &&
+            (activeEl.matches('input:not([type="hidden"]), textarea') || activeEl.isContentEditable)
+          ) {
+            return;
+          }
+          e.preventDefault();
+          if ((key === "z" && e.shiftKey) || (key === "y" && !e.shiftKey)) {
+            performRedo();
+          } else if (key === "z" && !e.shiftKey) {
+            performUndo();
+          }
+        });
+
+        async function updateLeadPipelineStatus(leadId, status, { persist = true, skipHistory = false } = {}) {
           const cleanStatus = STATUS_LABELS[status] ? status : "new";
           const leadObj = leadsData.find((l) => l.id === leadId);
+          const prevStatus = leadObj?.outreachStatus || "new";
           if (leadObj) leadObj.outreachStatus = cleanStatus;
+          if (persist && !skipHistory && prevStatus !== cleanStatus) {
+            pushHistoryEntry({
+              type: "pipeline-status",
+              leadId,
+              beforeStatus: prevStatus,
+              afterStatus: cleanStatus,
+              label: "Pipeline Status",
+            });
+          }
 
           const row = document.querySelector(`#people-tbody .leads-row[data-lead-id="${CSS.escape(leadId)}"]`);
           if (row) {
@@ -3393,6 +3937,33 @@ function getPipelineStatusLabel(status?: string): string {
               if (created) closeAllColFilters();
             }
           });
+        });
+
+        document.getElementById("people-tbody")?.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          if (!target.classList.contains("leads-row")) return;
+          e.preventDefault();
+          const leadId = target.getAttribute("data-lead-id");
+          const lead = leadsData.find((l) => l.id === leadId);
+          if (lead && drawerBackdrop) {
+            openLeadDrawer(lead, "sheet", "email");
+          }
+        });
+
+        document.addEventListener("keydown", (e) => {
+          if (e.key !== "Escape") return;
+          const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
+            (m) => m instanceof HTMLElement && !m.hidden
+          );
+          if (openModal instanceof HTMLElement) {
+            openModal.hidden = true;
+            return;
+          }
+          if (drawerBackdrop?.classList.contains("is-open")) {
+            closeLeadDrawer();
+          }
         });
 
         document.addEventListener("click", (e) => {
@@ -3748,6 +4319,33 @@ function getPipelineStatusLabel(status?: string): string {
           toggleDropdownAnimated(fromDropdown, fromMenu, fromTrigger, nextOpen);
         });
 
+        document.getElementById("people-tbody")?.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          if (!target.classList.contains("leads-row")) return;
+          e.preventDefault();
+          const leadId = target.getAttribute("data-lead-id");
+          const lead = leadsData.find((l) => l.id === leadId);
+          if (lead && drawerBackdrop) {
+            openLeadDrawer(lead, "sheet", "email");
+          }
+        });
+
+        document.addEventListener("keydown", (e) => {
+          if (e.key !== "Escape") return;
+          const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
+            (m) => m instanceof HTMLElement && !m.hidden
+          );
+          if (openModal instanceof HTMLElement) {
+            openModal.hidden = true;
+            return;
+          }
+          if (drawerBackdrop?.classList.contains("is-open")) {
+            closeLeadDrawer();
+          }
+        });
+
         document.addEventListener("click", (e) => {
           if (fromDropdown && !fromDropdown.contains(e.target) && fromMenu && !fromMenu.hidden) {
             editingMailboxId = null;
@@ -3832,6 +4430,33 @@ function getPipelineStatusLabel(status?: string): string {
 
         ctaDoneBtn?.addEventListener("click", () => {
           if (ctaPopover) ctaPopover.hidden = true;
+        });
+
+        document.getElementById("people-tbody")?.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          if (!target.classList.contains("leads-row")) return;
+          e.preventDefault();
+          const leadId = target.getAttribute("data-lead-id");
+          const lead = leadsData.find((l) => l.id === leadId);
+          if (lead && drawerBackdrop) {
+            openLeadDrawer(lead, "sheet", "email");
+          }
+        });
+
+        document.addEventListener("keydown", (e) => {
+          if (e.key !== "Escape") return;
+          const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
+            (m) => m instanceof HTMLElement && !m.hidden
+          );
+          if (openModal instanceof HTMLElement) {
+            openModal.hidden = true;
+            return;
+          }
+          if (drawerBackdrop?.classList.contains("is-open")) {
+            closeLeadDrawer();
+          }
         });
 
         document.addEventListener("click", (e) => {
@@ -4083,6 +4708,33 @@ function getPipelineStatusLabel(status?: string): string {
               loadStatsForSelectedPeriod();
             });
           });
+        });
+
+        document.getElementById("people-tbody")?.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          if (!target.classList.contains("leads-row")) return;
+          e.preventDefault();
+          const leadId = target.getAttribute("data-lead-id");
+          const lead = leadsData.find((l) => l.id === leadId);
+          if (lead && drawerBackdrop) {
+            openLeadDrawer(lead, "sheet", "email");
+          }
+        });
+
+        document.addEventListener("keydown", (e) => {
+          if (e.key !== "Escape") return;
+          const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
+            (m) => m instanceof HTMLElement && !m.hidden
+          );
+          if (openModal instanceof HTMLElement) {
+            openModal.hidden = true;
+            return;
+          }
+          if (drawerBackdrop?.classList.contains("is-open")) {
+            closeLeadDrawer();
+          }
         });
 
         document.addEventListener("click", (e) => {
@@ -4461,9 +5113,16 @@ function getPipelineStatusLabel(status?: string): string {
           const listEl = document.getElementById("drawer-activity-list");
           const countEl = document.getElementById("drawer-activity-count");
           if (!listEl) return;
+          if (activityFiltersWrap) {
+            activityFiltersWrap.classList.toggle("is-empty", loadedActivityLogs.length === 0);
+          }
           const q = (activitySearchInput?.value || "").trim().toLowerCase();
           const filtered = loadedActivityLogs.filter((log) => {
-            if (activeActivityFilter !== "all" && log.channel !== activeActivityFilter) return false;
+            if (activeActivityFilter === "note") {
+              if (log.channel !== "note" && log.channel !== "call") return false;
+            } else if (activeActivityFilter !== "all" && log.channel !== activeActivityFilter) {
+              return false;
+            }
             if (!q) return true;
             const hay = `${log.channel} ${log.subject || ""} ${log.body || ""} ${log.status || ""}`.toLowerCase();
             return hay.includes(q);
@@ -4472,12 +5131,31 @@ function getPipelineStatusLabel(status?: string): string {
             countEl.textContent = loadedActivityLogs.length > 0 ? `${filtered.length} of ${loadedActivityLogs.length} events` : "";
           }
           if (filtered.length === 0) {
-            listEl.innerHTML = `<p class="drawer-activity-empty">${loadedActivityLogs.length === 0 ? "No outreach activity logged yet." : "No activity matches your filter."}</p>`;
+            const msg = loadedActivityLogs.length === 0
+              ? "No outreach activity logged yet."
+              : "No activity matches your filter.";
+            listEl.innerHTML = `<div class="drawer-activity-empty-card">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <polyline points="12 7 12 12 15 14" />
+              </svg>
+              <p class="drawer-activity-empty">${msg}</p>
+            </div>`;
             return;
           }
           const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
           const chLabel = (ch) =>
-            ch === "whatsapp" ? "WhatsApp" : ch === "sms" ? "SMS" : ch === "status" ? "Pipeline" : "Email";
+            ch === "whatsapp"
+              ? "WhatsApp"
+              : ch === "sms"
+              ? "SMS"
+              : ch === "status"
+              ? "Pipeline"
+              : ch === "call"
+              ? "Call Log"
+              : ch === "note"
+              ? "Note"
+              : "Email";
           const fmtTime = (iso) =>
             new Date(iso).toLocaleDateString("en-US", {
               month: "short",
@@ -4550,9 +5228,16 @@ function getPipelineStatusLabel(status?: string): string {
                 log.subject && log.body
                   ? `<p class="lead-act-snippet">${esc(log.body.slice(0, 140))}${log.body.length > 140 ? "..." : ""}</p>`
                   : "";
-              const reuseBtn = log.body
-                ? `<button type="button" class="drawer-activity-reuse-btn" data-reuse-log-id="${esc(log.id)}">Reuse</button>`
-                : "";
+          const reuseBtn =
+            log.body && log.channel !== "note" && log.channel !== "call"
+              ? `<button type="button" class="drawer-activity-reuse-btn" data-reuse-log-id="${esc(log.id)}">Reuse</button>`
+              : "";
+          const tagClass =
+            log.channel === "call"
+              ? "adaptif-tag--green"
+              : log.channel === "note"
+              ? "adaptif-tag--muted"
+              : "adaptif-tag--cyan";
               const repeatToggle =
                 count > 1
                   ? `<button type="button" class="lead-act-group-toggle" aria-expanded="false"><span class="lead-act-repeat">×${count} ${chevronSvg}</span></button>`
@@ -4578,7 +5263,7 @@ function getPipelineStatusLabel(status?: string): string {
               return `<div class="lead-act-comment ${count > 1 ? "is-group" : ""}">
                 <div class="lead-act-comment-head">
                   <div class="lead-act-comment-left">
-                    <span class="adaptif-tag adaptif-tag--cyan">${chLabel(log.channel)}</span>
+                    <span class="adaptif-tag ${tagClass}">${chLabel(log.channel)}</span>
                     ${repeatToggle}
                   </div>
                   <div class="lead-act-comment-meta">
@@ -4595,6 +5280,142 @@ function getPipelineStatusLabel(status?: string): string {
         }
 
         activitySearchInput?.addEventListener("input", renderActivityHistoryList);
+        const activityNoteForm = document.getElementById("drawer-activity-note-form");
+        const activityNoteInput = document.getElementById("drawer-activity-note-input");
+        const activityNoteType = document.getElementById("drawer-activity-note-type");
+        const activityNoteSubmit = document.getElementById("drawer-activity-note-submit");
+        activityNoteForm?.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          if (!activeLead || !(activityNoteInput instanceof HTMLTextAreaElement)) return;
+          const body = activityNoteInput.value.trim();
+          if (!body) return;
+          const noteType =
+            activityNoteType instanceof HTMLInputElement && activityNoteType.value === "call"
+              ? "call"
+              : "note";
+          if (activityNoteSubmit instanceof HTMLButtonElement) {
+            activityNoteSubmit.disabled = true;
+            activityNoteSubmit.textContent = "Saving...";
+          }
+          try {
+            const res = await fetch("/api/leads/outreach", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "note",
+                leadId: activeLead.id,
+                noteType,
+                body,
+              }),
+            });
+            const data = await res.json();
+            if (data.ok && data.log) {
+              loadedActivityLogs = [data.log, ...loadedActivityLogs];
+              activityNoteInput.value = "";
+              renderActivityHistoryList();
+            }
+          } catch {
+            // keep input text if failed
+          } finally {
+            if (activityNoteSubmit instanceof HTMLButtonElement) {
+              activityNoteSubmit.disabled = false;
+              activityNoteSubmit.textContent = "Save Log";
+            }
+          }
+        });
+        function setAnimatedDropdownState(menu, dropdown, trigger, open) {
+          if (!menu) return;
+          if (menu._closeTimer) {
+            clearTimeout(menu._closeTimer);
+            menu._closeTimer = null;
+          }
+          if (open) {
+            menu.hidden = false;
+            void menu.offsetWidth;
+            menu.classList.add("is-open");
+            dropdown?.classList.add("is-open");
+            trigger?.setAttribute("aria-expanded", "true");
+          } else {
+            menu.classList.remove("is-open");
+            dropdown?.classList.remove("is-open");
+            trigger?.setAttribute("aria-expanded", "false");
+            menu._closeTimer = setTimeout(() => {
+              if (!menu.classList.contains("is-open")) {
+                menu.hidden = true;
+              }
+            }, 190);
+          }
+        }
+
+        const noteTypeDropdown = document.getElementById("note-type-dropdown");
+        const noteTypeTrigger = document.getElementById("note-type-trigger");
+        const noteTypeLabel = document.getElementById("note-type-label");
+        const noteTypeMenu = document.getElementById("note-type-menu");
+        noteTypeTrigger?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!noteTypeMenu || !noteTypeDropdown) return;
+          const willOpen = !noteTypeMenu.classList.contains("is-open");
+          setAnimatedDropdownState(noteTypeMenu, noteTypeDropdown, noteTypeTrigger, willOpen);
+        });
+        noteTypeMenu?.addEventListener("click", (e) => {
+          const opt = e.target instanceof Element ? e.target.closest("[data-note-type-val]") : null;
+          if (!opt) return;
+          const val = opt.getAttribute("data-note-type-val") || "note";
+          if (activityNoteType instanceof HTMLInputElement) activityNoteType.value = val;
+          if (noteTypeLabel) noteTypeLabel.textContent = val === "call" ? "Call Log" : "Internal Note";
+          noteTypeMenu.querySelectorAll("[data-note-type-val]").forEach((b) => {
+            b.classList.toggle("is-selected", b === opt);
+          });
+          setAnimatedDropdownState(noteTypeMenu, noteTypeDropdown, noteTypeTrigger, false);
+        });
+
+        const contactPopover = document.getElementById("contact-links-popover");
+        function closeContactPopover() {
+          if (contactPopover) {
+            setAnimatedDropdownState(contactPopover, null, null, false);
+          }
+          document.querySelectorAll("[data-contact-more][aria-expanded='true']").forEach((btn) => {
+            btn.setAttribute("aria-expanded", "false");
+          });
+        }
+        document.addEventListener("click", (e) => {
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          const moreBtn = target.closest("[data-contact-more]");
+          if (moreBtn && contactPopover) {
+            e.stopPropagation();
+            const leadId = moreBtn.getAttribute("data-contact-more");
+            const lead = leadsData.find((l) => l.id === leadId);
+            if (!lead) return;
+            const links = [
+              lead.linkedinUrl ? { label: "LinkedIn", href: lead.linkedinUrl } : null,
+              lead.domain ? { label: "Website", href: `https://${lead.domain}` } : null,
+              lead.contactLinks?.twitter ? { label: "X / Twitter", href: lead.contactLinks.twitter } : null,
+              lead.contactLinks?.instagram ? { label: "Instagram", href: lead.contactLinks.instagram } : null,
+              lead.contactLinks?.facebook ? { label: "Facebook", href: lead.contactLinks.facebook } : null,
+              lead.contactLinks?.blog ? { label: "Blog", href: lead.contactLinks.blog } : null,
+              lead.contactLinks?.contactForm ? { label: "Contact Form", href: lead.contactLinks.contactForm } : null,
+            ].filter(Boolean);
+            const escLink = (s) => String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+            contactPopover.innerHTML = links
+              .map((l) => `<a href="${escLink(l.href)}" target="_blank" rel="noopener noreferrer" class="outreach-dropdown-option smart-contact-popover-link">${escLink(l.label)}</a>`)
+              .join("");
+            const rect = moreBtn.getBoundingClientRect();
+            contactPopover.style.position = "fixed";
+            contactPopover.style.top = `${Math.min(window.innerHeight - 220, rect.bottom + 6)}px`;
+            contactPopover.style.left = `${Math.max(12, Math.min(window.innerWidth - 180, rect.right - 165))}px`;
+            contactPopover.style.right = "auto";
+            contactPopover.style.width = "165px";
+            setAnimatedDropdownState(contactPopover, null, moreBtn, true);
+            return;
+          }
+          if (!target.closest("#contact-links-popover")) {
+            closeContactPopover();
+          }
+          if (!target.closest("#note-type-dropdown") && noteTypeMenu?.classList.contains("is-open")) {
+            setAnimatedDropdownState(noteTypeMenu, noteTypeDropdown, noteTypeTrigger, false);
+          }
+        });
         activityFiltersWrap?.addEventListener("click", (e) => {
           const target = e.target;
           if (!(target instanceof Element)) return;
@@ -4734,30 +5555,46 @@ function getPipelineStatusLabel(status?: string): string {
           applyMeterScoreBar(document.getElementById("meter-reach"), lead.fitBreakdown.reachability);
           document.getElementById("meter-reach-val").textContent = `${lead.fitBreakdown.reachability}%`;
 
-          document.getElementById("drawer-email-line").textContent = lead.email || "Not found yet";
-          document.getElementById("drawer-email-status").textContent = lead.emailStatus || "pending";
-          document.getElementById("drawer-phone-line").textContent = lead.phone || "Not available";
-          const locEl = document.getElementById("drawer-location-line");
-          if (locEl) {
-            const locText = (lead.location || "").trim();
-            if (locText && !/^(unknown|n\/a|-|—|remote)$/i.test(locText)) {
-              const link = document.createElement("a");
-              link.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(locText)}`;
-              link.target = "_blank";
-              link.rel = "noopener noreferrer";
-              link.className = "lead-location-link";
-              link.title = `Open ${locText} in Google Maps`;
-              link.textContent = locText;
-              locEl.replaceChildren(link);
+          document.getElementById("drawer-source-line").textContent = lead.source;
+          const lastContactEl = document.getElementById("drawer-last-contacted-line");
+          if (lastContactEl) {
+            lastContactEl.textContent = lead.lastContactedAt
+              ? new Date(lead.lastContactedAt).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "Not contacted yet";
+          }
+          populateEditForm(lead);
+          const noteWrap = document.getElementById("drawer-signal-note");
+          if (noteWrap) {
+            const rawNote = String(lead.webSignalNote || "").trim();
+            if (!rawNote) {
+              noteWrap.innerHTML = `<span class="leads-drawer-sub">No signal notes yet.</span>`;
             } else {
-              locEl.textContent = locText || "Unknown";
+              const escNote = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+              const normalized = rawNote
+                .replace(/\)\s+(Active ads:|UX gaps:|Site title:|Open role)/gi, "). $1")
+                .replace(/\s+(Active ads:|UX gaps:|Site title:)/gi, ". $1");
+              const items = normalized
+                .split(/\.\s+(?=[A-Z0-9"'])/)
+                .map((s) => s.trim().replace(/\.$/, ""))
+                .filter(Boolean);
+              noteWrap.innerHTML = `<ul class="drawer-intel-list">${items
+                .map((item) => {
+                  const colonIdx = item.indexOf(":");
+                  if (colonIdx > 0 && colonIdx < 24) {
+                    const label = item.slice(0, colonIdx + 1);
+                    const rest = item.slice(colonIdx + 1).trim();
+                    return `<li><strong>${escNote(label)}</strong> ${escNote(rest)}</li>`;
+                  }
+                  return `<li>${escNote(item)}</li>`;
+                })
+                .join("")}</ul>`;
             }
           }
-          document.getElementById("drawer-dept-line").textContent = lead.department || "General";
-          document.getElementById("drawer-size-line").textContent = `${lead.employees || 20} employees`;
-          document.getElementById("drawer-source-line").textContent = lead.source;
-          document.getElementById("drawer-domain-line").textContent = lead.domain || "—";
-          document.getElementById("drawer-signal-note").textContent = lead.webSignalNote || "No signal notes yet.";
 
           if (signalPill) {
             signalPill.textContent = (lead.reasons && lead.reasons[0]) || "Signal";
@@ -4765,10 +5602,31 @@ function getPipelineStatusLabel(status?: string): string {
 
           const tagsWrap = document.getElementById("drawer-tags-wrap");
           if (tagsWrap) {
-            const allTags = [...(lead.reasons || []), ...(lead.keywords || [])];
-            tagsWrap.innerHTML = allTags
-              .map((t, i) => `<span class="adaptif-tag ${i === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"}">${t}</span>`)
-              .join("");
+            const rawTags = [...(lead.reasons || []), ...(lead.keywords || [])]
+              .map((t) => String(t || "").trim())
+              .filter(Boolean);
+            const INTERNAL_SYSTEM_TAGS = new Set([
+              "clickup",
+              "clickup pipeline",
+              "potential members",
+              "csv import",
+            ]);
+            const seenLower = new Set();
+            const cleanTags = [];
+            for (const tag of rawTags) {
+              const low = tag.toLowerCase();
+              if (INTERNAL_SYSTEM_TAGS.has(low)) continue;
+              if (seenLower.has(low)) continue;
+              // Skip redundant short tag if "<tag> active" already exists
+              if (seenLower.has(`${low} active`)) continue;
+              seenLower.add(low);
+              cleanTags.push(tag);
+            }
+            tagsWrap.innerHTML = cleanTags.length
+              ? cleanTags
+                  .map((t, i) => `<span class="adaptif-tag ${i === 0 ? "adaptif-tag--cyan" : "adaptif-tag--muted"}">${t}</span>`)
+                  .join("")
+              : `<span class="leads-drawer-sub">No commercial signals detected yet.</span>`;
           }
 
           const emailBtn = document.getElementById("drawer-btn-email");
@@ -4792,7 +5650,8 @@ function getPipelineStatusLabel(status?: string): string {
           const drawerKlaviyoFeedback = document.getElementById("drawer-klaviyo-feedback");
           const drawerClickUpBtn = document.getElementById("drawer-btn-clickup");
           const drawerClickUpLabel = drawerClickUpBtn?.querySelector(".drawer-clickup-label");
-          const drawerClickUpFeedback = document.getElementById("drawer-clickup-feedback");
+          const drawerClickUpTooltip = document.getElementById("drawer-clickup-tooltip");
+          const drawerClickUpOpenBtn = document.getElementById("drawer-btn-clickup-open");
           const hasEmail = Boolean(lead.email && lead.email.includes("@"));
           if (drawerCrmRow) drawerCrmRow.hidden = false;
           if (drawerKlaviyoBtn) {
@@ -4804,16 +5663,14 @@ function getPipelineStatusLabel(status?: string): string {
           if (drawerClickUpLabel) {
             drawerClickUpLabel.textContent = lead.clickupTaskId ? "Update in ClickUp" : "Sync to ClickUp";
           }
-          if (drawerClickUpFeedback) {
-            if (lead.clickupTaskId) {
-              drawerClickUpFeedback.href = lead.clickupTaskUrl || "#";
-              drawerClickUpFeedback.textContent = `In ClickUp (${lead.clickupListName || "[Test] Adaptif Lab - Sales"})`;
-              drawerClickUpFeedback.hidden = false;
-            } else {
-              drawerClickUpFeedback.hidden = true;
-              drawerClickUpFeedback.textContent = "";
-              drawerClickUpFeedback.href = "#";
-            }
+          if (drawerClickUpTooltip) {
+            drawerClickUpTooltip.textContent = lead.clickupTaskId
+              ? `In ClickUp · ${lead.clickupListName || "[Test] Adaptif Lab - Sales"}`
+              : "Send this lead to ClickUp";
+          }
+          if (drawerClickUpOpenBtn) {
+            drawerClickUpOpenBtn.href = lead.clickupTaskUrl || "#";
+            drawerClickUpOpenBtn.hidden = !lead.clickupTaskUrl;
           }
           if (drawerKlaviyoFeedback) {
             if (lead.klaviyoSyncedAt) {
@@ -4831,31 +5688,41 @@ function getPipelineStatusLabel(status?: string): string {
             }
           }
 
-          if (emailBtn) {
-            emailBtn.setAttribute("href", lead.email ? `mailto:${lead.email}` : "#");
-            emailBtn.toggleAttribute("hidden", !lead.email);
-          }
-          if (callBtn) {
+          const outreachBar = document.getElementById("drawer-outreach-bar");
+          if (outreachBar) {
             const tel = (lead.phone || "").replace(/[^+\d]/g, "");
-            callBtn.setAttribute("href", tel ? `tel:${tel}` : "#");
-            callBtn.toggleAttribute("hidden", !tel);
+            const CONTACT_SVGS = {
+              call: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
+              sms: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+              linkedin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>`,
+              website: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+              twitter: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l16 16"/><path d="M20 4L4 20"/></svg>`,
+              instagram: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>`,
+              facebook: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>`,
+              blog: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+              contactForm: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>`,
+            };
+            const escHref = (s) => String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+            const btns = [
+              tel ? { label: "Call", href: `tel:${tel}`, svg: CONTACT_SVGS.call, ext: false } : null,
+              tel ? { label: "SMS", href: `sms:${tel}`, svg: CONTACT_SVGS.sms, ext: false } : null,
+              lead.linkedinUrl ? { label: "LinkedIn", href: lead.linkedinUrl, svg: CONTACT_SVGS.linkedin, ext: true } : null,
+              lead.domain ? { label: "Website", href: `https://${lead.domain}`, svg: CONTACT_SVGS.website, ext: true } : null,
+              lead.contactLinks?.twitter ? { label: "X", href: lead.contactLinks.twitter, svg: CONTACT_SVGS.twitter, ext: true } : null,
+              lead.contactLinks?.instagram ? { label: "Instagram", href: lead.contactLinks.instagram, svg: CONTACT_SVGS.instagram, ext: true } : null,
+              lead.contactLinks?.facebook ? { label: "Facebook", href: lead.contactLinks.facebook, svg: CONTACT_SVGS.facebook, ext: true } : null,
+              lead.contactLinks?.blog ? { label: "Blog", href: lead.contactLinks.blog, svg: CONTACT_SVGS.blog, ext: true } : null,
+              lead.contactLinks?.contactForm ? { label: "Form", href: lead.contactLinks.contactForm, svg: CONTACT_SVGS.contactForm, ext: true } : null,
+            ].filter(Boolean);
+            outreachBar.innerHTML = btns.length
+              ? btns
+                  .map(
+                    (b) =>
+                      `<a href="${escHref(b.href)}"${b.ext ? ' target="_blank" rel="noopener noreferrer"' : ""} class="cms-btn">${b.svg}<span>${b.label}</span></a>`
+                  )
+                  .join("")
+              : `<span class="leads-drawer-sub">No contact links available yet.</span>`;
           }
-          if (smsBtn) {
-            const tel = (lead.phone || "").replace(/[^+\d]/g, "");
-            smsBtn.setAttribute("href", tel ? `sms:${tel}` : "#");
-            smsBtn.toggleAttribute("hidden", !tel);
-          }
-          if (waBtn) {
-            const msg = fillVariables(
-              outreachTemplates.find((t) => t.channel === "whatsapp")?.body || "",
-              lead
-            );
-            const href = buildWhatsAppHref(lead.phone, msg);
-            waBtn.setAttribute("href", href);
-            waBtn.toggleAttribute("hidden", href === "#");
-          }
-          if (liBtn) liBtn.setAttribute("href", lead.linkedinUrl || "#");
-          if (webBtn) webBtn.setAttribute("href", lead.domain ? `https://${lead.domain}` : "#");
 
           channelBtns.forEach((b) => {
             const isMatch = b.getAttribute("data-outreach-channel-btn") === activeChannel;
@@ -4994,6 +5861,33 @@ function getPipelineStatusLabel(status?: string): string {
               target.value = "";
               if (created) toggleDropdownAnimated(drawerStatusDd, drawerStatusMenu, drawerStatusTrigger, false);
             }
+          }
+        });
+
+        document.getElementById("people-tbody")?.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          if (!target.classList.contains("leads-row")) return;
+          e.preventDefault();
+          const leadId = target.getAttribute("data-lead-id");
+          const lead = leadsData.find((l) => l.id === leadId);
+          if (lead && drawerBackdrop) {
+            openLeadDrawer(lead, "sheet", "email");
+          }
+        });
+
+        document.addEventListener("keydown", (e) => {
+          if (e.key !== "Escape") return;
+          const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
+            (m) => m instanceof HTMLElement && !m.hidden
+          );
+          if (openModal instanceof HTMLElement) {
+            openModal.hidden = true;
+            return;
+          }
+          if (drawerBackdrop?.classList.contains("is-open")) {
+            closeLeadDrawer();
           }
         });
 
@@ -5157,6 +6051,19 @@ function getPipelineStatusLabel(status?: string): string {
             row.setAttribute("data-email-status", lead.emailStatus || "pending");
             const nameBtn = row.querySelector(".lead-name-btn");
             if (nameBtn) nameBtn.textContent = lead.name;
+            const roleLine = row.querySelector(".lead-role-line");
+            if (roleLine) {
+              const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+              roleLine.innerHTML = `${esc(lead.role)} at <strong>${esc(lead.company)}</strong>`;
+            }
+            const emailText = row.querySelector(".lead-email-text");
+            if (emailText) emailText.textContent = lead.email || "";
+            const emailDot = row.querySelector(".email-dot");
+            if (emailDot) emailDot.className = `email-dot email-dot--${lead.emailStatus || "pending"}`;
+            const locCell = row.querySelector('td[data-col-key="location"] .lead-muted-cell');
+            if (locCell && lead.location) locCell.textContent = lead.location;
+            const sizePill = row.querySelector('td[data-col-key="size"] .lead-size-pill');
+            if (sizePill && lead.employees) sizePill.textContent = String(lead.employees);
             const fitNum = row.querySelector(".fit-score-num");
             if (fitNum) fitNum.textContent = `${lead.fitScore}%`;
             const fitFill = row.querySelector(".fit-score-fill");
@@ -5495,13 +6402,16 @@ function getPipelineStatusLabel(status?: string): string {
               markLeadsClickUpSyncedUI(data.syncedItems || []);
               if (pendingClickUpSource === "drawer" && data.syncedItems?.[0]) {
                 const item = data.syncedItems[0];
-                const feedback = document.getElementById("drawer-clickup-feedback");
+                const tooltip = document.getElementById("drawer-clickup-tooltip");
                 const label = document.getElementById("drawer-btn-clickup")?.querySelector(".drawer-clickup-label");
+                const openBtn = document.getElementById("drawer-btn-clickup-open");
                 if (label) label.textContent = "Update in ClickUp";
-                if (feedback) {
-                  feedback.href = item.taskUrl || "#";
-                  feedback.textContent = `In ClickUp (${item.listName || "[Test] Adaptif Lab - Sales"})`;
-                  feedback.hidden = false;
+                if (tooltip) {
+                  tooltip.textContent = `In ClickUp · ${item.listName || "[Test] Adaptif Lab - Sales"}`;
+                }
+                if (openBtn && item.taskUrl) {
+                  openBtn.href = item.taskUrl;
+                  openBtn.hidden = false;
                 }
               } else if (bulkClickUpBtn) {
                 bulkClickUpBtn.textContent = `Synced ${data.synced}`;
@@ -5567,34 +6477,596 @@ function getPipelineStatusLabel(status?: string): string {
           }
         }
 
-        const importClickUpBtn = document.getElementById("import-clickup-btn");
-        importClickUpBtn?.addEventListener("click", async () => {
-          if (importClickUpBtn.disabled) return;
-          const statusEl = document.getElementById("clickup-test-status");
-          importClickUpBtn.disabled = true;
-          importClickUpBtn.textContent = "Importing & Enriching...";
-          if (statusEl) statusEl.textContent = "Importing leads from [Test] Adaptif Lab - Sales and running scrape enrichment...";
+        // ─── Lead Lists, Export List CSV, Better Filters, Edit & Delete ───
+        window.__leadLists = Array.isArray(initialLeadLists) ? [...initialLeadLists] : [];
+
+        function refreshLeadListsUI() {
+          const lists = window.__leadLists || [];
+          const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+          const menu = document.getElementById("smart-list-menu");
+          const currentVal = document.getElementById("filter-list-id")?.value || "all";
+          if (menu) {
+            menu.innerHTML = [
+              `<button type="button" class="outreach-dropdown-option ${currentVal === "all" ? "is-selected" : ""}" data-smart-filter="list" data-val="all" role="option">All Leads</button>`,
+              ...lists.map(
+                (l) => `<button type="button" class="outreach-dropdown-option ${currentVal === l.id ? "is-selected" : ""}" data-smart-filter="list" data-val="${esc(l.id)}" role="option">${esc(l.name)} (${(l.leadIds || []).length})</button>`
+              ),
+              `<button type="button" class="outreach-dropdown-option smart-filter-create-opt" data-create-list-trigger role="option">+ New List...</button>`,
+            ].join("");
+          }
+          const menuListEl = document.getElementById("add-to-list-menu");
+          if (menuListEl) {
+            const curAddVal = document.getElementById("add-to-list-select")?.value || "";
+            menuListEl.innerHTML = [
+              `<button type="button" class="outreach-dropdown-option ${curAddVal === "" ? "is-selected" : ""}" data-custom-select-for="add-to-list-select" data-val="" role="option">Create a new list below...</button>`,
+              ...lists.map(
+                (l) => `<button type="button" class="outreach-dropdown-option ${curAddVal === l.id ? "is-selected" : ""}" data-custom-select-for="add-to-list-select" data-val="${esc(l.id)}" role="option">${esc(l.name)} (${(l.leadIds || []).length})</button>`
+              ),
+            ].join("");
+          }
+        }
+
+        function setupInlineCopyBtn(btnId, inputId) {
+          const btn = document.getElementById(btnId);
+          btn?.addEventListener("click", async () => {
+            const inp = document.getElementById(inputId);
+            const val = inp instanceof HTMLInputElement ? inp.value.trim() : "";
+            if (!val) return;
+            try {
+              await navigator.clipboard.writeText(val);
+              btn.classList.add("is-copied");
+              setTimeout(() => btn.classList.remove("is-copied"), 1400);
+            } catch {
+              // ignore clipboard error
+            }
+          });
+        }
+        setupInlineCopyBtn("drawer-copy-email-btn", "edit-lead-email");
+        setupInlineCopyBtn("drawer-copy-phone-btn", "edit-lead-phone");
+
+        const sheetToggleAllBtn = document.getElementById("sheet-toggle-all-btn");
+        let sheetToggleAnimTimer = 0;
+        function syncSheetToggleAllBtn(animate = false) {
+          if (!sheetToggleAllBtn) return;
+          if (animate) {
+            window.clearTimeout(sheetToggleAnimTimer);
+            sheetToggleAllBtn.classList.add("is-animating");
+            sheetToggleAnimTimer = window.setTimeout(() => {
+              sheetToggleAllBtn.classList.remove("is-animating");
+            }, 220);
+          } else {
+            sheetToggleAllBtn.classList.remove("is-animating");
+          }
+          const items = Array.from(document.querySelectorAll("#drawer-tab-sheet .sheet-acc-item"));
+          const anyOpen = items.some((it) => it.getAttribute("data-acc-open") !== "false");
+          sheetToggleAllBtn.classList.toggle("is-all-collapsed", !anyOpen);
+          sheetToggleAllBtn.setAttribute("aria-expanded", String(anyOpen));
+          const lbl = anyOpen ? "Collapse all sections" : "Expand all sections";
+          sheetToggleAllBtn.setAttribute("title", lbl);
+          sheetToggleAllBtn.setAttribute("aria-label", lbl);
+        }
+
+        function setSheetAccordionItem(item, open) {
+          if (!item) return;
+          item.setAttribute("data-acc-open", open ? "true" : "false");
+          const trig = item.querySelector(".sheet-acc-trigger");
+          if (trig) trig.setAttribute("aria-expanded", String(open));
+        }
+
+        document.getElementById("drawer-tab-sheet")?.addEventListener("click", (e) => {
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          if (target.closest(".acd-tip-wrap") || target.closest("#drawer-btn-scan-site")) return;
+          const trig = target.closest(".sheet-acc-trigger");
+          if (!trig) return;
+          const item = trig.closest(".sheet-acc-item");
+          if (!item) return;
+          const willOpen = item.getAttribute("data-acc-open") === "false";
+          setSheetAccordionItem(item, willOpen);
+          syncSheetToggleAllBtn();
+        });
+
+        sheetToggleAllBtn?.addEventListener("click", () => {
+          const items = Array.from(document.querySelectorAll("#drawer-tab-sheet .sheet-acc-item"));
+          const anyOpen = items.some((it) => it.getAttribute("data-acc-open") !== "false");
+          items.forEach((it) => setSheetAccordionItem(it, !anyOpen));
+          syncSheetToggleAllBtn(true);
+        });
+
+        function exportLeadsArrayToCsv(leadsArr, filenamePrefix) {
+          if (!leadsArr.length) return;
+          const headers = [
+            "Name", "Role", "Company", "Domain", "Adaptif Fit", "Email", "Email Status",
+            "Phone", "Location", "Size", "Pipeline", "Source", "Signals", "LinkedIn",
+            "Notes", "ClickUp URL",
+          ];
+          const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+          const rows = [
+            headers.map(csvCell).join(","),
+            ...leadsArr.map((l) => [
+              l.name, l.role, l.company, l.domain, l.fitScore, l.email, l.emailStatus,
+              l.phone || "", l.location, l.employees, l.outreachStatus || "new",
+              l.source, (l.reasons || []).join("; "), l.linkedinUrl,
+              l.webSignalNote || "", l.clickupTaskUrl || "",
+            ].map(csvCell).join(",")),
+          ];
+          const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `${filenamePrefix}-${new Date().toISOString().slice(0, 10)}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        }
+
+        // Smart Filter Bar dropdown interactions
+        document.getElementById("leads-smart-filter-bar")?.addEventListener("click", (e) => {
+          const target = e.target instanceof Element ? e.target : null;
+          if (!target) return;
+          const trigger = target.closest(".smart-filter-trigger");
+          if (trigger) {
+            e.stopPropagation();
+            const dd = trigger.closest(".smart-filter-dd");
+            const menu = dd?.querySelector(".outreach-dropdown-menu");
+            if (!dd || !menu) return;
+            const willOpen = menu.hidden;
+            document.querySelectorAll(".smart-filter-dd .outreach-dropdown-menu").forEach((m) => {
+              m.hidden = true;
+              m.classList.remove("is-open");
+            });
+            menu.hidden = !willOpen;
+            menu.classList.toggle("is-open", willOpen);
+            trigger.setAttribute("aria-expanded", willOpen ? "true" : "false");
+            return;
+          }
+
+          const createTrig = target.closest("[data-create-list-trigger]");
+          if (createTrig) {
+            const menu = createTrig.closest(".outreach-dropdown-menu");
+            if (menu) { menu.hidden = true; menu.classList.remove("is-open"); }
+            openAddToListModal([]);
+            return;
+          }
+
+          const opt = target.closest("[data-smart-filter]");
+          if (opt) {
+            const kind = opt.getAttribute("data-smart-filter");
+            const val = opt.getAttribute("data-val") || "all";
+            const dd = opt.closest(".smart-filter-dd");
+            const input = dd?.querySelector("input[type='hidden']");
+            const lbl = dd?.querySelector(".outreach-dropdown-label");
+            if (input instanceof HTMLInputElement) input.value = val;
+            if (lbl) {
+              const prefix = kind === "list" ? "List: " : kind === "reach" ? "Contact: " : "Size: ";
+              const txt = (opt.textContent || "").trim();
+              lbl.textContent = txt.startsWith(prefix) ? txt : `${prefix}${txt}`;
+            }
+            dd?.querySelectorAll(".outreach-dropdown-option").forEach((o) => o.classList.toggle("is-selected", o === opt));
+            const menu = dd?.querySelector(".outreach-dropdown-menu");
+            if (menu) { menu.hidden = true; menu.classList.remove("is-open"); }
+            applyFilters(true);
+          }
+        });
+
+        document.getElementById("people-tbody")?.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          if (!target.classList.contains("leads-row")) return;
+          e.preventDefault();
+          const leadId = target.getAttribute("data-lead-id");
+          const lead = leadsData.find((l) => l.id === leadId);
+          if (lead && drawerBackdrop) {
+            openLeadDrawer(lead, "sheet", "email");
+          }
+        });
+
+        document.addEventListener("keydown", (e) => {
+          if (e.key !== "Escape") return;
+          const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
+            (m) => m instanceof HTMLElement && !m.hidden
+          );
+          if (openModal instanceof HTMLElement) {
+            openModal.hidden = true;
+            return;
+          }
+          if (drawerBackdrop?.classList.contains("is-open")) {
+            closeLeadDrawer();
+          }
+        });
+
+        document.addEventListener("click", (e) => {
+          const target = e.target instanceof Element ? e.target : null;
+          if (!target?.closest(".smart-filter-dd")) {
+            document.querySelectorAll(".smart-filter-dd .outreach-dropdown-menu").forEach((m) => {
+              m.hidden = true;
+              m.classList.remove("is-open");
+            });
+          }
+        });
+
+        document.getElementById("clear-all-filters-btn")?.addEventListener("click", () => {
+          if (searchInput instanceof HTMLInputElement) searchInput.value = "";
+          ["filter-min-fit", "filter-source", "filter-email-status", "filter-pipeline-status", "filter-sync-status", "filter-list-id", "filter-reachability", "filter-company-size"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el instanceof HTMLInputElement) el.value = id === "filter-min-fit" ? "0" : "all";
+          });
+          document.querySelectorAll("#people-table-wrap .col-filter-label").forEach((lbl) => {
+            const base = lbl.getAttribute("data-base-label");
+            if (base) lbl.textContent = base;
+          });
+          const listLbl = document.getElementById("smart-list-label");
+          if (listLbl) listLbl.textContent = "List: All Leads";
+          const reachLbl = document.querySelector("#smart-reach-dropdown .outreach-dropdown-label");
+          if (reachLbl) reachLbl.textContent = "Contact: Any";
+          const sizeLbl = document.querySelector("#smart-size-dropdown .outreach-dropdown-label");
+          if (sizeLbl) sizeLbl.textContent = "Size: All";
+          applyFilters(true);
+        });
+
+        document.getElementById("export-active-list-btn")?.addEventListener("click", () => {
+          const activeListId = document.getElementById("filter-list-id")?.value || "all";
+          const activeListObj = activeListId !== "all"
+            ? (window.__leadLists || []).find((l) => l.id === activeListId)
+            : null;
+          const matchingRows = Array.from(document.querySelectorAll("#people-tbody .leads-row"))
+            .filter((r) => r.getAttribute("data-match") === "1")
+            .map((r) => leadsData.find((l) => l.id === r.getAttribute("data-lead-id")))
+            .filter(Boolean);
+          const slug = activeListObj
+            ? activeListObj.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+            : "adaptif-leads";
+          exportLeadsArrayToCsv(matchingRows, slug || "adaptif-leads");
+        });
+
+        const deleteConfirmModal = document.getElementById("delete-confirm-modal-backdrop");
+        const deleteConfirmTitle = document.getElementById("delete-confirm-modal-title");
+        const deleteConfirmDesc = document.getElementById("delete-confirm-modal-desc");
+        const confirmDeleteModalBtn = document.getElementById("confirm-delete-modal-btn");
+        let pendingDeleteAction = null;
+
+        function openDeleteConfirmModal({ title, description, onConfirm }) {
+          if (!deleteConfirmModal) return;
+          if (deleteConfirmTitle) deleteConfirmTitle.textContent = title || "Confirm Deletion";
+          if (deleteConfirmDesc) deleteConfirmDesc.textContent = description || "";
+          pendingDeleteAction = onConfirm;
+          deleteConfirmModal.hidden = false;
+        }
+
+        confirmDeleteModalBtn?.addEventListener("click", async () => {
+          if (typeof pendingDeleteAction !== "function" || confirmDeleteModalBtn.disabled) return;
+          confirmDeleteModalBtn.disabled = true;
+          confirmDeleteModalBtn.textContent = "Deleting...";
           try {
-            const res = await fetch("/api/leads/clickup-sync", {
+            await pendingDeleteAction();
+            if (deleteConfirmModal) deleteConfirmModal.hidden = true;
+          } finally {
+            confirmDeleteModalBtn.disabled = false;
+            confirmDeleteModalBtn.textContent = "Delete Permanently";
+            pendingDeleteAction = null;
+          }
+        });
+
+        const deleteActiveListBtn = document.getElementById("delete-active-list-btn");
+        deleteActiveListBtn?.addEventListener("click", () => {
+          const activeListId = document.getElementById("filter-list-id")?.value || "all";
+          if (activeListId === "all") return;
+          const activeListObj = (window.__leadLists || []).find((l) => l.id === activeListId);
+          openDeleteConfirmModal({
+            title: "Delete Database List?",
+            description: `Are you sure you want to delete the list "${activeListObj?.name || "this list"}"? The leads inside will stay in your database, only the list grouping will be removed.`,
+            onConfirm: async () => {
+              const res = await fetch("/api/leads/lists", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "delete", listId: activeListId }),
+              });
+              const data = await res.json();
+              if (res.ok && data?.ok) {
+                window.__leadLists = data.lists || [];
+                const listInput = document.getElementById("filter-list-id");
+                if (listInput instanceof HTMLInputElement) listInput.value = "all";
+                const listLbl = document.getElementById("smart-list-label");
+                if (listLbl) listLbl.textContent = "List: All Leads";
+                refreshLeadListsUI();
+                applyFilters(true);
+              }
+            },
+          });
+        });
+
+        // Add to List Modal
+        const addToListModal = document.getElementById("add-to-list-modal-backdrop");
+        const addToListSelect = document.getElementById("add-to-list-select");
+        const newListNameInput = document.getElementById("new-list-name-input");
+        const addToListStatus = document.getElementById("add-to-list-modal-status");
+        const confirmAddToListBtn = document.getElementById("confirm-add-to-list-btn");
+        let pendingListLeadIds = [];
+
+        function openAddToListModal(leadIds) {
+          pendingListLeadIds = leadIds || [];
+          if (!addToListModal) return;
+          const desc = document.getElementById("add-to-list-modal-desc");
+          if (desc) {
+            desc.textContent = pendingListLeadIds.length > 0
+              ? `Save ${pendingListLeadIds.length} selected lead(s) into a database list.`
+              : "Create a new lead list inside your database.";
+          }
+          if (addToListStatus) addToListStatus.hidden = true;
+          if (newListNameInput instanceof HTMLInputElement) newListNameInput.value = "";
+          refreshLeadListsUI();
+          addToListModal.hidden = false;
+        }
+
+        document.getElementById("bulk-add-list-btn")?.addEventListener("click", () => {
+          const selectedIds = rowCheckboxes.filter((cb) => cb.checked).map((cb) => cb.value).filter(Boolean);
+          if (!selectedIds.length) return;
+          openAddToListModal(selectedIds);
+        });
+
+        confirmAddToListBtn?.addEventListener("click", async () => {
+          const existingId = addToListSelect instanceof HTMLInputElement ? addToListSelect.value : "";
+          const newName = newListNameInput instanceof HTMLInputElement ? newListNameInput.value.trim() : "";
+          if (!existingId && !newName) {
+            if (addToListStatus) {
+              addToListStatus.textContent = "Select an existing list or enter a new list name.";
+              addToListStatus.hidden = false;
+            }
+            return;
+          }
+          confirmAddToListBtn.disabled = true;
+          confirmAddToListBtn.textContent = "Saving...";
+          try {
+            const payload = newName
+              ? { action: "create", name: newName, leadIds: pendingListLeadIds }
+              : { action: "add-leads", listId: existingId, leadIds: pendingListLeadIds };
+            const res = await fetch("/api/leads/lists", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ action: "import-from-clickup" }),
+              body: JSON.stringify(payload),
             });
             const data = await res.json();
             if (res.ok && data?.ok) {
-              if (statusEl) {
-                statusEl.textContent = `Imported ${data.imported || 0} ClickUp lead(s) and enriched ${data.enriched || 0} via scraper. Reloading...`;
-              }
-              setTimeout(() => window.location.reload(), 650);
-            } else if (statusEl) {
-              statusEl.textContent = data?.error || "Could not import leads from ClickUp.";
+              window.__leadLists = data.lists || [];
+              refreshLeadListsUI();
+              addToListModal.hidden = true;
+            } else if (addToListStatus) {
+              addToListStatus.textContent = data?.error || "Could not save list.";
+              addToListStatus.hidden = false;
             }
           } catch {
-            if (statusEl) statusEl.textContent = "Network error importing from ClickUp.";
+            if (addToListStatus) {
+              addToListStatus.textContent = "Network error saving list.";
+              addToListStatus.hidden = false;
+            }
           } finally {
-            importClickUpBtn.disabled = false;
-            importClickUpBtn.textContent = "Import & Enrich";
+            confirmAddToListBtn.disabled = false;
+            confirmAddToListBtn.textContent = "Save to List";
           }
+        });
+
+        // Delete Leads (Bulk + Drawer, 2-click inline confirmation)
+        async function executeDeleteLeads(leadIds) {
+          if (!leadIds.length) return false;
+          const res = await fetch("/api/leads/manage", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "delete", leadIds }),
+          });
+          const data = await res.json();
+          if (res.ok && data?.ok) {
+            const delSet = new Set(leadIds);
+            for (let i = leadsData.length - 1; i >= 0; i--) {
+              if (delSet.has(leadsData[i].id)) leadsData.splice(i, 1);
+            }
+            leadIds.forEach((id) => {
+              document.querySelector(`#people-tbody .leads-row[data-lead-id="${CSS.escape(id)}"]`)?.remove();
+            });
+            (window.__leadLists || []).forEach((lst) => {
+              lst.leadIds = (lst.leadIds || []).filter((id) => !delSet.has(id));
+            });
+            refreshLeadListsUI();
+            if (selectAllCheckbox) selectAllCheckbox.checked = false;
+            updateBulkBar();
+            applyFilters(false);
+            return true;
+          }
+          return false;
+        }
+
+        const bulkDeleteBtn = document.getElementById("bulk-delete-btn");
+        bulkDeleteBtn?.addEventListener("click", () => {
+          const selectedIds = rowCheckboxes.filter((cb) => cb.checked).map((cb) => cb.value).filter(Boolean);
+          if (!selectedIds.length) return;
+          openDeleteConfirmModal({
+            title: `Delete ${selectedIds.length} Lead${selectedIds.length > 1 ? "s" : ""}?`,
+            description: `Are you sure you want to permanently delete ${selectedIds.length} selected lead${selectedIds.length > 1 ? "s" : ""} and their outreach history from Adaptif Leads? This cannot be undone.`,
+            onConfirm: async () => {
+              await executeDeleteLeads(selectedIds);
+            },
+          });
+        });
+
+        const drawerDeleteLeadBtn = document.getElementById("drawer-delete-lead-btn");
+        const drawerManageFeedback = document.getElementById("drawer-manage-feedback");
+        const drawerMetaGrid = document.getElementById("drawer-meta-grid");
+        const inlineEmailStatusDropdown = document.getElementById("inline-email-status-dropdown");
+        const inlineEmailStatusTrigger = document.getElementById("inline-email-status-trigger");
+        const inlineEmailStatusLabel = document.getElementById("inline-email-status-label");
+        const inlineEmailStatusMenu = document.getElementById("inline-email-status-menu");
+        const inlineEmailStatusInput = document.getElementById("edit-lead-email-status");
+        let drawerDeleteTimer = null;
+
+        function setInlineEmailStatusUI(val) {
+          const clean = (val || "pending").toLowerCase();
+          if (inlineEmailStatusInput instanceof HTMLInputElement) inlineEmailStatusInput.value = clean;
+          if (inlineEmailStatusLabel) {
+            if (clean === "verified") {
+              inlineEmailStatusLabel.innerHTML = `<span class="verified-check-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>Verified</span>`;
+            } else {
+              inlineEmailStatusLabel.textContent = clean.charAt(0).toUpperCase() + clean.slice(1);
+            }
+          }
+          inlineEmailStatusMenu?.querySelectorAll("[data-inline-email-status]").forEach((opt) => {
+            opt.classList.toggle("is-selected", opt.getAttribute("data-inline-email-status") === clean);
+          });
+        }
+
+        function populateEditForm(lead) {
+          if (!lead) return;
+          const setVal = (id, v) => {
+            const el = document.getElementById(id);
+            if (el instanceof HTMLInputElement) {
+              el.value = v ?? "";
+            }
+          };
+          setVal("edit-lead-email", lead.email || "");
+          setInlineEmailStatusUI(lead.emailStatus || "pending");
+          setVal("edit-lead-phone", lead.phone || "");
+          setVal("edit-lead-location", lead.location || "");
+          setVal("edit-lead-dept", lead.department || "");
+          setVal("edit-lead-employees", String(lead.employees || 15));
+          setVal("edit-lead-domain", lead.domain || "");
+          setVal("edit-lead-linkedin", lead.linkedinUrl || "");
+        }
+
+        async function saveInSituFieldChanges() {
+          if (!activeLead) return;
+          const val = (id) => {
+            const el = document.getElementById(id);
+            return el instanceof HTMLInputElement ? el.value.trim() : "";
+          };
+          const beforePatch = {
+            email: activeLead.email || "",
+            emailStatus: activeLead.emailStatus || "pending",
+            phone: activeLead.phone || "",
+            location: activeLead.location || "",
+            department: activeLead.department || "",
+            employees: Number(activeLead.employees || 15),
+            domain: activeLead.domain || "",
+            linkedinUrl: activeLead.linkedinUrl || "",
+          };
+          const patch = {
+            email: val("edit-lead-email"),
+            emailStatus: val("edit-lead-email-status") || "pending",
+            phone: val("edit-lead-phone"),
+            location: val("edit-lead-location"),
+            department: val("edit-lead-dept"),
+            employees: Math.max(1, Number(val("edit-lead-employees") || activeLead.employees || 15)),
+            domain: val("edit-lead-domain"),
+            linkedinUrl: val("edit-lead-linkedin"),
+          };
+          const changed =
+            patch.email !== beforePatch.email ||
+            patch.emailStatus !== beforePatch.emailStatus ||
+            patch.phone !== beforePatch.phone ||
+            patch.location !== beforePatch.location ||
+            patch.department !== beforePatch.department ||
+            patch.employees !== beforePatch.employees ||
+            patch.domain !== beforePatch.domain ||
+            patch.linkedinUrl !== beforePatch.linkedinUrl;
+          if (!changed) return;
+
+          if (drawerManageFeedback) {
+            if (drawerManageFeedback._hideTimer) {
+              clearTimeout(drawerManageFeedback._hideTimer);
+              drawerManageFeedback._hideTimer = null;
+            }
+            drawerManageFeedback.textContent = "Saving...";
+            drawerManageFeedback.classList.remove("is-error");
+            drawerManageFeedback.classList.add("is-visible");
+          }
+          try {
+            const res = await fetch("/api/leads/manage", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "update",
+                leadId: activeLead.id,
+                patch,
+              }),
+            });
+            const data = await res.json();
+            if (res.ok && data?.ok && data?.lead) {
+              const idx = leadsData.findIndex((l) => l.id === data.lead.id);
+              if (idx >= 0) leadsData[idx] = data.lead;
+              pushHistoryEntry({
+                type: "lead-patch",
+                leadId: data.lead.id,
+                beforePatch,
+                afterPatch: patch,
+                label: "Lead Info",
+              });
+              activeLead = data.lead;
+              if (typeof syncLeadRowInTable === "function") syncLeadRowInTable(data.lead);
+              if (drawerManageFeedback) {
+                drawerManageFeedback.textContent = "Saved";
+                drawerManageFeedback.classList.add("is-visible");
+                drawerManageFeedback._hideTimer = setTimeout(() => {
+                  drawerManageFeedback.classList.remove("is-visible");
+                }, 1800);
+              }
+            }
+          } catch {
+            if (drawerManageFeedback) {
+              drawerManageFeedback.textContent = "Error saving";
+              drawerManageFeedback.classList.add("is-error", "is-visible");
+              drawerManageFeedback._hideTimer = setTimeout(() => {
+                drawerManageFeedback.classList.remove("is-visible");
+              }, 2400);
+            }
+          }
+        }
+
+        inlineEmailStatusTrigger?.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!inlineEmailStatusMenu || !inlineEmailStatusDropdown) return;
+          const willOpen = !inlineEmailStatusMenu.classList.contains("is-open");
+          setAnimatedDropdownState(inlineEmailStatusMenu, inlineEmailStatusDropdown, inlineEmailStatusTrigger, willOpen);
+        });
+        inlineEmailStatusMenu?.addEventListener("click", (e) => {
+          const opt = e.target instanceof Element ? e.target.closest("[data-inline-email-status]") : null;
+          if (!opt) return;
+          setInlineEmailStatusUI(opt.getAttribute("data-inline-email-status") || "pending");
+          setAnimatedDropdownState(inlineEmailStatusMenu, inlineEmailStatusDropdown, inlineEmailStatusTrigger, false);
+          saveInSituFieldChanges();
+        });
+        document.addEventListener("click", (e) => {
+          if (e.target instanceof Element && !e.target.closest("#inline-email-status-dropdown")) {
+            if (inlineEmailStatusMenu?.classList.contains("is-open")) {
+              setAnimatedDropdownState(inlineEmailStatusMenu, inlineEmailStatusDropdown, inlineEmailStatusTrigger, false);
+            }
+          }
+        });
+
+        drawerMetaGrid?.querySelectorAll(".drawer-seam-input").forEach((inp) => {
+          inp.addEventListener("blur", () => {
+            saveInSituFieldChanges();
+          });
+          inp.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              inp.blur();
+            }
+          });
+        });
+
+        drawerDeleteLeadBtn?.addEventListener("click", () => {
+          if (!activeLead) return;
+          const leadToDelete = activeLead;
+          openDeleteConfirmModal({
+            title: `Delete ${leadToDelete.name}?`,
+            description: `Are you sure you want to permanently delete ${leadToDelete.name} (${leadToDelete.company}) and their outreach history from Adaptif Leads? This cannot be undone.`,
+            onConfirm: async () => {
+              const ok = await executeDeleteLeads([leadToDelete.id]);
+              if (ok && drawerBackdrop) {
+                drawerBackdrop.hidden = true;
+                activeLead = null;
+              }
+            },
+          });
         });
 
         const pullClickUpBtn = document.getElementById("pull-clickup-btn");
@@ -6050,6 +7522,33 @@ function getPipelineStatusLabel(status?: string): string {
           });
         });
 
+        document.getElementById("people-tbody")?.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          if (!target.classList.contains("leads-row")) return;
+          e.preventDefault();
+          const leadId = target.getAttribute("data-lead-id");
+          const lead = leadsData.find((l) => l.id === leadId);
+          if (lead && drawerBackdrop) {
+            openLeadDrawer(lead, "sheet", "email");
+          }
+        });
+
+        document.addEventListener("keydown", (e) => {
+          if (e.key !== "Escape") return;
+          const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
+            (m) => m instanceof HTMLElement && !m.hidden
+          );
+          if (openModal instanceof HTMLElement) {
+            openModal.hidden = true;
+            return;
+          }
+          if (drawerBackdrop?.classList.contains("is-open")) {
+            closeLeadDrawer();
+          }
+        });
+
         document.addEventListener("click", (e) => {
           const target = e.target;
           if (!(target instanceof Element) || !target.closest(".settings-dropdown")) {
@@ -6313,6 +7812,58 @@ function getPipelineStatusLabel(status?: string): string {
           return val;
         }
 
+        function syncCustomDropdownValue(inputId, val) {
+          const inp = document.getElementById(inputId);
+          const wrap = document.querySelector(`[data-custom-dropdown="${inputId}"]`);
+          const lbl = document.querySelector(`[data-custom-select-label="${inputId}"]`);
+          const strVal = String(val ?? "");
+          if (inp instanceof HTMLInputElement) inp.value = strVal;
+          let matchedText = strVal;
+          wrap?.querySelectorAll(`[data-custom-select-for="${inputId}"]`).forEach((opt) => {
+            const isSel = (opt.getAttribute("data-val") ?? "") === strVal;
+            opt.classList.toggle("is-selected", isSel);
+            if (isSel) matchedText = opt.textContent?.trim() || strVal;
+          });
+          if (lbl) lbl.textContent = matchedText;
+        }
+
+        document.addEventListener("click", (e) => {
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+          const optBtn = target.closest("[data-custom-select-for]");
+          if (optBtn) {
+            const targetId = optBtn.getAttribute("data-custom-select-for");
+            const val = optBtn.getAttribute("data-val") ?? "";
+            if (targetId) syncCustomDropdownValue(targetId, val);
+            const dd = optBtn.closest("[data-custom-dropdown]");
+            const menu = dd?.querySelector(".outreach-dropdown-menu");
+            const trig = dd?.querySelector(".outreach-dropdown-trigger");
+            setAnimatedDropdownState(menu, dd, trig, false);
+            return;
+          }
+          const trigBtn = target.closest("[data-custom-dropdown] > .outreach-dropdown-trigger");
+          if (trigBtn) {
+            e.stopPropagation();
+            const dd = trigBtn.closest("[data-custom-dropdown]");
+            const menu = dd?.querySelector(".outreach-dropdown-menu");
+            const willOpen = !menu?.classList.contains("is-open");
+            document.querySelectorAll("[data-custom-dropdown] > .outreach-dropdown-menu.is-open").forEach((m) => {
+              if (m !== menu) {
+                const otherDd = m.closest("[data-custom-dropdown]");
+                setAnimatedDropdownState(m, otherDd, otherDd?.querySelector(".outreach-dropdown-trigger"), false);
+              }
+            });
+            setAnimatedDropdownState(menu, dd, trigBtn, willOpen);
+            return;
+          }
+          if (!target.closest("[data-custom-dropdown]")) {
+            document.querySelectorAll("[data-custom-dropdown] > .outreach-dropdown-menu.is-open").forEach((m) => {
+              const otherDd = m.closest("[data-custom-dropdown]");
+              setAnimatedDropdownState(m, otherDd, otherDd?.querySelector(".outreach-dropdown-trigger"), false);
+            });
+          }
+        });
+
         // Dedicated Security & Engine Internals Modal Logic
         const engineModal = document.getElementById("engine-internals-modal-backdrop");
         const engineNoiseListEl = document.getElementById("engine-noise-domains-list");
@@ -6375,13 +7926,13 @@ function getPipelineStatusLabel(status?: string): string {
           setVal("eng-safe-min", e.safeDelayMinMs);
           setVal("eng-safe-max", e.safeDelayMaxMs);
           setVal("eng-crawl-timeout", e.crawlTimeoutMs);
-          setVal("eng-dns-mx", e.enableDnsMxCheck ? "true" : "false");
+          syncCustomDropdownValue("eng-dns-mx", e.enableDnsMxCheck ? "true" : "false");
           setVal("eng-crawl-paths", Array.isArray(e.crawlPaths) ? e.crawlPaths.join(", ") : "/about, /team, /contact");
-          setVal("eng-remotive", e.enableRemotive ? "true" : "false");
-          setVal("eng-arbeitnow", e.enableArbeitnow ? "true" : "false");
+          syncCustomDropdownValue("eng-remotive", e.enableRemotive ? "true" : "false");
+          syncCustomDropdownValue("eng-arbeitnow", e.enableArbeitnow ? "true" : "false");
           setVal("eng-remotive-cat", e.remotiveCategory || "design");
-          setVal("eng-serper", e.enableSerperDorks ? "true" : "false");
-          setVal("eng-hn", e.enableHnFallback ? "true" : "false");
+          syncCustomDropdownValue("eng-serper", e.enableSerperDorks ? "true" : "false");
+          syncCustomDropdownValue("eng-hn", e.enableHnFallback ? "true" : "false");
           setVal("eng-w-company", e.fitWeightCompany);
           setVal("eng-w-signal", e.fitWeightSignal);
           setVal("eng-w-reach", e.fitWeightReachability);
@@ -7395,7 +8946,7 @@ function getPipelineStatusLabel(status?: string): string {
     flex: 1;
     min-height: 0;
     overflow-x: hidden;
-    overflow-y: hidden;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
   }
@@ -7409,15 +8960,40 @@ function getPipelineStatusLabel(status?: string): string {
   #people-table-wrap .leads-table th[data-col-key="size"] { width: 54px; }
   #people-table-wrap .leads-table th[data-col-key="pipeline"] { width: 104px; }
   #people-table-wrap .leads-table th[data-col-key="sync"] { width: 112px; }
-  #people-table-wrap .leads-table th.col-actions { width: 108px; }
+  #people-table-wrap .leads-table th.col-actions { width: 122px; }
 
   #people-tbody .leads-row {
     cursor: pointer;
   }
 
+  #people-tbody .leads-row:focus-visible {
+    outline: 2px solid rgba(56, 189, 248, 0.85);
+    outline-offset: -2px;
+    background: rgba(56, 189, 248, 0.06);
+  }
+
+  .cms-btn:focus-visible,
+  .adaptif-btn:focus-visible,
+  .icon-mini-btn:focus-visible,
+  .lead-name-btn:focus-visible,
+  .outreach-dropdown-trigger:focus-visible,
+  .leads-per-page-input:focus-visible,
+  .drawer-edit-inline-btn:focus-visible,
+  .drawer-delete-ghost-btn:focus-visible,
+  .drawer-activity-filter-pill:focus-visible,
+  .settings-chip:focus-visible {
+    outline: 2px solid rgba(56, 189, 248, 0.85);
+    outline-offset: 2px;
+  }
+
   #companies-table-wrap .leads-table th[data-col-key="co-size"] { width: 56px; }
   #companies-table-wrap .leads-table th[data-col-key="co-contacts"] { width: 108px; }
   #companies-table-wrap .leads-table th.col-actions { width: 126px; }
+
+  .leads-table tbody td {
+    padding-top: 0.48rem;
+    padding-bottom: 0.48rem;
+  }
 
   .leads-table thead {
     height: 38px;
@@ -7679,6 +9255,318 @@ function getPipelineStatusLabel(status?: string): string {
     background: rgba(72, 200, 255, 0.08);
   }
 
+  .leads-smart-filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+  }
+
+  #leads-smart-filter-bar .leads-smart-filter-group,
+  #leads-smart-filter-bar .leads-smart-filter-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: nowrap;
+  }
+
+  #leads-smart-filter-bar .smart-filter-dd {
+    position: relative;
+    width: auto;
+    flex: 0 0 auto;
+  }
+
+  #leads-smart-filter-bar .smart-filter-trigger {
+    width: auto;
+    min-width: 138px;
+    height: 31px;
+    padding: 0 0.7rem;
+    font-size: 0.76rem;
+    border-radius: 9px;
+    white-space: nowrap;
+  }
+
+  .drawer-edit-field .leads-select,
+  #add-to-list-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2348c8ff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.65rem center;
+    padding-right: 1.9rem;
+  }
+
+  .smart-filter-dd .outreach-dropdown-menu {
+    min-width: 195px;
+    z-index: 65;
+  }
+
+  .smart-filter-create-opt {
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    margin-top: 0.2rem;
+    padding-top: 0.42rem;
+    color: var(--color-brand-cyan);
+    font-weight: 600;
+  }
+
+  .cms-btn--danger {
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.35);
+    background: rgba(239, 68, 68, 0.08);
+  }
+
+  .cms-btn--danger:hover {
+    border-color: rgba(248, 113, 113, 0.6);
+    background: rgba(239, 68, 68, 0.18);
+    color: #fee2e2;
+  }
+
+  .drawer-details-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .drawer-manage-feedback {
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+    color: #34d399;
+    font-size: 0.72rem;
+    font-weight: 600;
+    opacity: 0;
+    transform: translateY(3px) scale(0.96);
+    pointer-events: none;
+    transition:
+      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .drawer-manage-feedback.is-visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .drawer-manage-feedback.is-error {
+    color: #fca5a5;
+  }
+
+  .drawer-seam-input {
+    width: 100%;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--color-text-primary);
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 500;
+    padding: 0.22rem 0.44rem;
+    margin: 0 -0.44rem;
+    outline: none;
+    transition:
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .drawer-seam-input::placeholder {
+    color: rgba(148, 163, 184, 0.58);
+  }
+
+  .drawer-seam-input:hover {
+    background: rgba(255, 255, 255, 0.045);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+
+  .drawer-seam-input:focus {
+    background: rgba(5, 11, 26, 0.88);
+    border-color: rgba(72, 200, 255, 0.48);
+  }
+
+  .drawer-seam-size-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .drawer-seam-input--num::-webkit-outer-spin-button,
+  .drawer-seam-input--num::-webkit-inner-spin-button,
+  .leads-per-page-input::-webkit-outer-spin-button,
+  .leads-per-page-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  .drawer-seam-input--num {
+    -moz-appearance: textfield;
+    appearance: textfield;
+    width: 44px;
+    flex-shrink: 0;
+  }
+
+  .drawer-seam-suffix {
+    font-size: 0.8rem;
+    color: var(--color-text-secondary);
+  }
+
+  .drawer-seam-dropdown-trigger {
+    width: fit-content;
+    max-width: 100%;
+    height: 28px;
+    padding: 0 0.48rem;
+    margin: 0 -0.48rem;
+    border-color: transparent;
+    background: transparent;
+    font-size: 0.82rem;
+    min-height: 0;
+  }
+
+  .drawer-seam-dropdown-trigger:hover,
+  .drawer-inline-dropdown.is-open .drawer-seam-dropdown-trigger {
+    background: rgba(255, 255, 255, 0.045);
+    border-color: rgba(72, 200, 255, 0.35);
+  }
+
+  .drawer-edit-inline-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.28rem 0.62rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--color-text-secondary);
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      border-color 170ms cubic-bezier(0.22, 1, 0.36, 1),
+      background 170ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .drawer-edit-inline-btn svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .drawer-edit-inline-btn:hover {
+    border-color: rgba(72, 200, 255, 0.45);
+    background: rgba(72, 200, 255, 0.12);
+    color: #e0f2fe;
+  }
+
+  .drawer-manage-feedback {
+    display: block;
+    margin-bottom: 0.35rem;
+  }
+
+  .drawer-phone-add-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: rgba(148, 163, 184, 0.85);
+    font: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-style: dashed;
+    text-underline-offset: 3px;
+    transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .drawer-phone-add-btn:hover {
+    color: #38bdf8;
+  }
+
+  .drawer-danger-footer {
+    position: sticky;
+    bottom: -1.25rem;
+    z-index: 12;
+    margin: auto -1.35rem -1.25rem;
+    padding: 0.65rem 1.35rem;
+    background: rgba(8, 17, 38, 0.94);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-shrink: 0;
+  }
+
+  .drawer-delete-ghost-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    padding: 0.34rem 0.72rem;
+    border-radius: 999px;
+    border: 1px solid rgba(239, 68, 68, 0.26);
+    background: rgba(239, 68, 68, 0.06);
+    color: #fca5a5;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      border-color 170ms cubic-bezier(0.22, 1, 0.36, 1),
+      background 170ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .drawer-delete-ghost-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .drawer-delete-ghost-btn:hover {
+    border-color: rgba(239, 68, 68, 0.6);
+    background: rgba(239, 68, 68, 0.16);
+    color: #fee2e2;
+  }
+
+  .drawer-edit-form {
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    border-radius: 12px;
+    border: 1px solid rgba(72, 200, 255, 0.24);
+    background: rgba(6, 14, 32, 0.85);
+  }
+
+  .drawer-edit-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+
+  .drawer-edit-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+  }
+
+  .drawer-edit-field--full {
+    grid-column: 1 / -1;
+  }
+
+  .drawer-edit-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
   #clickup-sync-modal-backdrop .adaptif-modal {
     overflow: visible;
   }
@@ -7776,16 +9664,11 @@ function getPipelineStatusLabel(status?: string): string {
   .lead-reasons {
     display: flex;
     flex-wrap: nowrap;
-    gap: 0.35rem;
+    align-items: center;
+    gap: 0.3rem;
     width: 100%;
     max-width: 100%;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    cursor: grab;
-    user-select: none;
-    -webkit-user-select: none;
+    overflow: hidden;
   }
 
   .lead-reasons::-webkit-scrollbar {
@@ -7797,7 +9680,20 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .lead-reason-tag {
+    display: inline-block;
     white-space: nowrap;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+  }
+
+  .lead-reason-tag:has(+ .lead-reason-more) {
+    max-width: calc(100% - 34px);
+  }
+
+  .lead-reason-more {
     flex-shrink: 0;
   }
 
@@ -8013,9 +9909,84 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .lead-actions-row {
-    display: inline-flex;
+    display: flex;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 0.3rem;
+    gap: 0.24rem;
+  }
+
+  .lead-actions-row .icon-mini-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    flex-shrink: 0;
+  }
+
+  .lead-actions-row .icon-mini-btn svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .lead-contact-more-btn {
+    appearance: none;
+    height: 24px;
+    min-width: 24px;
+    padding: 0 0.36rem;
+    border-radius: 7px;
+    border: 1px solid rgba(72, 200, 255, 0.28);
+    background: rgba(72, 200, 255, 0.08);
+    color: var(--color-brand-cyan);
+    font-size: 0.68rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+    white-space: nowrap;
+    transition:
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .lead-contact-more-btn:hover {
+    background: rgba(72, 200, 255, 0.16);
+    border-color: rgba(72, 200, 255, 0.5);
+  }
+
+  .undo-redo-toast {
+    position: fixed;
+    right: 1.35rem;
+    bottom: 1.35rem;
+    z-index: 320;
+    padding: 0.5rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid rgba(72, 200, 255, 0.36);
+    background: rgba(6, 12, 28, 0.95);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(14px);
+    color: #e0f2fe;
+    font-size: 0.78rem;
+    font-weight: 600;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+    transition:
+      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .undo-redo-toast.is-visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .smart-contact-popover-menu {
+    z-index: 260;
+    padding: 0.3rem;
+  }
+
+  :global(.smart-contact-popover-link) {
+    display: flex;
+    align-items: center;
+    text-decoration: none;
   }
 
   .icon-mini-btn {
@@ -8230,9 +10201,10 @@ function getPipelineStatusLabel(status?: string): string {
     flex-direction: column;
     flex-wrap: nowrap;
     gap: 0.32rem;
-    height: 168px;
+    height: 184px;
     overflow-y: auto;
     padding-right: 0.28rem;
+    padding-bottom: 0.35rem;
   }
 
   .icp-criteria-card .settings-chip {
@@ -8828,7 +10800,9 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .leads-drawer-head-info .leads-drawer-title {
-    font-size: 1.18rem;
+    font-size: 1.24rem;
+    font-weight: 700;
+    color: #f8fafc;
     margin: 0;
     line-height: 1.2;
   }
@@ -8875,11 +10849,10 @@ function getPipelineStatusLabel(status?: string): string {
     position: sticky;
     bottom: 0;
     z-index: 15;
-    padding: 0.85rem 0 1.25rem;
+    padding: 0.75rem 0 1.25rem;
     margin-top: auto;
     background: linear-gradient(180deg, rgba(4, 9, 26, 0.72) 0%, rgba(4, 9, 26, 0.98) 32%);
     backdrop-filter: blur(12px);
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   @media (max-width: 920px) {
@@ -8927,10 +10900,16 @@ function getPipelineStatusLabel(status?: string): string {
     align-items: stretch;
   }
 
+  .leads-drawer-columns #drawer-tab-sheet,
+  .leads-drawer-columns #drawer-tab-outreach,
+  .leads-drawer-columns #drawer-tab-activity {
+    scrollbar-gutter: stable;
+  }
+
   .leads-drawer-columns #drawer-tab-sheet {
     order: 1;
-    padding: 1rem 1.35rem 1.35rem;
-    gap: 0.85rem;
+    padding: 1.05rem 1.35rem 1.25rem;
+    gap: 0.75rem;
     background: rgba(8, 17, 38, 0.42);
     border-left: none;
     border-right: 1px solid rgba(255, 255, 255, 0.08);
@@ -8938,20 +10917,303 @@ function getPipelineStatusLabel(status?: string): string {
 
   .leads-drawer-columns #drawer-tab-outreach {
     order: 2;
+    padding: 1.05rem 1.35rem 0;
+    gap: 0.75rem;
     background: rgba(2, 5, 16, 0.78);
   }
 
   .leads-drawer-columns #drawer-tab-activity {
     order: 3;
-    padding: 1.2rem 1.4rem 1.5rem;
+    padding: 1.05rem 1.35rem 1.25rem;
     background: rgba(8, 17, 38, 0.42);
     border-left: 1px solid rgba(255, 255, 255, 0.08);
     gap: 0.75rem;
   }
 
+  .drawer-col-head--sheet {
+    justify-content: space-between;
+  }
+
+  .sheet-toggle-all-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+  }
+
+  .sheet-toggle-all-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .sheet-toggle-all-btn.is-animating svg {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sheet-toggle-all-btn.is-all-collapsed svg {
+    transform: rotate(180deg);
+  }
+
+  .leads-drawer-score-box {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  .drawer-contact-section,
+  .drawer-crm-section,
+  .drawer-details-section,
+  .leads-drawer-block {
+    padding-top: 0;
+    border-top: none;
+    margin: 0;
+  }
+
+  .drawer-details-head {
+    padding-top: 0;
+    border-top: none;
+  }
+
+  .sheet-acc-trigger {
+    appearance: none;
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(255, 255, 255, 0.02);
+    padding: 0 calc(1.35rem + 6px) 0 1.35rem;
+    margin: 0 -1.35rem;
+    width: calc(100% + 2.7rem);
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    cursor: pointer;
+    text-align: left;
+    box-sizing: border-box;
+    transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sheet-acc-item[data-acc-open="true"] + .sheet-acc-item .sheet-acc-trigger {
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .sheet-acc-trigger:hover {
+    background: rgba(255, 255, 255, 0.045);
+  }
+
+  .sheet-acc-trigger .leads-drawer-label,
+  .sheet-acc-title-inline {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #f8fafc;
+    line-height: 1;
+  }
+
+  .sheet-acc-trigger--score strong {
+    font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+    font-size: 1.4rem;
+    font-weight: 400;
+    color: var(--color-brand-cyan);
+    line-height: 1;
+  }
+
+  .sheet-acc-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+  }
+
+  .sheet-acc-chevron {
+    width: 14px;
+    height: 14px;
+    color: var(--color-text-muted);
+    flex-shrink: 0;
+    transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sheet-acc-trigger:hover .sheet-acc-chevron {
+    color: var(--color-brand-cyan);
+  }
+
+  .sheet-acc-item[data-acc-open="false"] .sheet-acc-chevron {
+    transform: rotate(-90deg);
+  }
+
+  .sheet-acc-body {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition:
+      grid-template-rows 190ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sheet-acc-item[data-acc-open="false"] .sheet-acc-body {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+
+  .sheet-acc-inner {
+    overflow: hidden;
+    min-height: 0;
+    margin: 0 -0.55rem;
+    padding: 0 0.55rem;
+  }
+
+  #drawer-tab-sheet {
+    gap: 0 !important;
+  }
+
+  .sheet-acc-item[data-acc-open="true"] .leads-drawer-meters,
+  .sheet-acc-item[data-acc-open="true"] .drawer-outreach-bar,
+  .sheet-acc-item[data-acc-open="true"] .drawer-crm-row,
+  .sheet-acc-item[data-acc-open="true"] .drawer-meta-grid,
+  .sheet-acc-item[data-acc-open="true"] .drawer-tags-wrap,
+  .sheet-acc-item[data-acc-open="true"] .leads-drawer-note {
+    padding-top: 0.75rem;
+    padding-bottom: 0.85rem;
+  }
+
+  .drawer-col-head,
   .drawer-activity-head {
-    padding-bottom: 0.15rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    position: sticky;
+    top: -1.05rem;
+    z-index: 12;
+    margin: -1.05rem -1.35rem 0;
+    padding: 0 1.35rem;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    background: rgba(8, 17, 38, 0.94);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    flex-shrink: 0;
+    box-sizing: border-box;
+  }
+
+  .drawer-activity-head > div {
+    width: 100%;
+  }
+
+  .drawer-seam-copy-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .drawer-seam-copy-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    flex-shrink: 0;
+    opacity: 0.65;
+  }
+
+  .drawer-seam-copy-btn:hover {
+    opacity: 1;
+  }
+
+  .drawer-seam-copy-btn.is-copied {
+    color: #34d399;
+    border-color: rgba(52, 211, 153, 0.45);
+    background: rgba(52, 211, 153, 0.12);
+    opacity: 1;
+  }
+
+  .drawer-seam-copy-btn svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .drawer-clickup-open-btn {
+    padding: 0.38rem 0.55rem;
+    min-width: 0;
+  }
+
+  .drawer-clickup-open-btn[hidden] {
+    display: none !important;
+  }
+
+  .drawer-lists-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .drawer-lists-head > .leads-drawer-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #e2e8f0;
+    letter-spacing: 0.06em;
+  }
+
+  .drawer-add-list-dropdown {
+    width: auto;
+  }
+
+  .drawer-add-list-trigger {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--color-text-secondary);
+    font-size: 0.71rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .drawer-add-list-trigger:hover {
+    border-color: rgba(72, 200, 255, 0.42);
+    background: rgba(72, 200, 255, 0.1);
+    color: #e0f2fe;
+  }
+
+  .drawer-add-list-menu {
+    right: 0;
+    left: auto;
+    min-width: 185px;
+    z-index: 65;
+  }
+
+  :global(.drawer-list-pill) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+  }
+
+  :global(.drawer-list-pill-remove) {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: inherit;
+    opacity: 0.7;
+    cursor: pointer;
+    padding: 0;
+    font-size: 0.85rem;
+    line-height: 1;
+  }
+
+  :global(.drawer-list-pill-remove:hover) {
+    opacity: 1;
+  }
+
+  #drawer-tab-outreach .drawer-col-head {
+    background: rgba(2, 5, 16, 0.94);
+  }
+
+  .drawer-col-head .leads-drawer-label,
+  .drawer-activity-head .leads-drawer-label {
+    color: var(--color-brand-cyan);
   }
 
   .drawer-activity-head > div {
@@ -9038,10 +11300,7 @@ function getPipelineStatusLabel(status?: string): string {
     overflow-x: hidden;
   }
 
-  .leads-drawer-columns #drawer-tab-outreach {
-    padding: 1.1rem 1.5rem 0;
-    gap: 0.85rem;
-  }
+  /* Unified padding & gap defined above */
 
   @media (min-width: 921px) {
     .leads-drawer-columns #drawer-tab-outreach {
@@ -9084,7 +11343,8 @@ function getPipelineStatusLabel(status?: string): string {
       min-height: 0;
       display: flex;
       flex-direction: column;
-      padding: 0.95rem 1rem;
+      padding: 0;
+      background: transparent;
     }
 
     .leads-drawer-columns #drawer-tab-outreach .outreach-email-card {
@@ -9124,10 +11384,7 @@ function getPipelineStatusLabel(status?: string): string {
     }
   }
 
-  .leads-drawer-columns #drawer-tab-sheet {
-    padding: 1.25rem 1.65rem 1.5rem 1.45rem;
-    border-left: 1px solid rgba(255, 255, 255, 0.08);
-  }
+  /* Unified border & padding defined above */
 
   @media (min-width: 921px) {
     .leads-drawer-columns .drawer-tab-panel[hidden] {
@@ -9170,7 +11427,13 @@ function getPipelineStatusLabel(status?: string): string {
       padding: 1rem 1.25rem 0;
     }
 
-    .leads-drawer-columns #drawer-tab-sheet {
+    .leads-drawer-columns #drawer-tab-sheet,
+  .leads-drawer-columns #drawer-tab-outreach,
+  .leads-drawer-columns #drawer-tab-activity {
+    scrollbar-gutter: stable;
+  }
+
+  .leads-drawer-columns #drawer-tab-sheet {
       padding: 1rem 1.25rem 1.5rem;
       border-left: none;
     }
@@ -9180,10 +11443,38 @@ function getPipelineStatusLabel(status?: string): string {
     transform: translate3d(0, 0, 0);
   }
 
+  .drawer-contact-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    border: none;
+  }
+
+  .drawer-contact-section > .leads-drawer-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #e2e8f0;
+    letter-spacing: 0.06em;
+  }
+
   .drawer-outreach-bar {
     display: flex;
     flex-wrap: wrap;
     gap: 0.45rem;
+  }
+
+  .drawer-outreach-bar :global(a.cms-btn) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.36rem;
+    white-space: nowrap;
+  }
+
+  .drawer-outreach-bar :global(a.cms-btn svg) {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
   }
 
   .drawer-outreach-bar a {
@@ -9195,11 +11486,10 @@ function getPipelineStatusLabel(status?: string): string {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem 0.85rem;
-    padding: 0.15rem 0 0.85rem;
+    padding: 0;
     border-radius: 0;
     background: transparent;
     border: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   }
 
   .drawer-meta-cell {
@@ -9561,14 +11851,13 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .leads-drawer-score-box {
-    padding: 0 0 0.85rem;
+    padding: 0;
     border-radius: 0;
     background: transparent;
     border: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
+    gap: 0;
   }
 
   .leads-drawer-score-top {
@@ -9616,6 +11905,163 @@ function getPipelineStatusLabel(status?: string): string {
     font-size: 0.78rem;
   }
 
+  .drawer-status-trigger.row-status-trigger--new {
+    border-color: rgba(148, 163, 184, 0.28);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--color-text-secondary);
+  }
+
+  .drawer-status-trigger.row-status-trigger--contacted {
+    border-color: rgba(72, 200, 255, 0.42);
+    background: rgba(72, 200, 255, 0.14);
+    color: var(--color-brand-cyan);
+  }
+
+  .drawer-status-trigger.row-status-trigger--called {
+    border-color: rgba(251, 191, 36, 0.45);
+    background: rgba(251, 191, 36, 0.15);
+    color: #fbbf24;
+  }
+
+  .drawer-status-trigger.row-status-trigger--replied {
+    border-color: rgba(52, 211, 153, 0.44);
+    background: rgba(52, 211, 153, 0.14);
+    color: #34d399;
+  }
+
+  .drawer-status-trigger.row-status-trigger--interested {
+    border-color: rgba(16, 185, 129, 0.5);
+    background: rgba(16, 185, 129, 0.18);
+    color: #6ee7b7;
+  }
+
+  .drawer-status-trigger.row-status-trigger--bounced {
+    border-color: rgba(248, 113, 113, 0.44);
+    background: rgba(248, 113, 113, 0.14);
+    color: #fca5a5;
+  }
+
+  .drawer-status-menu .outreach-dropdown-option[data-status-val="new"] { color: #cbd5e1; }
+  .drawer-status-menu .outreach-dropdown-option[data-status-val="contacted"] { color: var(--color-brand-cyan); }
+  .drawer-status-menu .outreach-dropdown-option[data-status-val="called"] { color: #fbbf24; }
+  .drawer-status-menu .outreach-dropdown-option[data-status-val="replied"] { color: #34d399; }
+  .drawer-status-menu .outreach-dropdown-option[data-status-val="interested"] { color: #6ee7b7; }
+  .drawer-status-menu .outreach-dropdown-option[data-status-val="bounced"] { color: #fca5a5; }
+
+  .drawer-edit-inline-btn[hidden],
+  .drawer-inline-cancel-btn[hidden],
+  .drawer-inline-save-btn[hidden],
+  .drawer-meta-cell--edit-only[hidden],
+  .drawer-inline-input[hidden],
+  .drawer-inline-dropdown[hidden] {
+    display: none !important;
+  }
+
+  .drawer-inline-edit-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .drawer-inline-cancel-btn,
+  .drawer-inline-save-btn {
+    padding: 0.24rem 0.65rem;
+    font-size: 0.72rem;
+    min-height: 26px;
+    white-space: nowrap;
+  }
+
+  .drawer-inline-input {
+    width: 100%;
+    padding: 0.28rem 0.5rem;
+    font-size: 0.78rem;
+    border-radius: 7px;
+  }
+
+  .drawer-inline-extra-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-top: 0.2rem;
+  }
+
+  .drawer-inline-dropdown {
+    width: 100%;
+  }
+
+  .drawer-inline-dropdown-trigger {
+    width: 100%;
+    height: 30px;
+    padding: 0 0.55rem;
+    font-size: 0.78rem;
+  }
+
+  .drawer-details-head > .leads-drawer-label,
+  .drawer-crm-section > .leads-drawer-label,
+  .leads-drawer-block > .leads-drawer-label,
+  .leads-drawer-block .drawer-intel-head > .leads-drawer-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #e2e8f0;
+    letter-spacing: 0.06em;
+  }
+
+  .drawer-meta-cell .leads-drawer-label {
+    font-size: 0.67rem;
+    font-weight: 600;
+    color: rgba(148, 163, 184, 0.65);
+    letter-spacing: 0.05em;
+  }
+
+  .outreach-dropdown-chevron {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .outreach-dropdown.is-open .outreach-dropdown-chevron {
+    transform: rotate(180deg);
+  }
+
+  .drawer-inline-dropdown-menu {
+    min-width: 100%;
+    z-index: 60;
+  }
+
+  .drawer-inline-notes-input {
+    margin-top: 0.35rem;
+    resize: vertical;
+  }
+
+  :global(.verified-check-inline) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    color: #34d399;
+    font-weight: 600;
+  }
+
+  :global(.verified-check-inline svg) {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+    color: #34d399;
+  }
+
+  :global(.drawer-intel-list) {
+    margin: 0.25rem 0 0;
+    padding-left: 1.05rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.82rem;
+    line-height: 1.48;
+    color: var(--color-text-secondary);
+  }
+
+  :global(.drawer-intel-list li strong) {
+    color: var(--color-text-primary);
+    font-weight: 600;
+  }
+
   .drawer-status-menu {
     min-width: 190px;
     right: 0;
@@ -9641,13 +12087,7 @@ function getPipelineStatusLabel(status?: string): string {
     text-align: center;
   }
 
-  .drawer-col-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-bottom: 0.15rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  }
+  /* .drawer-col-head unified above */
 
   .meter-fill {
     height: 100%;
@@ -9659,7 +12099,9 @@ function getPipelineStatusLabel(status?: string): string {
   .leads-drawer-block {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0;
+    padding: 0;
+    border: none;
   }
 
   .leads-drawer-label {
@@ -9680,8 +12122,20 @@ function getPipelineStatusLabel(status?: string): string {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
-    flex-wrap: wrap;
+    gap: 0.5rem;
+    flex-wrap: nowrap;
+  }
+
+  .drawer-intel-head .leads-drawer-label {
+    min-width: 0;
+  }
+
+  .drawer-crm-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    border: none;
   }
 
   .drawer-crm-row {
@@ -10291,8 +12745,8 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .outreach-inbox-inline-input:hover {
-    background: rgba(255, 255, 255, 0.035);
-    border-color: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.045);
+    border-color: rgba(72, 200, 255, 0.28);
   }
 
   .outreach-inbox-inline-input:focus {
@@ -10549,24 +13003,130 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .from-mailbox-trigger {
-    padding: 0.24rem 0.55rem;
-    margin: -0.24rem -0.55rem;
-    border-color: transparent;
-    background: transparent;
-    font-size: 0.9rem;
+    width: fit-content;
+    max-width: 100%;
+    padding: 0.24rem 0.6rem;
+    margin: -0.24rem 0;
+    border-color: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 0.88rem;
     min-height: 0;
   }
 
   .from-mailbox-trigger:hover,
   .from-mailbox-dropdown.is-open .from-mailbox-trigger {
     background: rgba(72, 200, 255, 0.08);
-    border-color: rgba(72, 200, 255, 0.3);
+    border-color: rgba(72, 200, 255, 0.35);
   }
 
   .from-mailbox-menu {
-    left: -0.55rem;
-    right: -0.55rem;
+    left: 0;
+    right: auto;
+    min-width: 260px;
     background: #060c1c;
+  }
+
+  .outreach-channel-tabs .cms-tab-btn.is-missing-phone {
+    position: relative;
+    color: rgba(148, 163, 184, 0.72);
+  }
+
+  .outreach-channel-tabs .cms-tab-btn.is-missing-phone::after {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, 0.78);
+    margin-left: 0.35rem;
+    vertical-align: middle;
+  }
+
+  .outreach-email-card-signal[contenteditable="true"]:hover,
+  .outreach-email-card-body :global(.rt-wrap):hover {
+    outline: 1px dashed rgba(72, 200, 255, 0.32);
+    outline-offset: 2px;
+  }
+
+  .drawer-activity-filters.is-empty {
+    opacity: 0.42;
+    pointer-events: none;
+  }
+
+  .drawer-activity-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .drawer-activity-note-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin-top: auto;
+    margin-bottom: 0;
+    padding: 0.75rem 0 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .drawer-activity-note-input {
+    width: 100%;
+    resize: vertical;
+    min-height: 54px;
+    font-size: 0.8rem;
+    line-height: 1.45;
+  }
+
+  .drawer-activity-note-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .note-type-dropdown {
+    width: auto;
+    min-width: 132px;
+  }
+
+  .note-type-trigger {
+    height: 30px;
+    padding: 0 0.65rem;
+    font-size: 0.74rem;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(8, 17, 38, 0.9);
+  }
+
+  .note-type-menu {
+    bottom: calc(100% + 6px);
+    top: auto;
+    min-width: 145px;
+    z-index: 60;
+  }
+
+  .drawer-activity-note-submit {
+    padding: 0.32rem 0.75rem;
+    font-size: 0.74rem;
+    white-space: nowrap;
+  }
+
+  :global(.drawer-activity-empty-card) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 0.5rem;
+    padding: 2rem 0.75rem;
+    margin-top: 0.35rem;
+    color: rgba(148, 163, 184, 0.72);
+  }
+
+  :global(.drawer-activity-empty-card svg) {
+    width: 24px;
+    height: 24px;
+    opacity: 0.65;
   }
 
   .from-mailbox-menu :global(.from-mailbox-option) {
@@ -10812,9 +13372,10 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .outreach-email-sig-card {
-    max-width: 460px;
-    display: grid;
-    grid-template-columns: 44% 56%;
+    width: fit-content;
+    max-width: 100%;
+    display: inline-grid;
+    grid-template-columns: auto auto;
     align-items: center;
     border-radius: 16px;
     border: 1px solid rgba(72, 200, 255, 0.58);
@@ -11003,51 +13564,21 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .outreach-inbox-frame {
-    border-radius: 14px;
-    border: 1px solid rgba(72, 200, 255, 0.22);
-    background: #02050e;
-    overflow: hidden;
+    border-radius: 0;
+    border: none;
+    background: transparent;
     display: flex;
     flex-direction: column;
-  }
-
-  .outreach-inbox-chrome {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.65rem;
-    padding: 0.55rem 0.85rem;
-    background: rgba(255, 255, 255, 0.03);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  }
-
-  .outreach-inbox-dots {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.32rem;
-  }
-
-  .outreach-inbox-dots span {
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.16);
-  }
-
-  .outreach-inbox-chrome-title {
-    font-size: 0.74rem;
-    font-weight: 600;
-    color: var(--color-text-secondary);
-    white-space: nowrap;
+    gap: 0.75rem;
   }
 
   .outreach-inbox-meta {
     display: flex;
     flex-direction: column;
     gap: 0.3rem;
-    padding: 0.7rem 0.9rem;
+    padding: 0 0 0.65rem;
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-    background: rgba(4, 9, 26, 0.65);
+    background: transparent;
     font-size: 0.76rem;
   }
 
@@ -11167,9 +13698,9 @@ function getPipelineStatusLabel(status?: string): string {
 
   .settings-chip {
     appearance: none;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.03);
-    color: var(--color-text-secondary);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(226, 232, 240, 0.85);
     padding: 0.38rem 0.78rem;
     border-radius: var(--radius-pill);
     font-size: 0.79rem;

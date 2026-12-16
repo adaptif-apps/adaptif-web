@@ -211,6 +211,14 @@ const hasAdmin = await hasAnyAdminUser();
           Access is by invitation only. If you haven't activated your account yet, open the invitation link sent to your email.
         </p>
       </div>
+
+      <button type="button" id="dev-mode-enter-btn" class="dev-mode-enter-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="16 18 22 12 16 6" />
+          <polyline points="8 6 2 12 8 18" />
+        </svg>
+        <span id="dev-mode-enter-label">Enter as a dev mode</span>
+      </button>
     </div>
   </section>
 </AppLayout>
@@ -224,6 +232,36 @@ const hasAdmin = await hasAnyAdminUser();
   const togglePwdBtn = document.getElementById("toggle-pwd-btn");
   const eyeOpen = document.getElementById("eye-open-ico");
   const eyeClosed = document.getElementById("eye-closed-ico");
+  const devModeBtn = document.getElementById("dev-mode-enter-btn");
+  const devModeLabel = document.getElementById("dev-mode-enter-label");
+
+  devModeBtn?.addEventListener("click", async () => {
+    if (errorBox) errorBox.hidden = true;
+    devModeBtn.disabled = true;
+    const prev = devModeLabel?.textContent || "Enter as a dev mode";
+    if (devModeLabel) devModeLabel.textContent = "Entering dev mode…";
+    try {
+      const res = await fetch("/api/app/auth/dev-login", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (errorBox) {
+          errorBox.textContent = data.error || "Could not enter dev mode.";
+          errorBox.hidden = false;
+        }
+        devModeBtn.disabled = false;
+        if (devModeLabel) devModeLabel.textContent = prev;
+        return;
+      }
+      window.location.href = data.redirect || "/app/notifications";
+    } catch {
+      if (errorBox) {
+        errorBox.textContent = "Connection error. Please try again.";
+        errorBox.hidden = false;
+      }
+      devModeBtn.disabled = false;
+      if (devModeLabel) devModeLabel.textContent = prev;
+    }
+  });
 
   togglePwdBtn?.addEventListener("click", () => {
     if (!pwdInput) return;
@@ -568,6 +606,48 @@ const hasAdmin = await hasAnyAdminUser();
       border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
       box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
       background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .login-form-pane {
+    position: relative;
+  }
+
+  .dev-mode-enter-btn {
+    position: absolute;
+    right: 28px;
+    bottom: 24px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(72, 200, 255, 0.24);
+    background: rgba(8, 17, 38, 0.72);
+    color: rgba(147, 222, 255, 0.9);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    transition:
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .dev-mode-enter-btn:hover:not(:disabled) {
+    border-color: rgba(72, 200, 255, 0.55);
+    background: rgba(72, 200, 255, 0.12);
+    color: #ffffff;
+    transform: translateY(-1px);
+  }
+
+  .dev-mode-enter-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
   }
 
   .app-input.with-ico:focus {

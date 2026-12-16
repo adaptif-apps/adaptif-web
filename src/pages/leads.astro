@@ -137,7 +137,7 @@ function getPipelineStatusLabel(status?: string): string {
       <header class="leads-header">
         <div class="leads-header-left">
           <div class="leads-top-nav">
-            <a href="/toolbox" class="leads-back-link">
+            <a href="/toolbox" class="cms-btn leads-back-link">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M19 12H5" />
                 <path d="M12 19l-7-7 7-7" />
@@ -232,18 +232,68 @@ function getPipelineStatusLabel(status?: string): string {
                   aria-label="Search leads"
                 />
               </div>
+
+              <div class="leads-smart-filter-group" id="leads-smart-filter-bar">
+                <div class="outreach-dropdown smart-filter-dd" id="smart-list-dropdown">
+                  <input type="hidden" id="filter-list-id" value="all" />
+                  <button type="button" class="outreach-dropdown-trigger smart-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                    <span class="outreach-dropdown-label" id="smart-list-label">List: All Leads</span>
+                    <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                  </button>
+                  <div class="outreach-dropdown-menu" id="smart-list-menu" role="listbox" hidden>
+                    <button type="button" class="outreach-dropdown-option is-selected" data-smart-filter="list" data-val="all" role="option">All Leads</button>
+                    {leadLists.map((lst) => (
+                      <button type="button" class="outreach-dropdown-option" data-smart-filter="list" data-val={lst.id} role="option">
+                        {lst.name} ({lst.leadIds.length})
+                      </button>
+                    ))}
+                    <button type="button" class="outreach-dropdown-option smart-filter-create-opt" data-create-list-trigger role="option">+ New List...</button>
+                  </div>
+                </div>
+
+                <div class="outreach-dropdown smart-filter-dd" id="smart-reach-dropdown">
+                  <input type="hidden" id="filter-reachability" value="all" />
+                  <button type="button" class="outreach-dropdown-trigger smart-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                    <span class="outreach-dropdown-label">Contact: Any</span>
+                    <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                  </button>
+                  <div class="outreach-dropdown-menu" role="listbox" hidden>
+                    <button type="button" class="outreach-dropdown-option is-selected" data-smart-filter="reach" data-val="all" role="option">Contact: Any</button>
+                    <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="verified-email" role="option">Verified Email</button>
+                    <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="has-email" role="option">Has Email</button>
+                    <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="has-phone" role="option">Has Phone / WhatsApp</button>
+                    <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="missing-email" role="option">Missing Email</button>
+                  </div>
+                </div>
+
+                <div class="outreach-dropdown smart-filter-dd" id="smart-size-dropdown">
+                  <input type="hidden" id="filter-company-size" value="all" />
+                  <button type="button" class="outreach-dropdown-trigger smart-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                    <span class="outreach-dropdown-label">Size: All</span>
+                    <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                  </button>
+                  <div class="outreach-dropdown-menu" role="listbox" hidden>
+                    <button type="button" class="outreach-dropdown-option is-selected" data-smart-filter="size" data-val="all" role="option">Size: All</button>
+                    <button type="button" class="outreach-dropdown-option" data-smart-filter="size" data-val="small" role="option">Small (1 to 20)</button>
+                    <button type="button" class="outreach-dropdown-option" data-smart-filter="size" data-val="medium" role="option">Medium (21 to 100)</button>
+                    <button type="button" class="outreach-dropdown-option" data-smart-filter="size" data-val="growth" role="option">Growth (101 to 500)</button>
+                    <button type="button" class="outreach-dropdown-option" data-smart-filter="size" data-val="enterprise" role="option">Enterprise (500+)</button>
+                  </div>
+                </div>
+
+                <button type="button" class="cms-btn" id="clear-all-filters-btn" style="white-space: nowrap;" hidden>Clear Filters</button>
+              </div>
             </div>
 
             <div class="leads-toolbar-right">
-              <div class="leads-bulk-bar" id="leads-bulk-bar" hidden>
-                <span class="leads-bulk-count" id="leads-bulk-count">0 selected</span>
-                <button type="button" class="cms-btn cms-btn--save" id="bulk-scan-btn" style="white-space: nowrap;">Scan Selected</button>
-                <button type="button" class="cms-btn" id="bulk-add-list-btn" style="white-space: nowrap;">Add to List</button>
-                <button type="button" class="cms-btn" id="bulk-klaviyo-btn" style="white-space: nowrap;">Sync to Klaviyo</button>
-                <button type="button" class="cms-btn" id="bulk-clickup-btn" style="white-space: nowrap;">Sync to ClickUp</button>
-                <button type="button" class="cms-btn" id="bulk-export-btn" style="white-space: nowrap;">Export CSV</button>
-                <button type="button" class="cms-btn cms-btn--danger" id="bulk-delete-btn" style="white-space: nowrap;">Delete</button>
-              </div>
+              <button type="button" class="cms-btn cms-btn--danger" id="delete-active-list-btn" style="white-space: nowrap;" hidden>Delete List</button>
+              <button type="button" class="cms-btn" id="export-active-list-btn" style="white-space: nowrap;">Export List CSV</button>
 
               <div class="columns-toggle-wrap" id="columns-toggle-wrap">
                 <button type="button" class="cms-btn columns-toggle-btn" id="columns-toggle-btn" aria-haspopup="true" aria-expanded="false" style="white-space: nowrap;">
@@ -300,73 +350,10 @@ function getPipelineStatusLabel(status?: string): string {
               </div>
             </div>
           </div>
-
-          <div class="leads-smart-filter-bar" id="leads-smart-filter-bar">
-            <div class="leads-smart-filter-group">
-              <div class="outreach-dropdown smart-filter-dd" id="smart-list-dropdown">
-                <input type="hidden" id="filter-list-id" value="all" />
-                <button type="button" class="outreach-dropdown-trigger smart-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
-                  <span class="outreach-dropdown-label" id="smart-list-label">List: All Leads</span>
-                  <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="6 9 12 15 18 9" />
-                  </svg>
-                </button>
-                <div class="outreach-dropdown-menu" id="smart-list-menu" role="listbox" hidden>
-                  <button type="button" class="outreach-dropdown-option is-selected" data-smart-filter="list" data-val="all" role="option">All Leads</button>
-                  {leadLists.map((lst) => (
-                    <button type="button" class="outreach-dropdown-option" data-smart-filter="list" data-val={lst.id} role="option">
-                      {lst.name} ({lst.leadIds.length})
-                    </button>
-                  ))}
-                  <button type="button" class="outreach-dropdown-option smart-filter-create-opt" data-create-list-trigger role="option">+ New List...</button>
-                </div>
-              </div>
-
-              <div class="outreach-dropdown smart-filter-dd" id="smart-reach-dropdown">
-                <input type="hidden" id="filter-reachability" value="all" />
-                <button type="button" class="outreach-dropdown-trigger smart-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
-                  <span class="outreach-dropdown-label">Contact: Any</span>
-                  <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="6 9 12 15 18 9" />
-                  </svg>
-                </button>
-                <div class="outreach-dropdown-menu" role="listbox" hidden>
-                  <button type="button" class="outreach-dropdown-option is-selected" data-smart-filter="reach" data-val="all" role="option">Contact: Any</button>
-                  <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="verified-email" role="option">Verified Email</button>
-                  <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="has-email" role="option">Has Email</button>
-                  <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="has-phone" role="option">Has Phone / WhatsApp</button>
-                  <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="missing-email" role="option">Missing Email</button>
-                </div>
-              </div>
-
-              <div class="outreach-dropdown smart-filter-dd" id="smart-size-dropdown">
-                <input type="hidden" id="filter-company-size" value="all" />
-                <button type="button" class="outreach-dropdown-trigger smart-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
-                  <span class="outreach-dropdown-label">Size: All</span>
-                  <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="6 9 12 15 18 9" />
-                  </svg>
-                </button>
-                <div class="outreach-dropdown-menu" role="listbox" hidden>
-                  <button type="button" class="outreach-dropdown-option is-selected" data-smart-filter="size" data-val="all" role="option">Size: All</button>
-                  <button type="button" class="outreach-dropdown-option" data-smart-filter="size" data-val="small" role="option">Small (1 to 20)</button>
-                  <button type="button" class="outreach-dropdown-option" data-smart-filter="size" data-val="medium" role="option">Medium (21 to 100)</button>
-                  <button type="button" class="outreach-dropdown-option" data-smart-filter="size" data-val="growth" role="option">Growth (101 to 500)</button>
-                  <button type="button" class="outreach-dropdown-option" data-smart-filter="size" data-val="enterprise" role="option">Enterprise (500+)</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="leads-smart-filter-actions">
-              <button type="button" class="cms-btn" id="export-active-list-btn" style="white-space: nowrap;">Export List CSV</button>
-              <button type="button" class="cms-btn cms-btn--danger" id="delete-active-list-btn" style="white-space: nowrap;" hidden>Delete List</button>
-              <button type="button" class="cms-btn" id="clear-all-filters-btn" style="white-space: nowrap;" hidden>Clear Filters</button>
-            </div>
-          </div>
         </div>
 
         <!-- People Table -->
-        <div class="adaptif-table-card leads-table-card" id="people-table-wrap">
+        <div class="adaptif-table-card adaptif-acc-card leads-table-card" id="people-table-wrap">
           <div class="adaptif-table-scroll leads-table-scroll">
             <table class="adaptif-table leads-table">
               <thead>
@@ -672,9 +659,7 @@ function getPipelineStatusLabel(status?: string): string {
                             class="lead-sync-none"
                             data-sync-empty={lead.id}
                             hidden={Boolean(lead.klaviyoSyncedAt || lead.clickupTaskId)}
-                          >
-                            -
-                          </span>
+                          ></span>
                         </div>
                       </td>
                       <td class="col-actions">
@@ -777,12 +762,29 @@ function getPipelineStatusLabel(status?: string): string {
               </span>
               <button type="button" class="cms-btn leads-page-btn" id="people-next-btn">Next</button>
             </div>
+
+            <div class="leads-bulk-bar" id="leads-bulk-bar" role="region" aria-label="Bulk selection actions" hidden>
+              <span class="leads-bulk-count" id="leads-bulk-count">0 selected</span>
+              <button type="button" class="icon-mini-btn leads-bulk-clear-btn" id="bulk-clear-btn" title="Clear selection" aria-label="Clear selection">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+              <span class="leads-bulk-sep" aria-hidden="true"></span>
+              <button type="button" class="cms-btn cms-btn--save" id="bulk-scan-btn" style="white-space: nowrap;">Scan Selected</button>
+              <button type="button" class="cms-btn" id="bulk-add-list-btn" style="white-space: nowrap;">Add to List</button>
+              <button type="button" class="cms-btn" id="bulk-klaviyo-btn" style="white-space: nowrap;">Sync to Klaviyo</button>
+              <button type="button" class="cms-btn" id="bulk-clickup-btn" style="white-space: nowrap;">Sync to ClickUp</button>
+              <button type="button" class="cms-btn" id="bulk-export-btn" style="white-space: nowrap;">Export CSV</button>
+              <button type="button" class="cms-btn cms-btn--danger" id="bulk-delete-btn" style="white-space: nowrap;">Delete</button>
+            </div>
           </div>
 
         </div>
 
         <!-- Companies Table -->
-        <div class="adaptif-table-card leads-table-card" id="companies-table-wrap" hidden>
+        <div class="adaptif-table-card adaptif-acc-card leads-table-card" id="companies-table-wrap" hidden>
           <div class="adaptif-table-scroll leads-table-scroll">
             <table class="adaptif-table leads-table">
               <thead>
@@ -1037,7 +1039,6 @@ function getPipelineStatusLabel(status?: string): string {
         <div class="leads-stats-header">
           <div>
             <h2 class="leads-section-title">Your Email Stats</h2>
-            <p class="leads-stats-sub">Outreach &amp; funnel performance across active sequences</p>
           </div>
           <div class="leads-stats-period-controls">
             <div class="stats-period-dropdown" id="stats-month-dropdown">
@@ -1384,7 +1385,7 @@ function getPipelineStatusLabel(status?: string): string {
           </div>
         </div>
 
-        <div class="drawer-tab-panel cms-tab-panel-animated" id="drawer-tab-sheet" hidden>
+        <div class="drawer-tab-panel cms-tab-panel-animated adaptif-acc-panel" id="drawer-tab-sheet" hidden>
           <div class="drawer-col-head drawer-col-head--sheet">
             <span class="leads-drawer-label">Technical Sheet</span>
             <button
@@ -1402,8 +1403,9 @@ function getPipelineStatusLabel(status?: string): string {
             </button>
           </div>
 
-          <div class="leads-drawer-score-box sheet-acc-item" data-acc-open="true">
-            <button type="button" class="sheet-acc-trigger sheet-acc-trigger--score" aria-expanded="true">
+          <div class="drawer-sheet-scroll">
+          <div class="leads-drawer-score-box sheet-acc-item adaptif-acc-card" data-acc-open="true">
+            <button type="button" class="sheet-acc-trigger adaptif-acc-card-head sheet-acc-trigger--score" aria-expanded="true">
               <span class="sheet-acc-title-inline">Overall Buy Probability</span>
               <span class="sheet-acc-right">
                 <strong id="drawer-score-total">0%</strong>
@@ -1435,8 +1437,8 @@ function getPipelineStatusLabel(status?: string): string {
             </div>
           </div>
 
-          <div class="drawer-contact-section sheet-acc-item" data-acc-open="true">
-            <button type="button" class="sheet-acc-trigger" aria-expanded="true">
+          <div class="drawer-contact-section sheet-acc-item adaptif-acc-card" data-acc-open="true">
+            <button type="button" class="sheet-acc-trigger adaptif-acc-card-head" aria-expanded="true">
               <span class="leads-drawer-label">Contact</span>
               <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="6 9 12 15 18 9" />
@@ -1449,8 +1451,8 @@ function getPipelineStatusLabel(status?: string): string {
             </div>
           </div>
 
-          <div class="drawer-crm-section sheet-acc-item" data-acc-open="true">
-            <button type="button" class="sheet-acc-trigger" aria-expanded="true">
+          <div class="drawer-crm-section sheet-acc-item adaptif-acc-card" data-acc-open="true">
+            <button type="button" class="sheet-acc-trigger adaptif-acc-card-head" aria-expanded="true">
               <span class="leads-drawer-label">CRM Sync</span>
               <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="6 9 12 15 18 9" />
@@ -1497,8 +1499,8 @@ function getPipelineStatusLabel(status?: string): string {
             </div>
           </div>
 
-          <div class="drawer-details-section sheet-acc-item" data-acc-open="true">
-            <button type="button" class="sheet-acc-trigger drawer-details-head" aria-expanded="true">
+          <div class="drawer-details-section sheet-acc-item adaptif-acc-card" data-acc-open="true">
+            <button type="button" class="sheet-acc-trigger adaptif-acc-card-head drawer-details-head" aria-expanded="true">
               <span class="leads-drawer-label">Contact &amp; Company</span>
               <span class="sheet-acc-right">
                 <span class="leads-drawer-sub drawer-manage-feedback" id="drawer-manage-feedback" aria-live="polite">Saved</span>
@@ -1600,8 +1602,8 @@ function getPipelineStatusLabel(status?: string): string {
             </div>
           </div>
 
-          <div class="leads-drawer-block sheet-acc-item" data-acc-open="true">
-            <div class="sheet-acc-trigger" role="button" tabindex="0" aria-expanded="true">
+          <div class="leads-drawer-block sheet-acc-item adaptif-acc-card" data-acc-open="true">
+            <div class="sheet-acc-trigger adaptif-acc-card-head" role="button" tabindex="0" aria-expanded="true">
               <span class="leads-drawer-label outreach-label-with-tip">
                 Detected Signals &amp; Keywords
                 <span class="acd-tip-wrap">
@@ -1622,10 +1624,13 @@ function getPipelineStatusLabel(status?: string): string {
             </div>
           </div>
 
-          <div class="leads-drawer-block sheet-acc-item" data-acc-open="true">
-            <div class="sheet-acc-trigger drawer-intel-head" role="button" tabindex="0" aria-expanded="true">
-              <span class="leads-drawer-label outreach-label-with-tip">
-                Scraped Web &amp; Hiring Intelligence
+          <div class="leads-drawer-block sheet-acc-item adaptif-acc-card" data-acc-open="true">
+            <div class="sheet-acc-trigger adaptif-acc-card-head drawer-intel-head" role="button" tabindex="0" aria-expanded="true">
+              <span class="leads-drawer-label outreach-label-with-tip sheet-acc-label--intel">
+                <span class="acd-tip-wrap sheet-acc-title-trunc-wrap">
+                  <span class="sheet-acc-title-trunc">Scraped Web &amp; Hiring Intelligence</span>
+                  <span class="acd-tip-box" role="tooltip">Scraped Web &amp; Hiring Intelligence</span>
+                </span>
                 <span class="acd-tip-wrap">
                   <button type="button" class="acd-tip-btn" aria-label="Scraped Web & Hiring Intelligence info">?</button>
                   <span class="acd-tip-box" role="tooltip">
@@ -1655,6 +1660,7 @@ function getPipelineStatusLabel(status?: string): string {
                 <textarea rows="3" class="adaptif-input drawer-inline-input drawer-inline-notes-input" id="edit-lead-notes" hidden></textarea>
               </div>
             </div>
+          </div>
           </div>
 
           <div class="drawer-danger-footer">
@@ -3618,6 +3624,75 @@ function getPipelineStatusLabel(status?: string): string {
           });
         });
 
+        function getMenuOptions(menu) {
+          if (!menu) return [];
+          return Array.from(
+            menu.querySelectorAll(".outreach-dropdown-option, [data-create-list-trigger]")
+          ).filter((el) => el instanceof HTMLElement && !el.hidden && !el.closest("[hidden]"));
+        }
+
+        function focusMenuOption(menu, mode = "first") {
+          const opts = getMenuOptions(menu);
+          if (!opts.length) return;
+          let targetOpt = opts[0];
+          if (mode === "last") {
+            targetOpt = opts[opts.length - 1];
+          } else if (mode === "selected") {
+            targetOpt = opts.find((el) => el.classList.contains("is-selected")) || opts[0];
+          }
+          requestAnimationFrame(() => targetOpt?.focus());
+        }
+
+        function handleMenuArrowKeys(menu, e) {
+          const target = e.target;
+          const inTextInput = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+          if (inTextInput) {
+            if (e.key === "ArrowUp") {
+              const opts = getMenuOptions(menu);
+              if (opts.length) {
+                e.preventDefault();
+                e.stopPropagation();
+                opts[opts.length - 1].focus();
+              }
+            }
+            return false;
+          }
+          if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return false;
+          const opts = getMenuOptions(menu);
+          if (!opts.length) return false;
+          e.preventDefault();
+          e.stopPropagation();
+          const idx = opts.indexOf(document.activeElement);
+          let nextIdx = 0;
+          if (e.key === "ArrowDown") {
+            nextIdx = idx >= 0 ? (idx + 1) % opts.length : 0;
+          } else if (e.key === "ArrowUp") {
+            nextIdx = idx >= 0 ? (idx - 1 + opts.length) % opts.length : opts.length - 1;
+          } else if (e.key === "Home") {
+            nextIdx = 0;
+          } else if (e.key === "End") {
+            nextIdx = opts.length - 1;
+          }
+          opts[nextIdx]?.focus();
+          return true;
+        }
+
+        function closeActiveFilterOrColumnMenus(restoreFocus = false) {
+          const openMenu =
+            document.querySelector("body > .col-filter-menu.is-open") ||
+            document.querySelector(".smart-filter-dd .outreach-dropdown-menu.is-open");
+          if (!openMenu) return false;
+          const ownerTrigger =
+            openMenu._ownerTrigger ||
+            openMenu.closest(".smart-filter-dd")?.querySelector(".smart-filter-trigger") ||
+            null;
+          closeAllColFilters();
+          if (restoreFocus && ownerTrigger instanceof HTMLElement) {
+            ownerTrigger.focus();
+          }
+          return true;
+        }
+
         const colFilterDropdowns = Array.from(document.querySelectorAll(".col-filter-dropdown"));
 
         colFilterDropdowns.forEach((dd) => {
@@ -3629,25 +3704,57 @@ function getPipelineStatusLabel(status?: string): string {
 
           if (menu) {
             if (input?.id) menu.setAttribute("data-filter-menu-for", input.id);
+            menu._ownerTrigger = trigger;
+            menu._ownerDropdown = dd;
             document.body.appendChild(menu);
+          }
+
+          function openColFilterMenu(focusMode = null) {
+            if (!menu || !trigger) return;
+            if (menu._hideTimer) {
+              clearTimeout(menu._hideTimer);
+              menu._hideTimer = 0;
+            }
+            const rect = trigger.getBoundingClientRect();
+            menu.hidden = false;
+            const menuW = menu.offsetWidth || 180;
+            const safeLeft = Math.max(12, Math.min(rect.left, window.innerWidth - menuW - 12));
+            menu.style.top = `${Math.round(rect.bottom + 8)}px`;
+            menu.style.left = `${Math.round(safeLeft)}px`;
+            dd.classList.add("is-open");
+            trigger.setAttribute("aria-expanded", "true");
+            requestAnimationFrame(() => {
+              menu.classList.add("is-open");
+              if (focusMode) focusMenuOption(menu, focusMode);
+            });
           }
 
           trigger?.addEventListener("click", (e) => {
             e.stopPropagation();
             const wasOpen = dd.classList.contains("is-open");
             closeAllColFilters();
-            if (!wasOpen && menu && trigger) {
-              const rect = trigger.getBoundingClientRect();
-              menu.hidden = false;
-              const menuW = menu.offsetWidth || 180;
-              const safeLeft = Math.max(12, Math.min(rect.left, window.innerWidth - menuW - 12));
-              menu.style.top = `${Math.round(rect.bottom + 8)}px`;
-              menu.style.left = `${Math.round(safeLeft)}px`;
-              dd.classList.add("is-open");
-              trigger.setAttribute("aria-expanded", "true");
-              requestAnimationFrame(() => {
-                menu.classList.add("is-open");
-              });
+            if (!wasOpen) {
+              openColFilterMenu(null);
+            }
+          });
+
+          trigger?.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              e.stopPropagation();
+              const isOpen = dd.classList.contains("is-open");
+              const mode = e.key === "ArrowUp" ? "last" : "selected";
+              if (isOpen) {
+                focusMenuOption(menu, mode);
+              } else {
+                closeAllColFilters();
+                openColFilterMenu(mode);
+              }
+            } else if (e.key === "Escape" && dd.classList.contains("is-open")) {
+              e.preventDefault();
+              e.stopPropagation();
+              closeAllColFilters();
+              trigger.focus();
             }
           });
 
@@ -3683,6 +3790,14 @@ function getPipelineStatusLabel(status?: string): string {
           });
 
           menu?.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              closeAllColFilters();
+              trigger?.focus();
+              return;
+            }
+            if (handleMenuArrowKeys(menu, e)) return;
             const target = e.target;
             if (e.key === "Enter" && target instanceof HTMLInputElement && target.classList.contains("dropdown-add-tag-input")) {
               e.preventDefault();
@@ -3700,14 +3815,14 @@ function getPipelineStatusLabel(status?: string): string {
             if (trig) trig.setAttribute("aria-expanded", "false");
           });
           document.querySelectorAll("body > .col-filter-menu").forEach((m) => {
-            m.classList.remove("is-open");
-            m.hidden = true;
+            toggleDropdownAnimated(null, m, null, false);
           });
           document.querySelectorAll(".row-status-dropdown.is-open").forEach((dd) => {
             dd.classList.remove("is-open");
             const trig = dd.querySelector(".row-status-trigger");
             if (trig) trig.setAttribute("aria-expanded", "false");
           });
+          if (typeof closeSmartFilterMenus === "function") closeSmartFilterMenus();
         }
 
         const STATUS_LABELS = Object.fromEntries(
@@ -3880,27 +3995,61 @@ function getPipelineStatusLabel(status?: string): string {
 
           if (menu) {
             menu.setAttribute("data-lead-id", leadId);
+            menu._ownerTrigger = trigger;
+            menu._ownerDropdown = dd;
             document.body.appendChild(menu);
+          }
+
+          function openRowStatusMenu(focusMode = null) {
+            if (!menu || !trigger) return;
+            if (menu._hideTimer) {
+              clearTimeout(menu._hideTimer);
+              menu._hideTimer = 0;
+            }
+            const rect = trigger.getBoundingClientRect();
+            menu.hidden = false;
+            const menuW = menu.offsetWidth || 150;
+            const menuH = menu.offsetHeight || 190;
+            const safeLeft = Math.max(12, Math.min(rect.left, window.innerWidth - menuW - 12));
+            const openUp = rect.bottom + menuH + 16 > window.innerHeight;
+            menu.style.top = openUp
+              ? `${Math.max(12, Math.round(rect.top - menuH - 6))}px`
+              : `${Math.round(rect.bottom + 6)}px`;
+            menu.style.left = `${Math.round(safeLeft)}px`;
+            dd.classList.add("is-open");
+            trigger.setAttribute("aria-expanded", "true");
+            requestAnimationFrame(() => {
+              menu.classList.add("is-open");
+              if (focusMode) focusMenuOption(menu, focusMode);
+            });
           }
 
           trigger?.addEventListener("click", (e) => {
             e.stopPropagation();
             const wasOpen = dd.classList.contains("is-open");
             closeAllColFilters();
-            if (!wasOpen && menu && trigger) {
-              const rect = trigger.getBoundingClientRect();
-              menu.hidden = false;
-              const menuW = menu.offsetWidth || 150;
-              const menuH = menu.offsetHeight || 190;
-              const safeLeft = Math.max(12, Math.min(rect.left, window.innerWidth - menuW - 12));
-              const openUp = rect.bottom + menuH + 16 > window.innerHeight;
-              menu.style.top = openUp
-                ? `${Math.max(12, Math.round(rect.top - menuH - 6))}px`
-                : `${Math.round(rect.bottom + 6)}px`;
-              menu.style.left = `${Math.round(safeLeft)}px`;
-              dd.classList.add("is-open");
-              trigger.setAttribute("aria-expanded", "true");
-              requestAnimationFrame(() => menu.classList.add("is-open"));
+            if (!wasOpen) {
+              openRowStatusMenu(null);
+            }
+          });
+
+          trigger?.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              e.stopPropagation();
+              const isOpen = dd.classList.contains("is-open");
+              const mode = e.key === "ArrowUp" ? "last" : "selected";
+              if (isOpen) {
+                focusMenuOption(menu, mode);
+              } else {
+                closeAllColFilters();
+                openRowStatusMenu(mode);
+              }
+            } else if (e.key === "Escape" && dd.classList.contains("is-open")) {
+              e.preventDefault();
+              e.stopPropagation();
+              closeAllColFilters();
+              trigger.focus();
             }
           });
 
@@ -3928,6 +4077,14 @@ function getPipelineStatusLabel(status?: string): string {
           });
 
           menu?.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              closeAllColFilters();
+              trigger?.focus();
+              return;
+            }
+            if (handleMenuArrowKeys(menu, e)) return;
             const target = e.target;
             if (e.key === "Enter" && target instanceof HTMLInputElement && target.classList.contains("dropdown-add-tag-input")) {
               e.preventDefault();
@@ -3954,6 +4111,7 @@ function getPipelineStatusLabel(status?: string): string {
 
         document.addEventListener("keydown", (e) => {
           if (e.key !== "Escape") return;
+          if (closeActiveFilterOrColumnMenus(true)) return;
           const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
             (m) => m instanceof HTMLElement && !m.hidden
           );
@@ -4071,9 +4229,29 @@ function getPipelineStatusLabel(status?: string): string {
 
         function updateBulkBar() {
           const checked = rowCheckboxes.filter((cb) => cb.checked);
-          if (bulkBar) bulkBar.hidden = checked.length === 0;
           if (bulkCount) bulkCount.textContent = `${checked.length} selected`;
+          if (!bulkBar) return;
+          if (bulkBar._hideTimer) {
+            clearTimeout(bulkBar._hideTimer);
+            bulkBar._hideTimer = 0;
+          }
+          if (checked.length > 0) {
+            bulkBar.hidden = false;
+            void bulkBar.offsetWidth;
+            requestAnimationFrame(() => bulkBar.classList.add("is-open"));
+          } else {
+            bulkBar.classList.remove("is-open");
+            bulkBar._hideTimer = setTimeout(() => {
+              if (!bulkBar.classList.contains("is-open")) bulkBar.hidden = true;
+            }, 200);
+          }
         }
+
+        document.getElementById("bulk-clear-btn")?.addEventListener("click", () => {
+          if (selectAllCheckbox) selectAllCheckbox.checked = false;
+          rowCheckboxes.forEach((cb) => { cb.checked = false; });
+          updateBulkBar();
+        });
 
         selectAllCheckbox?.addEventListener("change", () => {
           const checked = selectAllCheckbox.checked;
@@ -4129,8 +4307,13 @@ function getPipelineStatusLabel(status?: string): string {
 
         function toggleDropdownAnimated(dropdown, menu, trigger, open) {
           if (!menu) return;
+          if (menu._hideTimer) {
+            clearTimeout(menu._hideTimer);
+            menu._hideTimer = 0;
+          }
           if (open) {
             menu.hidden = false;
+            void menu.offsetWidth;
             requestAnimationFrame(() => {
               dropdown?.classList.add("is-open");
               menu.classList.add("is-open");
@@ -4138,7 +4321,7 @@ function getPipelineStatusLabel(status?: string): string {
           } else {
             dropdown?.classList.remove("is-open");
             menu.classList.remove("is-open");
-            setTimeout(() => {
+            menu._hideTimer = setTimeout(() => {
               if (!menu.classList.contains("is-open")) menu.hidden = true;
             }, 190);
           }
@@ -4334,6 +4517,7 @@ function getPipelineStatusLabel(status?: string): string {
 
         document.addEventListener("keydown", (e) => {
           if (e.key !== "Escape") return;
+          if (closeActiveFilterOrColumnMenus(true)) return;
           const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
             (m) => m instanceof HTMLElement && !m.hidden
           );
@@ -4447,6 +4631,7 @@ function getPipelineStatusLabel(status?: string): string {
 
         document.addEventListener("keydown", (e) => {
           if (e.key !== "Escape") return;
+          if (closeActiveFilterOrColumnMenus(true)) return;
           const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
             (m) => m instanceof HTMLElement && !m.hidden
           );
@@ -4725,6 +4910,7 @@ function getPipelineStatusLabel(status?: string): string {
 
         document.addEventListener("keydown", (e) => {
           if (e.key !== "Escape") return;
+          if (closeActiveFilterOrColumnMenus(true)) return;
           const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
             (m) => m instanceof HTMLElement && !m.hidden
           );
@@ -5879,6 +6065,7 @@ function getPipelineStatusLabel(status?: string): string {
 
         document.addEventListener("keydown", (e) => {
           if (e.key !== "Escape") return;
+          if (closeActiveFilterOrColumnMenus(true)) return;
           const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
             (m) => m instanceof HTMLElement && !m.hidden
           );
@@ -6546,11 +6733,19 @@ function getPipelineStatusLabel(status?: string): string {
           sheetToggleAllBtn.setAttribute("aria-label", lbl);
         }
 
+        let sheetAccAnimTimer = 0;
         function setSheetAccordionItem(item, open) {
           if (!item) return;
+          item.classList.add("is-acc-animating");
           item.setAttribute("data-acc-open", open ? "true" : "false");
           const trig = item.querySelector(".sheet-acc-trigger");
           if (trig) trig.setAttribute("aria-expanded", String(open));
+          window.clearTimeout(sheetAccAnimTimer);
+          sheetAccAnimTimer = window.setTimeout(() => {
+            document.querySelectorAll("#drawer-tab-sheet .sheet-acc-item.is-acc-animating").forEach((el) => {
+              el.classList.remove("is-acc-animating");
+            });
+          }, 210);
         }
 
         document.getElementById("drawer-tab-sheet")?.addEventListener("click", (e) => {
@@ -6602,6 +6797,58 @@ function getPipelineStatusLabel(status?: string): string {
         }
 
         // Smart Filter Bar dropdown interactions
+        function closeSmartFilterMenus(exceptMenu = null) {
+          document.querySelectorAll(".smart-filter-dd").forEach((dd) => {
+            const m = dd.querySelector(".outreach-dropdown-menu");
+            const t = dd.querySelector(".smart-filter-trigger");
+            if (m && m !== exceptMenu) {
+              toggleDropdownAnimated(dd, m, t, false);
+            }
+          });
+        }
+
+        document.getElementById("leads-smart-filter-bar")?.addEventListener("keydown", (e) => {
+          const target = e.target instanceof Element ? e.target : null;
+          if (!target) return;
+          const dd = target.closest(".smart-filter-dd");
+          if (!dd) return;
+          const trigger = dd.querySelector(".smart-filter-trigger");
+          const menu = dd.querySelector(".outreach-dropdown-menu");
+          if (!menu) return;
+
+          if (target.closest(".smart-filter-trigger")) {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              e.stopPropagation();
+              const isOpen = menu.classList.contains("is-open");
+              const mode = e.key === "ArrowUp" ? "last" : "selected";
+              if (!isOpen) {
+                closeAllColFilters();
+                closeSmartFilterMenus(menu);
+                toggleDropdownAnimated(dd, menu, trigger, true);
+              }
+              focusMenuOption(menu, mode);
+            } else if (e.key === "Escape" && menu.classList.contains("is-open")) {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleDropdownAnimated(dd, menu, trigger, false);
+              if (trigger instanceof HTMLElement) trigger.focus();
+            }
+            return;
+          }
+
+          if (target.closest(".outreach-dropdown-menu")) {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleDropdownAnimated(dd, menu, trigger, false);
+              if (trigger instanceof HTMLElement) trigger.focus();
+              return;
+            }
+            handleMenuArrowKeys(menu, e);
+          }
+        });
+
         document.getElementById("leads-smart-filter-bar")?.addEventListener("click", (e) => {
           const target = e.target instanceof Element ? e.target : null;
           if (!target) return;
@@ -6611,21 +6858,19 @@ function getPipelineStatusLabel(status?: string): string {
             const dd = trigger.closest(".smart-filter-dd");
             const menu = dd?.querySelector(".outreach-dropdown-menu");
             if (!dd || !menu) return;
-            const willOpen = menu.hidden;
-            document.querySelectorAll(".smart-filter-dd .outreach-dropdown-menu").forEach((m) => {
-              m.hidden = true;
-              m.classList.remove("is-open");
-            });
-            menu.hidden = !willOpen;
-            menu.classList.toggle("is-open", willOpen);
-            trigger.setAttribute("aria-expanded", willOpen ? "true" : "false");
+            const willOpen = !menu.classList.contains("is-open");
+            closeAllColFilters();
+            closeSmartFilterMenus(willOpen ? menu : null);
+            toggleDropdownAnimated(dd, menu, trigger, willOpen);
             return;
           }
 
           const createTrig = target.closest("[data-create-list-trigger]");
           if (createTrig) {
-            const menu = createTrig.closest(".outreach-dropdown-menu");
-            if (menu) { menu.hidden = true; menu.classList.remove("is-open"); }
+            const dd = createTrig.closest(".smart-filter-dd");
+            const menu = dd?.querySelector(".outreach-dropdown-menu");
+            const trig = dd?.querySelector(".smart-filter-trigger");
+            if (menu) toggleDropdownAnimated(dd, menu, trig, false);
             openAddToListModal([]);
             return;
           }
@@ -6645,7 +6890,8 @@ function getPipelineStatusLabel(status?: string): string {
             }
             dd?.querySelectorAll(".outreach-dropdown-option").forEach((o) => o.classList.toggle("is-selected", o === opt));
             const menu = dd?.querySelector(".outreach-dropdown-menu");
-            if (menu) { menu.hidden = true; menu.classList.remove("is-open"); }
+            const trig = dd?.querySelector(".smart-filter-trigger");
+            if (menu) toggleDropdownAnimated(dd, menu, trig, false);
             applyFilters(true);
           }
         });
@@ -6665,6 +6911,7 @@ function getPipelineStatusLabel(status?: string): string {
 
         document.addEventListener("keydown", (e) => {
           if (e.key !== "Escape") return;
+          if (closeActiveFilterOrColumnMenus(true)) return;
           const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
             (m) => m instanceof HTMLElement && !m.hidden
           );
@@ -6680,10 +6927,7 @@ function getPipelineStatusLabel(status?: string): string {
         document.addEventListener("click", (e) => {
           const target = e.target instanceof Element ? e.target : null;
           if (!target?.closest(".smart-filter-dd")) {
-            document.querySelectorAll(".smart-filter-dd .outreach-dropdown-menu").forEach((m) => {
-              m.hidden = true;
-              m.classList.remove("is-open");
-            });
+            closeSmartFilterMenus();
           }
         });
 
@@ -7537,6 +7781,7 @@ function getPipelineStatusLabel(status?: string): string {
 
         document.addEventListener("keydown", (e) => {
           if (e.key !== "Escape") return;
+          if (closeActiveFilterOrColumnMenus(true)) return;
           const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
             (m) => m instanceof HTMLElement && !m.hidden
           );
@@ -8528,9 +8773,11 @@ function getPipelineStatusLabel(status?: string): string {
     inset: 0;
     pointer-events: none;
     z-index: 0;
+    overflow: hidden;
     background:
-      radial-gradient(ellipse 75% 40% at 50% -6%, rgba(72, 200, 255, 0.14), transparent 70%),
-      radial-gradient(ellipse 40% 30% at 88% 12%, rgba(43, 127, 255, 0.1), transparent 65%);
+      linear-gradient(0deg, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.3)),
+      linear-gradient(271.05deg, rgba(19, 48, 126, 0) 0%, rgba(19, 48, 126, 0.2) 100%),
+      linear-gradient(360deg, #0b1120 -56.98%, #141e38 100%);
   }
 
   .leads-shell {
@@ -8687,33 +8934,15 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .leads-back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.35rem 0.75rem;
-    border-radius: var(--radius-pill);
-    border: var(--border-subtle);
-    background: var(--glass-bg-subtle);
-    color: var(--color-text-secondary);
-    font-size: 0.8rem;
-    font-weight: 500;
-    text-decoration: none;
+    height: 33px;
+    box-sizing: border-box;
+    padding: 0 0.85rem;
     white-space: nowrap;
-    transition:
-      color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .leads-back-link svg {
     width: 14px;
     height: 14px;
-  }
-
-  .leads-back-link:hover {
-    color: var(--color-text-white);
-    border-color: rgba(72, 200, 255, 0.35);
-    background: rgba(72, 200, 255, 0.08);
   }
 
   .leads-nav-divider {
@@ -8751,8 +8980,9 @@ function getPipelineStatusLabel(status?: string): string {
   .leads-toolbar-right {
     display: inline-flex;
     align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
+    gap: 0.5rem;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
   }
 
   .leads-header-actions {
@@ -8808,7 +9038,7 @@ function getPipelineStatusLabel(status?: string): string {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.85rem;
+    gap: 0.75rem;
     flex-wrap: wrap;
     min-height: 40px;
   }
@@ -8816,9 +9046,10 @@ function getPipelineStatusLabel(status?: string): string {
   .leads-toolbar-left {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    flex: 1 1 420px;
+    gap: 0.5rem;
+    flex: 1 1 560px;
     flex-wrap: wrap;
+    min-width: 0;
   }
 
   .leads-filter-toggle {
@@ -8835,8 +9066,9 @@ function getPipelineStatusLabel(status?: string): string {
 
   .leads-search-wrap {
     position: relative;
-    flex: 1 1 280px;
-    max-width: 420px;
+    flex: 1 1 240px;
+    min-width: 210px;
+    max-width: 340px;
   }
 
   .leads-search-icon {
@@ -8852,9 +9084,41 @@ function getPipelineStatusLabel(status?: string): string {
 
   .leads-search-input {
     width: 100%;
-    padding: 0.55rem 1rem 0.55rem 2.35rem;
+    height: 33px;
+    box-sizing: border-box;
+    padding: 0 1rem 0 2.35rem;
     border-radius: var(--radius-pill);
-    font-size: 0.85rem;
+    font-size: 0.82rem;
+  }
+
+  .leads-toolbar .cms-btn {
+    height: 33px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0.85rem;
+    line-height: 1;
+  }
+
+  .leads-toolbar .cms-btn[hidden] {
+    display: none;
+  }
+
+  .leads-toolbar .cms-tabs-bar {
+    height: 33px;
+    box-sizing: border-box;
+    padding: 3px;
+    align-self: center;
+  }
+
+  .leads-toolbar .cms-tab-btn {
+    height: 25px;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
   }
 
   .leads-search-input::-webkit-search-cancel-button {
@@ -8863,19 +9127,27 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .leads-bulk-bar {
+    margin-left: auto;
+    transform: translate3d(8px, 0, 0) scale(0.985);
+    opacity: 0;
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    height: 36px;
-    box-sizing: border-box;
-    padding: 0 0.3rem 0 0.8rem;
-    border-radius: var(--radius-pill);
-    background: rgba(72, 200, 255, 0.08);
-    border: 1px solid rgba(72, 200, 255, 0.25);
+    padding: 0;
+    background: transparent;
+    border: none;
+    transition:
+      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-bulk-bar.is-open {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 
   .leads-bulk-bar .cms-btn {
-    padding: 0.28rem 0.68rem;
+    padding: 0.32rem 0.72rem;
     font-size: 0.76rem;
     line-height: 1.15;
   }
@@ -8889,6 +9161,19 @@ function getPipelineStatusLabel(status?: string): string {
     font-weight: 500;
     color: var(--color-brand-cyan);
     white-space: nowrap;
+  }
+
+  .leads-bulk-clear-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+  }
+
+  .leads-bulk-sep {
+    width: 1px;
+    height: 18px;
+    background: rgba(148, 163, 184, 0.2);
+    margin: 0 0.1rem;
   }
 
   .leads-filter-panel {
@@ -8940,6 +9225,53 @@ function getPipelineStatusLabel(status?: string): string {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+  }
+
+  .leads-table-card.adaptif-acc-card {
+    border-radius: 10px;
+    border: none;
+    background:
+      linear-gradient(271.05deg, rgba(19, 48, 126, 0) 0%, rgba(19, 48, 126, 0.2) 100%),
+      linear-gradient(360deg, rgba(11, 17, 32, 0.72) -56.98%, rgba(20, 30, 56, 0.62) 100%);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    overflow: hidden;
+  }
+
+  .leads-table-card .leads-table thead th {
+    background: transparent;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .leads-table-card .leads-table tbody tr {
+    border-bottom: none;
+  }
+
+  .leads-table-card .leads-table tbody td {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    box-shadow: none;
+    background-image: linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.26) 0px,
+      rgba(0, 0, 0, 0.11) 6px,
+      rgba(0, 0, 0, 0) 18px
+    );
+  }
+
+  .leads-table-card .leads-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .leads-table-card .leads-table-footer {
+    background: transparent;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    box-shadow: none;
+    background-image: linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.26) 0px,
+      rgba(0, 0, 0, 0.11) 6px,
+      rgba(0, 0, 0, 0) 18px
+    );
   }
 
   .leads-table-scroll {
@@ -9255,24 +9587,12 @@ function getPipelineStatusLabel(status?: string): string {
     background: rgba(72, 200, 255, 0.08);
   }
 
-  .leads-smart-filter-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.65rem;
-    flex-wrap: wrap;
-    margin-top: 0.5rem;
-    padding-top: 0.5rem;
-    border-top: 1px solid rgba(148, 163, 184, 0.12);
-  }
-
-  #leads-smart-filter-bar .leads-smart-filter-group,
-  #leads-smart-filter-bar .leads-smart-filter-actions {
+  #leads-smart-filter-bar.leads-smart-filter-group {
     display: flex;
     flex-direction: row;
     align-items: center;
     gap: 0.45rem;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   #leads-smart-filter-bar .smart-filter-dd {
@@ -9281,14 +9601,88 @@ function getPipelineStatusLabel(status?: string): string {
     flex: 0 0 auto;
   }
 
-  #leads-smart-filter-bar .smart-filter-trigger {
+  #leads-smart-filter-bar .smart-filter-trigger,
+  .stats-period-trigger {
+    position: relative;
     width: auto;
-    min-width: 138px;
-    height: 31px;
-    padding: 0 0.7rem;
-    font-size: 0.76rem;
-    border-radius: 9px;
+    height: 33px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px 0 18px;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 15px;
+    color: #ffffff;
+    border: none;
+    border-radius: 30px;
+    background: linear-gradient(96.37deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.03) 100.46%);
+    box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(255, 255, 255, 0.16);
+    backdrop-filter: var(--glass-blur-sm);
+    -webkit-backdrop-filter: var(--glass-blur-sm);
     white-space: nowrap;
+    cursor: pointer;
+    transition: none;
+  }
+
+  #leads-smart-filter-bar .smart-filter-trigger {
+    min-width: 122px;
+  }
+
+  #leads-smart-filter-bar .smart-filter-trigger::after,
+  .stats-period-trigger::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(96.37deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.08) 100.46%);
+    box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(255, 255, 255, 0.25);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1;
+    transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #leads-smart-filter-bar .smart-filter-trigger > *,
+  .stats-period-trigger > * {
+    position: relative;
+    z-index: 2;
+  }
+
+  #leads-smart-filter-bar .smart-filter-trigger .outreach-dropdown-chevron,
+  .stats-period-trigger .outreach-dropdown-chevron {
+    width: 12px;
+    height: 12px;
+    color: #ffffff;
+    filter: drop-shadow(0px 0px 2px rgba(255, 255, 255, 0.85));
+  }
+
+  #leads-smart-filter-bar .smart-filter-trigger:hover,
+  .stats-period-trigger:hover {
+    border: none;
+    background: linear-gradient(96.37deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.03) 100.46%);
+  }
+
+  #leads-smart-filter-bar .smart-filter-trigger:hover::after,
+  .stats-period-trigger:hover::after {
+    opacity: 1;
+    transition: opacity 0ms;
+  }
+
+  #leads-smart-filter-bar .smart-filter-dd.is-open .smart-filter-trigger,
+  .stats-period-dropdown.is-open .stats-period-trigger {
+    border: none;
+    background: linear-gradient(96.37deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.03) 100.46%);
+  }
+
+  #leads-smart-filter-bar .smart-filter-dd.is-open .smart-filter-trigger::after,
+  .stats-period-dropdown.is-open .stats-period-trigger::after {
+    opacity: 1;
+    background: linear-gradient(96.37deg, rgba(74, 161, 253, 0.3) 0%, rgba(74, 200, 253, 0.2) 100.46%);
+    box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(74, 200, 253, 0.8);
+    transition: opacity 0ms;
   }
 
   .drawer-edit-field .leads-select,
@@ -10049,9 +10443,11 @@ function getPipelineStatusLabel(status?: string): string {
   .leads-table-footer {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
     gap: 1rem;
-    padding: 0.85rem 1rem;
+    flex-wrap: wrap;
+    min-height: 60px;
+    padding: 0.7rem 1rem;
     border-top: var(--border-hairline);
     font-size: 0.78rem;
     color: var(--color-text-muted);
@@ -10060,7 +10456,6 @@ function getPipelineStatusLabel(status?: string): string {
   .leads-pagination {
     display: inline-flex;
     align-items: center;
-    justify-self: center;
     gap: 0.55rem;
   }
 
@@ -10601,33 +10996,6 @@ function getPipelineStatusLabel(status?: string): string {
     display: inline-flex;
   }
 
-  .stats-period-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.36rem 0.72rem;
-    border-radius: var(--radius-pill);
-    border: var(--border-hairline);
-    background: rgba(255, 255, 255, 0.04);
-    color: var(--color-text-secondary);
-    font-size: 0.76rem;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-      color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .stats-period-trigger:hover,
-  .stats-period-dropdown.is-open .stats-period-trigger {
-    color: var(--color-brand-cyan);
-    border-color: rgba(72, 200, 255, 0.38);
-    background: rgba(72, 200, 255, 0.08);
-  }
-
   .stats-period-dropdown.is-open .outreach-dropdown-chevron {
     transform: rotate(180deg);
   }
@@ -10767,8 +11135,10 @@ function getPipelineStatusLabel(status?: string): string {
     flex-direction: column;
     gap: 0;
     overflow: hidden;
-    transform: translate3d(100%, 0, 0);
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
     transition:
+      opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
       transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
       width 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -10908,11 +11278,44 @@ function getPipelineStatusLabel(status?: string): string {
 
   .leads-drawer-columns #drawer-tab-sheet {
     order: 1;
-    padding: 1.05rem 1.35rem 1.25rem;
-    gap: 0.75rem;
-    background: rgba(8, 17, 38, 0.42);
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+    background: linear-gradient(129.73deg, #061230 0%, #091022 100%);
     border-left: none;
     border-right: 1px solid rgba(255, 255, 255, 0.08);
+    scrollbar-gutter: auto;
+  }
+
+  .drawer-sheet-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
+    padding: 0 0 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .drawer-sheet-scroll::-webkit-scrollbar {
+    width: 20px;
+  }
+
+  .drawer-sheet-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .drawer-sheet-scroll::-webkit-scrollbar-thumb {
+    background-color: #08477d;
+    border-radius: 30px;
+    border: 7px solid transparent;
+    background-clip: content-box;
+  }
+
+  .drawer-sheet-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: #0b5da3;
   }
 
   .leads-drawer-columns #drawer-tab-outreach {
@@ -10938,6 +11341,15 @@ function getPipelineStatusLabel(status?: string): string {
     width: 26px;
     height: 26px;
     border-radius: 7px;
+    border-color: transparent;
+    background: transparent;
+    color: #ffffff;
+    margin-right: -6px;
+  }
+
+  .sheet-toggle-all-btn:hover {
+    background: rgba(74, 200, 253, 0.12);
+    border-color: rgba(74, 200, 253, 0.28);
   }
 
   .sheet-toggle-all-btn svg {
@@ -10953,19 +11365,12 @@ function getPipelineStatusLabel(status?: string): string {
     transform: rotate(180deg);
   }
 
-  .leads-drawer-score-box {
-    border: none;
-    border-radius: 0;
-    background: transparent;
-    padding: 0;
-  }
-
+  .leads-drawer-score-box,
   .drawer-contact-section,
   .drawer-crm-section,
   .drawer-details-section,
   .leads-drawer-block {
-    padding-top: 0;
-    border-top: none;
+    padding: 0;
     margin: 0;
   }
 
@@ -10975,67 +11380,53 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .sheet-acc-trigger {
-    appearance: none;
-    border: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-    background: rgba(255, 255, 255, 0.02);
-    padding: 0 calc(1.35rem + 6px) 0 1.35rem;
-    margin: 0 -1.35rem;
-    width: calc(100% + 2.7rem);
-    height: 40px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    cursor: pointer;
-    text-align: left;
-    box-sizing: border-box;
-    transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .sheet-acc-item[data-acc-open="true"] + .sheet-acc-item .sheet-acc-trigger {
-    border-top: 1px solid rgba(255, 255, 255, 0.07);
-  }
-
-  .sheet-acc-trigger:hover {
-    background: rgba(255, 255, 255, 0.045);
+    padding: 0 15px;
+    margin: 0;
+    width: 100%;
+    height: 42px;
   }
 
   .sheet-acc-trigger .leads-drawer-label,
   .sheet-acc-title-inline {
-    font-size: 0.74rem;
-    font-weight: 700;
+    font-size: 0.75rem;
+    font-weight: 500;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: #f8fafc;
+    color: #ffffff;
+    text-shadow: 0 0 2px rgba(255, 255, 255, 0.75);
     line-height: 1;
   }
 
   .sheet-acc-trigger--score strong {
-    font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
-    font-size: 1.4rem;
-    font-weight: 400;
-    color: var(--color-brand-cyan);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: #34d498;
+    text-shadow: 0 0 2px rgba(52, 212, 152, 0.75);
     line-height: 1;
   }
 
   .sheet-acc-right {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 14px;
     flex-shrink: 0;
   }
 
   .sheet-acc-chevron {
     width: 14px;
     height: 14px;
-    color: var(--color-text-muted);
+    color: #ffffff;
+    filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.65));
     flex-shrink: 0;
-    transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), color 420ms cubic-bezier(0.22, 1, 0.36, 1), filter 420ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .sheet-acc-trigger:hover .sheet-acc-chevron {
-    color: var(--color-brand-cyan);
+    color: #4ac8fd;
+    filter: drop-shadow(0 0 2px rgba(74, 200, 253, 0.85));
+    transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1), color 0ms, filter 0ms;
   }
 
   .sheet-acc-item[data-acc-open="false"] .sheet-acc-chevron {
@@ -11059,12 +11450,35 @@ function getPipelineStatusLabel(status?: string): string {
   .sheet-acc-inner {
     overflow: hidden;
     min-height: 0;
-    margin: 0 -0.55rem;
-    padding: 0 0.55rem;
+    margin: 0;
+    padding: 0 15px;
+  }
+
+  .sheet-acc-item {
+    position: relative;
+  }
+
+  .sheet-acc-item[data-acc-open="true"]:not(.is-acc-animating) .sheet-acc-inner {
+    overflow: visible;
+  }
+
+  .sheet-acc-item:has(.acd-tip-wrap:hover),
+  .sheet-acc-item:has(.acd-tip-wrap:focus-within) {
+    z-index: 30;
   }
 
   #drawer-tab-sheet {
     gap: 0 !important;
+  }
+
+  .drawer-danger-footer {
+    position: relative;
+    bottom: auto;
+    flex-shrink: 0;
+    background: rgba(9, 16, 34, 0.94);
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    margin: 0;
+    padding: 12px 20px 14px;
   }
 
   .sheet-acc-item[data-acc-open="true"] .leads-drawer-meters,
@@ -11073,9 +11487,40 @@ function getPipelineStatusLabel(status?: string): string {
   .sheet-acc-item[data-acc-open="true"] .drawer-meta-grid,
   .sheet-acc-item[data-acc-open="true"] .drawer-tags-wrap,
   .sheet-acc-item[data-acc-open="true"] .leads-drawer-note {
-    padding-top: 0.75rem;
-    padding-bottom: 0.85rem;
+    padding-top: 16px;
+    padding-bottom: 18px;
   }
+
+  @keyframes sheetAccCascadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .sheet-acc-item[data-acc-open="true"] .leads-drawer-meters > .meter-row,
+  .sheet-acc-item[data-acc-open="true"] .drawer-outreach-bar > *,
+  .sheet-acc-item[data-acc-open="true"] .drawer-crm-row > *,
+  .sheet-acc-item[data-acc-open="true"] .drawer-meta-grid > .drawer-meta-cell,
+  .sheet-acc-item[data-acc-open="true"] .drawer-tags-wrap > *,
+  .sheet-acc-item[data-acc-open="true"] .leads-drawer-note > * {
+    animation: sheetAccCascadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(1) { animation-delay: 25ms; }
+  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(2) { animation-delay: 55ms; }
+  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(3) { animation-delay: 85ms; }
+  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(4) { animation-delay: 115ms; }
+  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(5) { animation-delay: 145ms; }
+  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(6) { animation-delay: 175ms; }
+  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(7) { animation-delay: 205ms; }
+  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(8) { animation-delay: 235ms; }
+  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(9) { animation-delay: 265ms; }
+  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(10) { animation-delay: 295ms; }
 
   .drawer-col-head,
   .drawer-activity-head {
@@ -11084,14 +11529,35 @@ function getPipelineStatusLabel(status?: string): string {
     z-index: 12;
     margin: -1.05rem -1.35rem 0;
     padding: 0 1.35rem;
-    height: 44px;
+    height: 48px;
     display: flex;
     align-items: center;
-    background: rgba(8, 17, 38, 0.94);
+    background: rgba(8, 17, 38, 0.82);
     backdrop-filter: blur(12px);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    border-bottom: none;
     flex-shrink: 0;
     box-sizing: border-box;
+  }
+
+  .drawer-col-head .leads-drawer-label,
+  .drawer-activity-head .leads-drawer-label {
+    color: #4ac8fd;
+    text-shadow: 0 0 2px rgba(74, 200, 253, 0.75);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+  }
+
+  .drawer-col-head--sheet {
+    position: relative;
+    top: auto;
+    margin: 0;
+    padding: 20px 35px;
+    height: 54px;
+    background: transparent;
+    backdrop-filter: none;
+    border-bottom: none;
+    flex-shrink: 0;
   }
 
   .drawer-activity-head > div {
@@ -11440,7 +11906,8 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .leads-drawer-backdrop.is-open .leads-drawer {
-    transform: translate3d(0, 0, 0);
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 
   .drawer-contact-section {
@@ -11448,7 +11915,6 @@ function getPipelineStatusLabel(status?: string): string {
     flex-direction: column;
     gap: 0;
     padding: 0;
-    border: none;
   }
 
   .drawer-contact-section > .leads-drawer-label {
@@ -11852,9 +12318,6 @@ function getPipelineStatusLabel(status?: string): string {
 
   .leads-drawer-score-box {
     padding: 0;
-    border-radius: 0;
-    background: transparent;
-    border: none;
     display: flex;
     flex-direction: column;
     gap: 0;
@@ -12101,7 +12564,6 @@ function getPipelineStatusLabel(status?: string): string {
     flex-direction: column;
     gap: 0;
     padding: 0;
-    border: none;
   }
 
   .leads-drawer-label {
@@ -12130,12 +12592,50 @@ function getPipelineStatusLabel(status?: string): string {
     min-width: 0;
   }
 
+  .sheet-acc-label--intel {
+    display: flex;
+    align-items: center;
+    gap: 0.38rem;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .sheet-acc-title-trunc-wrap {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .sheet-acc-title-trunc {
+    display: block;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sheet-acc-title-trunc-wrap .acd-tip-box {
+    left: 0;
+    transform: translateY(4px);
+    width: max-content;
+    max-width: min(280px, calc(100vw - 3rem));
+  }
+
+  .sheet-acc-title-trunc-wrap:hover .acd-tip-box,
+  .sheet-acc-title-trunc-wrap:focus-within .acd-tip-box {
+    transform: translateY(0);
+  }
+
+  .sheet-acc-right {
+    flex-shrink: 0;
+  }
+
   .drawer-crm-section {
     display: flex;
     flex-direction: column;
     gap: 0;
     padding: 0;
-    border: none;
   }
 
   .drawer-crm-row {
@@ -12497,6 +12997,13 @@ function getPipelineStatusLabel(status?: string): string {
     text-transform: none;
     letter-spacing: normal;
     font-weight: 500;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+    transform-origin: top center;
+    pointer-events: none;
+    transition:
+      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   :global(.col-filter-menu[hidden]) {
@@ -12523,9 +13030,11 @@ function getPipelineStatusLabel(status?: string): string {
     transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  :global(.col-filter-menu .outreach-dropdown-option:hover) {
+  :global(.col-filter-menu .outreach-dropdown-option:hover),
+  :global(.col-filter-menu .outreach-dropdown-option:focus-visible) {
     background: rgba(255, 255, 255, 0.05);
     color: var(--color-text-primary);
+    outline: none;
   }
 
   :global(.col-filter-menu .outreach-dropdown-option.is-selected) {
@@ -12629,9 +13138,11 @@ function getPipelineStatusLabel(status?: string): string {
     transition: all 150ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .outreach-dropdown-menu :global(.outreach-dropdown-option:hover) {
+  .outreach-dropdown-menu :global(.outreach-dropdown-option:hover),
+  .outreach-dropdown-menu :global(.outreach-dropdown-option:focus-visible) {
     background: rgba(255, 255, 255, 0.05);
     color: var(--color-text-primary);
+    outline: none;
   }
 
   .outreach-dropdown-menu :global(.outreach-dropdown-option.is-selected) {

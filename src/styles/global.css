@@ -175,52 +175,63 @@ img, svg {
    modifier classes (.adaptif-btn--dark) to swap color while keeping branding.
    ========================================================================== */
 .adaptif-btn {
-  --btn-bg-top: #56d3ff;
-  --btn-bg-mid: #30baff;
-  --btn-bg-bottom: #0aa3f8;
-  --btn-color: #031528;
-  --btn-specular: rgba(255, 255, 255, 0.48);
-  --btn-glow: rgba(72, 200, 255, 0.8);
-  --btn-shadow: var(--shadow-button-primary);
-  --btn-shadow-hover: var(--shadow-button-hover);
-  --btn-text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
+  --btn-bg-top: #89dfff;
+  --btn-bg-mid: #56c6ff;
+  --btn-bg-bottom: #22adff;
+  --btn-color: #0e162b;
+  --btn-specular: rgba(255, 255, 255, 0.4);
+  --btn-glow: rgba(81, 171, 255, 0.8);
+  --btn-shadow:
+    0px 4px 6px rgba(0, 0, 0, 0.2),
+    inset -1px -1px 1px rgba(0, 77, 191, 0.4),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.4),
+    inset 0px 0px 15px #51abff;
+  --btn-shadow-hover:
+    0px 4px 6px rgba(0, 0, 0, 0.2),
+    0px 0px 10px #4ac8fd,
+    inset -1px -1px 1px rgba(55, 108, 186, 0.4),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.4),
+    inset 0px 0px 15px #8ec8ff;
+  --btn-text-shadow: none;
 
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   padding: 14px 32px;
   font-family: var(--font-family-body);
   font-size: var(--font-size-btn, 0.94rem);
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
   line-height: 1.2;
   color: var(--btn-color);
-  background:
-    radial-gradient(ellipse 90% 65% at 50% 0%, var(--btn-specular) 0%, rgba(255, 255, 255, 0) 72%),
-    linear-gradient(180deg, var(--btn-bg-top) 0%, var(--btn-bg-mid) 48%, var(--btn-bg-bottom) 100%);
+  background: linear-gradient(96.37deg, #89dfff 0%, #22adff 100.46%);
   border: none;
-  border-radius: var(--radius-pill);
+  border-radius: 30px;
   box-shadow: var(--btn-shadow);
-  text-shadow: var(--btn-text-shadow);
+  text-shadow: none;
   text-decoration: none;
-  overflow: hidden;
+  overflow: visible;
   cursor: pointer;
-  transition:
-    transform var(--duration-fast) var(--ease-spring),
-    box-shadow var(--duration-fast) var(--ease-spring);
+  transition: color 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .adaptif-btn::before {
+  display: none;
+}
+
+.adaptif-btn::after {
   content: "";
   position: absolute;
-  inset: -2px;
+  inset: 0;
   border-radius: inherit;
-  background: radial-gradient(circle at 50% 0%, var(--btn-glow) 0%, transparent 70%);
-  opacity: 0.6;
+  background: linear-gradient(96.37deg, #9fe5ff 0%, #5ec3ff 100.46%);
+  box-shadow: var(--btn-shadow-hover);
+  opacity: 0;
   pointer-events: none;
-  transition: opacity var(--duration-fast);
+  z-index: 1;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .adaptif-btn > * {
@@ -230,20 +241,22 @@ img, svg {
 
 .adaptif-btn svg {
   color: currentColor;
-  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.25));
+  filter: none;
 }
 
 .adaptif-btn:hover {
-  transform: translateY(-2px) scale(1.01);
-  box-shadow: var(--btn-shadow-hover);
+  transform: none;
+  color: #0e162b;
+  transition: color 0ms;
 }
 
-.adaptif-btn:hover::before {
+.adaptif-btn:hover::after {
   opacity: 1;
+  transition: opacity 0ms;
 }
 
 .adaptif-btn:active {
-  transform: translateY(0) scale(0.99);
+  transform: scale(0.99);
 }
 
 .adaptif-btn:disabled,
@@ -259,39 +272,66 @@ img, svg {
 }
 
 .adaptif-btn--sm {
-  padding: 9px 18px;
-  font-size: 0.84rem;
-  gap: 8px;
+  height: 33px;
+  padding: 0 18px;
+  font-size: 13px;
+  line-height: 15px;
+  gap: 7px;
 }
 
-/* Secondary Glass Pill Variant (matches "See Pricing" in Dedicated Team) */
+/* Secondary Glass Pill Variant (Figma Secondary Button - Default / Hover) */
 .adaptif-btn--dark {
-  --btn-bg-top: rgba(10, 20, 48, 0.52);
-  --btn-bg-mid: rgba(10, 20, 48, 0.52);
-  --btn-bg-bottom: rgba(10, 20, 48, 0.52);
-  --btn-color: #e2e8f0;
-  --btn-specular: rgba(255, 255, 255, 0.15);
-  --btn-glow: rgba(72, 200, 255, 0.15);
-  --btn-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.15),
-    0 0 20px -5px rgba(72, 200, 255, 0.15),
-    0 8px 24px -6px rgba(0, 0, 0, 0.6);
-  --btn-shadow-hover:
-    inset 0 1px 1px rgba(255, 255, 255, 0.22),
-    0 0 24px -4px rgba(72, 200, 255, 0.28),
-    0 10px 26px -6px rgba(0, 0, 0, 0.7);
+  --btn-color: #ffffff;
   --btn-text-shadow: none;
-  border: 1px solid rgba(72, 200, 255, 0.35);
+  color: #ffffff;
+  font-weight: 500;
+  background: linear-gradient(96.37deg, rgba(74, 161, 253, 0.1) 0%, rgba(74, 161, 253, 0) 100.46%);
+  border: none;
+  border-radius: 30px;
+  box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(74, 161, 253, 0.5);
   backdrop-filter: var(--glass-blur-sm);
   -webkit-backdrop-filter: var(--glass-blur-sm);
+  transition: none;
+}
+
+.adaptif-btn--dark::before {
+  display: none;
+}
+
+.adaptif-btn--dark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(96.37deg, rgba(74, 161, 253, 0.3) 0%, rgba(74, 200, 253, 0.2) 100.46%);
+  box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(74, 200, 253, 0.8);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adaptif-btn--dark svg {
+  filter: none;
+}
+
+.adaptif-btn--dark.adaptif-btn--sm {
+  height: 33px;
+  padding: 0 18px;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 15px;
 }
 
 .adaptif-btn--dark:hover {
-  --btn-bg-top: rgba(24, 52, 108, 0.78);
-  --btn-bg-mid: rgba(14, 28, 66, 0.74);
-  --btn-bg-bottom: rgba(10, 20, 48, 0.72);
-  border-color: rgba(72, 200, 255, 0.72);
-  color: var(--color-text-primary);
+  transform: none;
+  box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(74, 161, 253, 0.5);
+  color: #ffffff;
+}
+
+.adaptif-btn--dark:hover::after {
+  opacity: 1;
+  transition: opacity 0ms;
 }
 
 /* Light-Surface Pill Button (matches "Explore all our work ->" on light sections) */
@@ -305,7 +345,13 @@ img, svg {
   --btn-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.08);
   --btn-shadow-hover: 0 8px 20px -4px rgba(15, 23, 42, 0.24);
   --btn-text-shadow: none;
+  background: linear-gradient(180deg, var(--btn-bg-top) 0%, var(--btn-bg-mid) 48%, var(--btn-bg-bottom) 100%);
   border: 1px solid rgba(15, 23, 42, 0.14);
+}
+
+.adaptif-btn--light::after,
+.adaptif-btn--danger::after {
+  display: none;
 }
 
 .adaptif-btn--light:hover {
@@ -314,6 +360,7 @@ img, svg {
   --btn-bg-bottom: #0b0f19;
   color: var(--color-text-primary);
   border-color: #0b0f19;
+  box-shadow: var(--btn-shadow-hover);
 }
 
 /* Interchangeable Danger / Destructive Variant */
@@ -334,6 +381,7 @@ img, svg {
     0 12px 24px rgba(11, 15, 25, 0.38),
     inset 0 1px 2px rgba(255, 255, 255, 0.42);
   --btn-text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  background: linear-gradient(180deg, var(--btn-bg-top) 0%, var(--btn-bg-mid) 48%, var(--btn-bg-bottom) 100%);
 }
 
 /* Global Section Eyebrow System (canonical Home eyebrow typography) */
@@ -392,28 +440,53 @@ img, svg {
  * ========================================================= */
 .cms-btn {
   appearance: none;
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 8px 15px;
-  border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.26);
-  background: rgba(15, 23, 42, 0.72);
-  color: #e2e8f0;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 30px;
+  border: none;
+  background: linear-gradient(96.37deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.03) 100.46%);
+  box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(255, 255, 255, 0.16);
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  color: #ffffff;
   font-family: inherit;
-  font-size: 0.82rem;
-  font-weight: 600;
+  font-size: 0.8125rem;
+  font-weight: 500;
   line-height: 1.1;
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  transition: opacity 0.15s ease;
+}
+
+.cms-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(96.37deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.08) 100.46%);
+  box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(255, 255, 255, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cms-btn > * {
+  position: relative;
+  z-index: 2;
 }
 
 .cms-btn:hover:not(:disabled) {
-  background: rgba(30, 41, 59, 0.88);
-  border-color: rgba(148, 163, 184, 0.45);
-  color: var(--color-text-primary);
+  color: #ffffff;
+}
+
+.cms-btn:hover:not(:disabled)::after {
+  opacity: 1;
+  transition: opacity 0ms;
 }
 
 .cms-btn[hidden] {
@@ -427,9 +500,15 @@ img, svg {
   pointer-events: none;
 }
 
+.cms-btn--danger::after,
+.cms-btn--save::after {
+  display: none;
+}
+
 .cms-btn--danger {
-  border-color: rgba(248, 113, 113, 0.35);
+  border: 1px solid rgba(248, 113, 113, 0.35);
   background: rgba(239, 68, 68, 0.12);
+  box-shadow: none;
   color: #fca5a5;
 }
 
@@ -440,8 +519,9 @@ img, svg {
 }
 
 .cms-btn--save {
-  border-color: rgba(72, 200, 255, 0.38);
+  border: 1px solid rgba(72, 200, 255, 0.38);
   background: rgba(56, 189, 248, 0.14);
+  box-shadow: none;
   color: #7dd3fc;
 }
 
@@ -6795,4 +6875,96 @@ body.tg-lb-active .adaptif-tool-topbar {
   border-top: 1px solid var(--slide-surface-border, rgba(148, 163, 184, 0.14));
   font-size: 10px;
   color: var(--slide-text-muted, #94a3b8);
+}
+
+/* =========================================================
+ * Adaptif Elevated Accordion Cards
+ * ========================================================= */
+.adaptif-acc-panel {
+  background: linear-gradient(129.73deg, #061230 0%, #091022 100%);
+}
+
+.adaptif-acc-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: none;
+  background:
+    linear-gradient(271.05deg, rgba(19, 48, 126, 0) 0%, rgba(19, 48, 126, 0.24) 100%),
+    linear-gradient(360deg, #0b1120 -56.98%, #141e38 100%);
+  box-shadow:
+    0px 38px 15px rgba(0, 0, 0, 0.01),
+    0px 21px 13px rgba(0, 0, 0, 0.05),
+    0px 9px 9px rgba(0, 0, 0, 0.09),
+    0px 2px 5px rgba(0, 0, 0, 0.1);
+  transition:
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adaptif-acc-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 1px 0 rgba(255, 255, 255, 0.3);
+  z-index: 2;
+}
+
+.adaptif-acc-card-head {
+  position: relative;
+  appearance: none;
+  border: none;
+  border-bottom: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  width: 100%;
+  height: 42px;
+  padding: 0 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+  text-align: left;
+  box-sizing: border-box;
+  transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adaptif-acc-card-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background:
+    linear-gradient(-80.87deg, rgba(0, 153, 255, 0.4) 0%, rgba(0, 153, 255, 0) 100%),
+    linear-gradient(-80.87deg, rgba(19, 48, 126, 0) 0%, rgba(19, 48, 126, 0.24) 100%),
+    linear-gradient(360deg, #0b1120 -56.98%, #141e38 100%);
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adaptif-acc-card-head > * {
+  position: relative;
+  z-index: 1;
+}
+
+.adaptif-acc-card[data-acc-open="true"] .adaptif-acc-card-head {
+  border-radius: 10px 10px 0 0;
+  border-bottom-color: rgba(255, 255, 255, 0.05);
+}
+
+.adaptif-acc-card[data-acc-open="true"] .sheet-acc-body {
+  border-radius: 0 0 10px 10px;
+  box-shadow:
+    inset 0 20px 32px -18px rgba(0, 0, 0, 0.36),
+    inset 0 2px 10px -4px rgba(0, 0, 0, 0.42);
+}
+
+.adaptif-acc-card-head:hover::before {
+  opacity: 1;
+  transition-duration: 0ms;
 }

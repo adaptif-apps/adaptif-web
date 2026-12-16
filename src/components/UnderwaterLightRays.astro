@@ -3,12 +3,21 @@
 // Renders organic, slowly swaying light shafts refracting from a water surface into deep obsidian void.
 interface Props {
   class?: string;
+  showParticles?: boolean;
+  speed?: number;
+  variant?: "default" | "blue";
 }
 
-const { class: className = "" } = Astro.props;
+const { class: className = "", showParticles = true, speed = 1, variant = "default" } = Astro.props;
 ---
 
-<div class:list={["underwater-rays-root", className]} aria-hidden="true">
+<div
+  class:list={["underwater-rays-root", className]}
+  data-show-particles={showParticles ? "true" : "false"}
+  data-speed={String(speed)}
+  data-variant={variant}
+  aria-hidden="true"
+>
   <canvas class="underwater-rays-canvas"></canvas>
 </div>
 
@@ -29,6 +38,8 @@ const { class: className = "" } = Astro.props;
     varying vec2 vUv;
     uniform float uTime;
     uniform vec2 uResolution;
+    uniform float uShowParticles;
+    uniform float uBlueVariant;
 
     // 2D Hash & Value Noise
     float hash(vec2 p) {
@@ -93,12 +104,12 @@ const { class: className = "" } = Astro.props;
       // Light source sits just above the top edge, slightly right of center to frame the cards & hero
       vec2 origin = vec2(0.5 + 0.06 * aspect, 1.12);
 
-      // Base deep-water gradient (abyssal void at bottom -> deep obsidian-teal at top)
+      // Base deep-water gradient (abyssal void at bottom -> deep obsidian-teal or deep blue at top)
       vec3 voidCol = vec3(0.0039, 0.0118, 0.0275);       // #010307
-      vec3 deepSea = vec3(0.015, 0.065, 0.145);          // Deep abyssal blue
-      vec3 midSea  = vec3(0.035, 0.185, 0.325);          // Underwater cerulean
-      vec3 rayCyan = vec3(0.282, 0.784, 1.000);          // #48C8FF Adaptif Cyan
-      vec3 rayIce  = vec3(0.780, 0.945, 1.000);          // Sun-kissed surface ice
+      vec3 deepSea = mix(vec3(0.015, 0.065, 0.145), vec3(0.010, 0.050, 0.165), uBlueVariant);
+      vec3 midSea  = mix(vec3(0.035, 0.185, 0.325), vec3(0.020, 0.125, 0.360), uBlueVariant);
+      vec3 rayCyan = mix(vec3(0.282, 0.784, 1.000), vec3(0.055, 0.340, 0.920), uBlueVariant);
+      vec3 rayIce  = mix(vec3(0.780, 0.945, 1.000), vec3(0.145, 0.560, 1.000), uBlueVariant);
 
       float verticalGrad = smoothstep(0.02, 0.98, uv.y);
       vec3 col = mix(voidCol, deepSea, pow(verticalGrad, 1.45));
@@ -133,7 +144,7 @@ const { class: className = "" } = Astro.props;
       vec2 moteCell = floor(moteUv);
       vec2 moteLocal = fract(moteUv) - 0.5;
       float moteRand = hash(moteCell);
-      if (moteRand > 0.92) {
+      if (uShowParticles > 0.5 && moteRand > 0.92) {
         vec2 offset = vec2(hash(moteCell + 1.7), hash(moteCell + 3.1)) - 0.5;
         float d = length(moteLocal - offset * 0.65);
         float speck = smoothstep(0.11, 0.0, d);
@@ -170,9 +181,13 @@ const { class: className = "" } = Astro.props;
       const scene = new THREE.Scene();
       const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
+      const speed = Number(root.dataset.speed ?? "1") || 1;
+
       const uniforms = {
         uTime: { value: 0 },
         uResolution: { value: new THREE.Vector2(root.clientWidth, root.clientHeight) },
+        uShowParticles: { value: root.dataset.showParticles === "false" ? 0 : 1 },
+        uBlueVariant: { value: root.dataset.variant === "blue" ? 1 : 0 },
       };
 
       const geometry = new THREE.PlaneGeometry(2, 2);
@@ -219,7 +234,7 @@ const { class: className = "" } = Astro.props;
           rafId = 0;
           return;
         }
-        uniforms.uTime.value = (now - startTime) * 0.001;
+        uniforms.uTime.value = (now - startTime) * 0.001 * speed;
         renderer.render(scene, camera);
         if (!prefersReducedMotion) {
           rafId = requestAnimationFrame(render);

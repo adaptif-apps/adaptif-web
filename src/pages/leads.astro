@@ -1116,7 +1116,15 @@ function getPipelineStatusLabel(status?: string): string {
         <div class="leads-drawer-head">
           <div class="leads-drawer-head-info">
             <span class="adaptif-eyebrow" id="drawer-eyebrow">Lead Technical Sheet</span>
-            <h3 class="leads-drawer-title" id="drawer-lead-name">—</h3>
+            <div class="leads-drawer-name-row">
+              <h3 class="leads-drawer-title" id="drawer-lead-name">—</h3>
+              <span class="drawer-head-saved-pill" id="drawer-head-saved" aria-live="polite">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <span class="drawer-head-saved-text">Saved</span>
+              </span>
+            </div>
             <p class="leads-drawer-sub" id="drawer-lead-role">—</p>
           </div>
           <div class="leads-drawer-head-right">
@@ -1691,13 +1699,25 @@ function getPipelineStatusLabel(status?: string): string {
             </div>
           </div>
           <div class="drawer-activity-controls">
-            <input
-              id="drawer-activity-search"
-              type="search"
-              class="adaptif-input drawer-activity-search-input"
-              placeholder="Search messages or statuses..."
-              aria-label="Search activity history"
-            />
+            <div class="leads-search-wrap drawer-activity-search-wrap">
+              <svg class="leads-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7.5" />
+                <path d="M20 20l-3.8-3.8" />
+              </svg>
+              <input
+                id="drawer-activity-search"
+                type="search"
+                class="adaptif-input drawer-activity-search-input"
+                placeholder="Search messages or statuses..."
+                aria-label="Search activity history"
+              />
+              <button type="button" class="leads-search-clear" id="drawer-activity-search-clear" aria-label="Clear activity search" title="Clear search" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
             <div class="drawer-activity-filters" id="drawer-activity-filters">
               <button type="button" class="drawer-activity-filter-pill is-active" data-activity-filter="all">All</button>
               <button type="button" class="drawer-activity-filter-pill" data-activity-filter="email">Email</button>
@@ -3195,6 +3215,33 @@ function getPipelineStatusLabel(status?: string): string {
         createDeleteConfirmController,
         openModalById,
       } from "../lib/leadsModalUtils";
+      import {
+        exportLeadsArrayToCsv,
+        initBulkSelection,
+      } from "../lib/leadsBulkUtils";
+      import {
+        createLeadHistoryController,
+      } from "../lib/leadsHistoryUtils";
+      import {
+        renderActivityHistory,
+        submitLeadActivityNote,
+      } from "../lib/leadsActivityUtils";
+      import {
+        initClickUpSyncController,
+        initKlaviyoSyncController,
+      } from "../lib/leadsCrmSyncUtils";
+      import {
+        initLeadListsController,
+      } from "../lib/leadsListUtils";
+      import {
+        executeDeleteLeads as executeDeleteLeadsHelper,
+      } from "../lib/leadsDeleteUtils";
+      import {
+        initCsvImportController,
+      } from "../lib/leadsCsvImportUtils";
+      import {
+        initScrapeAndScanController,
+      } from "../lib/leadsScrapeUtils";
 
       (window as any).__adaptifEmail = {
         buildOutreachEmailHtml,
@@ -3232,6 +3279,33 @@ function getPipelineStatusLabel(status?: string): string {
         createDeleteConfirmController,
         openModalById,
       };
+      (window as any).__adaptifBulk = {
+        exportLeadsArrayToCsv,
+        initBulkSelection,
+      };
+      (window as any).__adaptifHistory = {
+        createLeadHistoryController,
+      };
+      (window as any).__adaptifActivity = {
+        renderActivityHistory,
+        submitLeadActivityNote,
+      };
+      (window as any).__adaptifCrmSync = {
+        initClickUpSyncController,
+        initKlaviyoSyncController,
+      };
+      (window as any).__adaptifLists = {
+        initLeadListsController,
+      };
+      (window as any).__adaptifDelete = {
+        executeDeleteLeadsHelper,
+      };
+      (window as any).__adaptifCsvImport = {
+        initCsvImportController,
+      };
+      (window as any).__adaptifScrape = {
+        initScrapeAndScanController,
+      };
       (window as any).__adaptifBootLeads?.();
 
       (window as any).__adaptifInitTabs = initCmsTabsIndicators;
@@ -3266,6 +3340,17 @@ function getPipelineStatusLabel(status?: string): string {
             searchInput.focus();
           }
           applyFilters();
+        });
+        searchInput?.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" || currentView !== "people") return;
+          const firstRow = document.querySelector("#people-tbody .leads-row:not([hidden])");
+          const leadId = firstRow?.getAttribute("data-lead-id");
+          if (!leadId) return;
+          const lead = leadsData.find((l) => l.id === leadId);
+          if (lead && drawerBackdrop) {
+            e.preventDefault();
+            openLeadDrawer(lead, "sheet", "email");
+          }
         });
         const minFitSelect = document.getElementById("filter-min-fit");
         const sourceSelect = document.getElementById("filter-source");
@@ -3308,6 +3393,33 @@ function getPipelineStatusLabel(status?: string): string {
           createDeleteConfirmController,
           openModalById,
         } = window.__adaptifModals || {};
+        const {
+          exportLeadsArrayToCsv,
+          initBulkSelection,
+        } = window.__adaptifBulk || {};
+        const {
+          createLeadHistoryController,
+        } = window.__adaptifHistory || {};
+        const {
+          renderActivityHistory,
+          submitLeadActivityNote,
+        } = window.__adaptifActivity || {};
+        const {
+          initClickUpSyncController,
+          initKlaviyoSyncController,
+        } = window.__adaptifCrmSync || {};
+        const {
+          initLeadListsController,
+        } = window.__adaptifLists || {};
+        const {
+          executeDeleteLeadsHelper,
+        } = window.__adaptifDelete || {};
+        const {
+          initCsvImportController,
+        } = window.__adaptifCsvImport || {};
+        const {
+          initScrapeAndScanController,
+        } = window.__adaptifScrape || {};
 
         let currentView = typeof loadActiveView === "function" ? loadActiveView() : "people";
 
@@ -3984,95 +4096,34 @@ function getPipelineStatusLabel(status?: string): string {
           ).map((s) => [s.value, s.label])
         );
 
-        const undoStack = [];
-        const redoStack = [];
-        let isApplyingHistory = false;
-        const undoRedoToast = document.getElementById("undo-redo-toast");
-
-        function showUndoRedoToast(msg) {
-          if (!undoRedoToast) return;
-          if (undoRedoToast._timer) {
-            clearTimeout(undoRedoToast._timer);
-            undoRedoToast._timer = null;
-          }
-          undoRedoToast.textContent = msg;
-          undoRedoToast.classList.add("is-visible");
-          undoRedoToast._timer = setTimeout(() => {
-            undoRedoToast.classList.remove("is-visible");
-          }, 2200);
-        }
-
-        function pushHistoryEntry(entry) {
-          if (isApplyingHistory) return;
-          undoStack.push(entry);
-          if (undoStack.length > 40) undoStack.shift();
-          redoStack.length = 0;
-        }
-
-        async function applyHistoryEntry(entry, direction) {
-          if (!entry) return;
-          isApplyingHistory = true;
-          try {
-            if (entry.type === "pipeline-status") {
-              const targetStatus = direction === "undo" ? entry.beforeStatus : entry.afterStatus;
-              await updateLeadPipelineStatus(entry.leadId, targetStatus, { persist: true, skipHistory: true });
-              showUndoRedoToast(`${direction === "undo" ? "Undone" : "Redone"}: Pipeline -> ${STATUS_LABELS[targetStatus] || targetStatus}`);
-            } else if (entry.type === "lead-patch") {
-              const patch = direction === "undo" ? entry.beforePatch : entry.afterPatch;
-              const res = await fetch("/api/leads/manage", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action: "update", leadId: entry.leadId, patch }),
-              });
-              const data = await res.json();
-              if (res.ok && data?.ok && data?.lead) {
-                const idx = leadsData.findIndex((l) => l.id === data.lead.id);
-                if (idx >= 0) leadsData[idx] = data.lead;
-                if (activeLead?.id === data.lead.id) {
-                  activeLead = data.lead;
-                  populateEditForm(data.lead);
-                }
-                if (typeof syncLeadRowInTable === "function") syncLeadRowInTable(data.lead);
-                showUndoRedoToast(`${direction === "undo" ? "Undone" : "Redone"}: ${entry.label}`);
+        const historyController = createLeadHistoryController?.({
+          toastEl: document.getElementById("undo-redo-toast"),
+          statusLabels: STATUS_LABELS,
+          onApplyStatus: async (leadId, targetStatus) => {
+            await updateLeadPipelineStatus(leadId, targetStatus, { persist: true, skipHistory: true });
+          },
+          onApplyLeadPatch: async (leadId, patch) => {
+            const res = await fetch("/api/leads/manage", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "update", leadId, patch }),
+            });
+            const data = await res.json();
+            if (res.ok && data?.ok && data?.lead) {
+              const idx = leadsData.findIndex((l) => l.id === data.lead.id);
+              if (idx >= 0) leadsData[idx] = data.lead;
+              if (activeLead?.id === data.lead.id) {
+                activeLead = data.lead;
+                populateEditForm(data.lead);
               }
+              if (typeof syncLeadRowInTable === "function") syncLeadRowInTable(data.lead);
+              return true;
             }
-          } finally {
-            isApplyingHistory = false;
-          }
-        }
-
-        async function performUndo() {
-          const entry = undoStack.pop();
-          if (!entry) return;
-          redoStack.push(entry);
-          await applyHistoryEntry(entry, "undo");
-        }
-
-        async function performRedo() {
-          const entry = redoStack.pop();
-          if (!entry) return;
-          undoStack.push(entry);
-          await applyHistoryEntry(entry, "redo");
-        }
-
-        document.addEventListener("keydown", (e) => {
-          if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
-          const key = e.key.toLowerCase();
-          if (key !== "z" && key !== "y") return;
-          const activeEl = document.activeElement;
-          if (
-            activeEl instanceof HTMLElement &&
-            (activeEl.matches('input:not([type="hidden"]), textarea') || activeEl.isContentEditable)
-          ) {
-            return;
-          }
-          e.preventDefault();
-          if ((key === "z" && e.shiftKey) || (key === "y" && !e.shiftKey)) {
-            performRedo();
-          } else if (key === "z" && !e.shiftKey) {
-            performUndo();
-          }
+            return false;
+          },
         });
+        historyController?.bindGlobalShortcuts();
+        const pushHistoryEntry = (entry) => historyController?.push(entry);
 
         async function updateLeadPipelineStatus(leadId, status, { persist = true, skipHistory = false } = {}) {
           const cleanStatus = STATUS_LABELS[status] ? status : "new";
@@ -4124,7 +4175,10 @@ function getPipelineStatusLabel(status?: string): string {
               });
               if (res.ok) {
                 const data = await res.json();
-                if (activeLead && activeLead.id === leadId) loadLeadActivityHistory(leadId);
+                if (activeLead && activeLead.id === leadId) {
+                  loadLeadActivityHistory(leadId);
+                  flashDrawerHeadSaved?.("Saved");
+                }
                 updateEmailStatsUI(data.stats);
               }
             } catch {}
@@ -4255,6 +4309,20 @@ function getPipelineStatusLabel(status?: string): string {
         });
 
         document.addEventListener("keydown", (e) => {
+          const activeEl = document.activeElement;
+          if (
+            e.key === "Escape" &&
+            (activeEl === searchInput || activeEl === activitySearchInput) &&
+            activeEl instanceof HTMLInputElement &&
+            activeEl.value.length > 0
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+            activeEl.value = "";
+            if (activeEl === searchInput) applyFilters();
+            else renderActivityHistoryList();
+            return;
+          }
           const openModal = Array.from(document.querySelectorAll(".adaptif-modal-backdrop")).find(
             (m) => m instanceof HTMLElement && !m.hidden
           );
@@ -4389,42 +4457,13 @@ function getPipelineStatusLabel(status?: string): string {
           }
         });
 
-        function updateBulkBar() {
-          const checked = rowCheckboxes.filter((cb) => cb.checked);
-          if (bulkCount) bulkCount.textContent = `${checked.length} selected`;
-          if (!bulkBar) return;
-          if (bulkBar._hideTimer) {
-            clearTimeout(bulkBar._hideTimer);
-            bulkBar._hideTimer = 0;
-          }
-          if (checked.length > 0) {
-            bulkBar.hidden = false;
-            void bulkBar.offsetWidth;
-            requestAnimationFrame(() => bulkBar.classList.add("is-open"));
-          } else {
-            bulkBar.classList.remove("is-open");
-            bulkBar._hideTimer = setTimeout(() => {
-              if (!bulkBar.classList.contains("is-open")) bulkBar.hidden = true;
-            }, 200);
-          }
-        }
-
-        document.getElementById("bulk-clear-btn")?.addEventListener("click", () => {
-          if (selectAllCheckbox) selectAllCheckbox.checked = false;
-          rowCheckboxes.forEach((cb) => { cb.checked = false; });
-          updateBulkBar();
-        });
-
-        selectAllCheckbox?.addEventListener("change", () => {
-          const checked = selectAllCheckbox.checked;
-          rowCheckboxes.forEach((cb) => {
-            const row = cb.closest(".leads-row");
-            if (row && !row.hidden) cb.checked = checked;
-          });
-          updateBulkBar();
-        });
-
-        rowCheckboxes.forEach((cb) => cb.addEventListener("change", updateBulkBar));
+        const updateBulkBar = initBulkSelection?.({
+          rowCheckboxes,
+          selectAllCheckbox,
+          bulkBar,
+          bulkCount,
+          clearBtn: document.getElementById("bulk-clear-btn"),
+        }) || (() => {});
 
         let outreachTemplates = Array.isArray(initialTemplates) ? initialTemplates : [];
         let activeLead = null;
@@ -5401,183 +5440,48 @@ function getPipelineStatusLabel(status?: string): string {
         let loadedActivityLogs = [];
         let activeActivityFilter = "all";
         const activitySearchInput = document.getElementById("drawer-activity-search");
+        const activitySearchClear = document.getElementById("drawer-activity-search-clear");
         const activityFiltersWrap = document.getElementById("drawer-activity-filters");
 
         function renderActivityHistoryList() {
-          const listEl = document.getElementById("drawer-activity-list");
-          const countEl = document.getElementById("drawer-activity-count");
-          if (!listEl) return;
-          if (activityFiltersWrap) {
-            activityFiltersWrap.classList.toggle("is-empty", loadedActivityLogs.length === 0);
-          }
-          const q = (activitySearchInput?.value || "").trim().toLowerCase();
-          const filtered = loadedActivityLogs.filter((log) => {
-            if (activeActivityFilter === "note") {
-              if (log.channel !== "note" && log.channel !== "call") return false;
-            } else if (activeActivityFilter !== "all" && log.channel !== activeActivityFilter) {
-              return false;
-            }
-            if (!q) return true;
-            const hay = `${log.channel} ${log.subject || ""} ${log.body || ""} ${log.status || ""}`.toLowerCase();
-            return hay.includes(q);
+          renderActivityHistory?.({
+            logs: loadedActivityLogs,
+            activeFilter: activeActivityFilter,
+            query: activitySearchInput?.value || "",
+            statusLabels: STATUS_LABELS,
+            listEl: document.getElementById("drawer-activity-list"),
+            countEl: document.getElementById("drawer-activity-count"),
+            filtersWrap: activityFiltersWrap,
+            clearBtn: activitySearchClear,
           });
-          if (countEl) {
-            countEl.textContent = loadedActivityLogs.length > 0 ? `${filtered.length} of ${loadedActivityLogs.length} events` : "";
-          }
-          if (filtered.length === 0) {
-            const msg = loadedActivityLogs.length === 0
-              ? "No outreach activity logged yet."
-              : "No activity matches your filter.";
-            listEl.innerHTML = `<div class="drawer-activity-empty-card">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" />
-                <polyline points="12 7 12 12 15 14" />
-              </svg>
-              <p class="drawer-activity-empty">${msg}</p>
-            </div>`;
-            return;
-          }
-          const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-          const chLabel = (ch) =>
-            ch === "whatsapp"
-              ? "WhatsApp"
-              : ch === "sms"
-              ? "SMS"
-              : ch === "status"
-              ? "Pipeline"
-              : ch === "call"
-              ? "Call Log"
-              : ch === "note"
-              ? "Note"
-              : "Email";
-          const fmtTime = (iso) =>
-            new Date(iso).toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            });
-
-          // Group consecutive similar activity items (matching Task Manager Activity stream)
-          const groups = [];
-          for (const log of filtered) {
-            const summary =
-              log.channel === "status"
-                ? `Marked as ${STATUS_LABELS[log.body] || log.body || log.status}`
-                : log.subject || log.body || "Sent message";
-            const groupKey = `${log.channel}::${summary}`;
-            const prev = groups[groups.length - 1];
-            if (prev && prev.groupKey === groupKey) {
-              prev.items.push({ log, summary });
-            } else {
-              groups.push({ groupKey, log, summary, items: [{ log, summary }] });
-            }
-          }
-
-          const chevronSvg = `<svg class="lead-act-group-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
-
-          listEl.innerHTML = groups
-            .map((grp) => {
-              const { log, summary, items } = grp;
-              const count = items.length;
-              const dt = fmtTime(log.createdAt);
-
-              if (log.channel === "status") {
-                const subItemsHtml =
-                  count > 1
-                    ? `<div class="lead-act-group-drawer">
-                        <div class="lead-act-group-drawer-inner">
-                          <div class="lead-act-group-list">
-                            ${items
-                              .map(
-                                (sub) => `<div class="lead-act-group-item">
-                                  <span>${esc(sub.summary)}</span>
-                                  <time class="lead-act-time">${esc(fmtTime(sub.log.createdAt))}</time>
-                                </div>`
-                              )
-                              .join("")}
-                          </div>
-                        </div>
-                      </div>`
-                    : "";
-
-                return `<div class="lead-act-event ${count > 1 ? "is-group" : ""}">
-                  <span class="lead-act-dot" aria-hidden="true"></span>
-                  <div class="lead-act-event-body">
-                    ${
-                      count > 1
-                        ? `<button type="button" class="lead-act-group-toggle" aria-expanded="false">
-                            <strong>Pipeline</strong> ${esc(summary)}
-                            <span class="lead-act-repeat">×${count} ${chevronSvg}</span>
-                          </button>`
-                        : `<span><strong>Pipeline</strong> ${esc(summary)}</span>`
-                    }
-                    <time class="lead-act-time">${esc(dt)}</time>
-                    ${subItemsHtml}
-                  </div>
-                </div>`;
-              }
-
-              const snippet =
-                log.subject && log.body
-                  ? `<p class="lead-act-snippet">${esc(log.body.slice(0, 140))}${log.body.length > 140 ? "..." : ""}</p>`
-                  : "";
-          const reuseBtn =
-            log.body && log.channel !== "note" && log.channel !== "call"
-              ? `<button type="button" class="drawer-activity-reuse-btn" data-reuse-log-id="${esc(log.id)}">Reuse</button>`
-              : "";
-          const tagClass =
-            log.channel === "call"
-              ? "adaptif-tag--green"
-              : log.channel === "note"
-              ? "adaptif-tag--muted"
-              : "adaptif-tag--cyan";
-              const repeatToggle =
-                count > 1
-                  ? `<button type="button" class="lead-act-group-toggle" aria-expanded="false"><span class="lead-act-repeat">×${count} ${chevronSvg}</span></button>`
-                  : "";
-              const subMsgsHtml =
-                count > 1
-                  ? `<div class="lead-act-group-drawer">
-                      <div class="lead-act-group-drawer-inner">
-                        <div class="lead-act-group-list">
-                          ${items
-                            .map(
-                              (sub) => `<div class="lead-act-group-item">
-                                <span>${esc(sub.summary)}</span>
-                                <time class="lead-act-time">${esc(fmtTime(sub.log.createdAt))}</time>
-                              </div>`
-                            )
-                            .join("")}
-                        </div>
-                      </div>
-                    </div>`
-                  : "";
-
-              return `<div class="lead-act-comment ${count > 1 ? "is-group" : ""}">
-                <div class="lead-act-comment-head">
-                  <div class="lead-act-comment-left">
-                    <span class="adaptif-tag ${tagClass}">${chLabel(log.channel)}</span>
-                    ${repeatToggle}
-                  </div>
-                  <div class="lead-act-comment-meta">
-                    ${reuseBtn}
-                    <time class="lead-act-time">${esc(dt)}</time>
-                  </div>
-                </div>
-                <div class="lead-act-comment-body">${esc(summary)}</div>
-                ${snippet}
-                ${subMsgsHtml}
-              </div>`;
-            })
-            .join("");
         }
+
+        activitySearchClear?.addEventListener("click", () => {
+          if (activitySearchInput instanceof HTMLInputElement) {
+            activitySearchInput.value = "";
+            activitySearchInput.focus();
+          }
+          renderActivityHistoryList();
+        });
 
         activitySearchInput?.addEventListener("input", renderActivityHistoryList);
         const activityNoteForm = document.getElementById("drawer-activity-note-form");
         const activityNoteInput = document.getElementById("drawer-activity-note-input");
         const activityNoteType = document.getElementById("drawer-activity-note-type");
         const activityNoteSubmit = document.getElementById("drawer-activity-note-submit");
+        function syncActivityNoteSubmitState() {
+          if (!(activityNoteSubmit instanceof HTMLButtonElement) || !(activityNoteInput instanceof HTMLTextAreaElement)) return;
+          if (activityNoteSubmit.textContent === "Saving...") return;
+          activityNoteSubmit.disabled = activityNoteInput.value.trim().length === 0;
+        }
+        syncActivityNoteSubmitState();
+        activityNoteInput?.addEventListener("input", syncActivityNoteSubmitState);
+        activityNoteInput?.addEventListener("keydown", (e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            e.preventDefault();
+            activityNoteForm?.requestSubmit();
+          }
+        });
         activityNoteForm?.addEventListener("submit", async (e) => {
           e.preventDefault();
           if (!activeLead || !(activityNoteInput instanceof HTMLTextAreaElement)) return;
@@ -5592,19 +5496,9 @@ function getPipelineStatusLabel(status?: string): string {
             activityNoteSubmit.textContent = "Saving...";
           }
           try {
-            const res = await fetch("/api/leads/outreach", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                action: "note",
-                leadId: activeLead.id,
-                noteType,
-                body,
-              }),
-            });
-            const data = await res.json();
-            if (data.ok && data.log) {
-              loadedActivityLogs = [data.log, ...loadedActivityLogs];
+            const createdLog = await submitLeadActivityNote?.(activeLead.id, noteType, body);
+            if (createdLog) {
+              loadedActivityLogs = [createdLog, ...loadedActivityLogs];
               activityNoteInput.value = "";
               renderActivityHistoryList();
             }
@@ -5612,8 +5506,8 @@ function getPipelineStatusLabel(status?: string): string {
             // keep input text if failed
           } finally {
             if (activityNoteSubmit instanceof HTMLButtonElement) {
-              activityNoteSubmit.disabled = false;
               activityNoteSubmit.textContent = "Save Log";
+              syncActivityNoteSubmitState();
             }
           }
         });
@@ -6389,175 +6283,25 @@ function getPipelineStatusLabel(status?: string): string {
           }
         });
 
-        const scanSiteBtn = document.getElementById("drawer-btn-scan-site");
-        scanSiteBtn?.addEventListener("click", async () => {
-          if (!activeLead || scanSiteBtn.disabled) return;
-          const scanLabel = scanSiteBtn.querySelector(".scan-site-btn-label");
-          scanSiteBtn.disabled = true;
-          scanSiteBtn.classList.add("is-scanning");
-          if (scanLabel) scanLabel.textContent = "Scanning...";
-          try {
-            const res = await fetch("/api/leads/scan", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ leadId: activeLead.id }),
-            });
-            const data = await res.json();
-            if (res.ok && data?.ok && data?.lead) {
-              const idx = leadsData.findIndex((l) => l.id === data.lead.id);
-              if (idx >= 0) leadsData[idx] = data.lead;
-              syncLeadRowInTable(data.lead);
-              openLeadDrawer(data.lead, "outreach", activeChannel);
-              applyFilters(false);
-              const labelAfter = document.querySelector("#drawer-btn-scan-site .scan-site-btn-label");
-              if (labelAfter) {
-                labelAfter.textContent = "Scanned";
-                setTimeout(() => {
-                  if (labelAfter.textContent === "Scanned") labelAfter.textContent = "Scan Site";
-                }, 2200);
-              }
-            } else {
-              if (scanLabel) scanLabel.textContent = "Scan failed";
-              setTimeout(() => {
-                if (scanLabel) scanLabel.textContent = "Scan Site";
-              }, 2200);
-            }
-          } catch {
-            if (scanLabel) scanLabel.textContent = "Scan failed";
-            setTimeout(() => {
-              if (scanLabel) scanLabel.textContent = "Scan Site";
-            }, 2200);
-          } finally {
-            scanSiteBtn.disabled = false;
-            scanSiteBtn.classList.remove("is-scanning");
-          }
+        initScrapeAndScanController?.({
+          leadsData,
+          rowCheckboxes,
+          getActiveLead: () => activeLead,
+          getActiveChannel: () => activeChannel,
+          syncLeadRowInTable,
+          openLeadDrawer,
+          applyFilters,
         });
 
-        function markLeadsKlaviyoSyncedUI(syncedIds, syncedAt) {
-          if (!Array.isArray(syncedIds) || !syncedIds.length) return;
-          const ts = syncedAt || new Date().toISOString();
-          syncedIds.forEach((id) => {
-            const leadObj = leadsData.find((l) => l.id === id);
-            if (leadObj) leadObj.klaviyoSyncedAt = ts;
-            const badge = document.querySelector(`[data-klaviyo-badge="${CSS.escape(id)}"]`);
-            if (badge) {
-              badge.hidden = false;
-              badge.setAttribute("title", `Synced to Klaviyo on ${new Date(ts).toLocaleString()}`);
-            }
-            const emptyEl = document.querySelector(`[data-sync-empty="${CSS.escape(id)}"]`);
-            if (emptyEl) emptyEl.hidden = true;
-            const row = document.querySelector(`#people-tbody .leads-row[data-lead-id="${CSS.escape(id)}"]`);
-            if (row) row.setAttribute("data-klaviyo-synced", "1");
-          });
-        }
-
-        const klaviyoSyncModal = document.getElementById("klaviyo-sync-modal-backdrop");
-        const klaviyoSyncModalDesc = document.getElementById("klaviyo-sync-modal-desc");
-        const klaviyoSyncListDd = document.getElementById("klaviyo-sync-list-dropdown");
-        const klaviyoSyncListInput = document.getElementById("klaviyo-sync-list-input");
-        const klaviyoSyncModalStatus = document.getElementById("klaviyo-sync-modal-status");
-        const confirmKlaviyoSyncBtn = document.getElementById("confirm-klaviyo-sync-btn");
-        let pendingKlaviyoSyncLeadIds = [];
-        let pendingKlaviyoSyncSource = "bulk";
-
-        function populateKlaviyoSyncModalLists(lists, selectedId) {
-          const menu = klaviyoSyncListDd?.querySelector(".outreach-dropdown-menu");
-          if (menu) {
-            menu.innerHTML = [
-              `<button type="button" class="outreach-dropdown-option" data-setting-val="" role="option">Profile only (No list)</button>`,
-              ...(lists || []).map(
-                (l) =>
-                  `<button type="button" class="outreach-dropdown-option" data-setting-val="${String(l.id).replace(/"/g, "&quot;")}" role="option">${String(l.name).replace(/</g, "&lt;")}</button>`
-              ),
-            ].join("");
-          }
-          if (klaviyoSyncListInput) {
-            klaviyoSyncListInput.value = selectedId || "";
-            syncSettingsDropdown(klaviyoSyncListInput);
-          }
-        }
-
-        function openKlaviyoSyncModal(leadIds, source) {
-          if (!leadIds?.length || !klaviyoSyncModal) return;
-          pendingKlaviyoSyncLeadIds = leadIds;
-          pendingKlaviyoSyncSource = source;
-          if (klaviyoSyncModalDesc) {
-            klaviyoSyncModalDesc.textContent =
-              leadIds.length === 1
-                ? "Choose which Klaviyo list will receive this lead."
-                : `Choose which Klaviyo list will receive these ${leadIds.length} selected leads.`;
-          }
-          if (klaviyoSyncModalStatus) {
-            klaviyoSyncModalStatus.hidden = true;
-            klaviyoSyncModalStatus.textContent = "";
-          }
-          const defaultListId =
-            document.getElementById("setting-klaviyo-list")?.value ||
-            initialSettings?.klaviyoSync?.listId ||
-            initialKlaviyo?.listId ||
-            "";
-          populateKlaviyoSyncModalLists(initialKlaviyo?.cachedLists || [], defaultListId);
-          klaviyoSyncModal.hidden = false;
-        }
-
-        confirmKlaviyoSyncBtn?.addEventListener("click", async () => {
-          if (!pendingKlaviyoSyncLeadIds.length || confirmKlaviyoSyncBtn.disabled) return;
-          const targetListId = klaviyoSyncListInput?.value || "";
-          const listLabel =
-            klaviyoSyncListDd?.querySelector(".outreach-dropdown-label")?.textContent?.trim() || "Profile only";
-          confirmKlaviyoSyncBtn.disabled = true;
-          confirmKlaviyoSyncBtn.textContent = `Syncing ${pendingKlaviyoSyncLeadIds.length}...`;
-          if (klaviyoSyncModalStatus) klaviyoSyncModalStatus.hidden = true;
-
-          try {
-            const res = await fetch("/api/leads/klaviyo-sync", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ leadIds: pendingKlaviyoSyncLeadIds, listId: targetListId }),
-            });
-            const data = await res.json();
-            if (res.ok && data?.ok && (data.synced > 0 || pendingKlaviyoSyncSource === "bulk")) {
-              markLeadsKlaviyoSyncedUI(data.syncedIds || pendingKlaviyoSyncLeadIds, data.syncedAt);
-              if (pendingKlaviyoSyncSource === "drawer") {
-                const feedback = document.getElementById("drawer-klaviyo-feedback");
-                const label = document.getElementById("drawer-btn-klaviyo")?.querySelector(".drawer-klaviyo-label");
-                if (label) label.textContent = "Synced";
-                if (feedback) {
-                  const dt = new Date(data.syncedAt || Date.now()).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  });
-                  feedback.textContent = `Synced to ${listLabel} · ${dt}`;
-                  feedback.hidden = false;
-                }
-                setTimeout(() => {
-                  if (label && label.textContent === "Synced") label.textContent = "Sync to Klaviyo";
-                }, 2600);
-              } else if (bulkKlaviyoBtn) {
-                bulkKlaviyoBtn.textContent = `Synced ${data.synced || 0}`;
-                setTimeout(() => {
-                  bulkKlaviyoBtn.textContent = "Sync to Klaviyo";
-                }, 2600);
-              }
-              klaviyoSyncModal.hidden = true;
-            } else {
-              if (klaviyoSyncModalStatus) {
-                klaviyoSyncModalStatus.textContent = data?.error || "Skipped (missing valid email or API Key)";
-                klaviyoSyncModalStatus.hidden = false;
-              }
-            }
-          } catch {
-            if (klaviyoSyncModalStatus) {
-              klaviyoSyncModalStatus.textContent = "Network error syncing to Klaviyo";
-              klaviyoSyncModalStatus.hidden = false;
-            }
-          } finally {
-            confirmKlaviyoSyncBtn.disabled = false;
-            confirmKlaviyoSyncBtn.textContent = "Sync Now";
-          }
+        const klaviyoSyncCtrl = initKlaviyoSyncController?.({
+          leadsData,
+          initialSettings,
+          initialKlaviyo,
+          syncSettingsDropdown: (inp) => {
+            if (typeof syncSettingsDropdown === "function") syncSettingsDropdown(inp);
+          },
         });
+        const markLeadsKlaviyoSyncedUI = (ids, at) => klaviyoSyncCtrl?.markSyncedUI(ids, at);
 
         const bulkKlaviyoBtn = document.getElementById("bulk-klaviyo-btn");
         bulkKlaviyoBtn?.addEventListener("click", () => {
@@ -6566,141 +6310,33 @@ function getPipelineStatusLabel(status?: string): string {
             .map((cb) => cb.value)
             .filter(Boolean);
           if (!selectedIds.length) return;
-          openKlaviyoSyncModal(selectedIds, "bulk");
+          klaviyoSyncCtrl?.openModal(selectedIds, "bulk");
         });
 
         const drawerKlaviyoBtn = document.getElementById("drawer-btn-klaviyo");
         drawerKlaviyoBtn?.addEventListener("click", () => {
           if (!activeLead) return;
-          openKlaviyoSyncModal([activeLead.id], "drawer");
+          klaviyoSyncCtrl?.openModal([activeLead.id], "drawer");
         });
 
         // ─── ClickUp Sync (Test Space + Bidirectional Pipeline) ───
-        function markLeadsClickUpSyncedUI(items) {
-          (items || []).forEach((item) => {
-            const id = item.leadId;
-            const leadObj = leadsData.find((l) => l.id === id);
-            if (leadObj) {
-              leadObj.clickupTaskId = item.taskId;
-              leadObj.clickupTaskUrl = item.taskUrl;
-              leadObj.clickupListId = item.listId;
-              leadObj.clickupListName = item.listName;
-              leadObj.clickupSyncedAt = item.syncedAt;
-            }
-            const badge = document.querySelector(`[data-clickup-badge="${CSS.escape(id)}"]`);
-            if (badge) {
-              badge.hidden = false;
-              badge.setAttribute("href", item.taskUrl || "#");
-              badge.setAttribute("title", `Synced to ClickUp (${item.listName || "[Test] Adaptif Lab - Sales"})`);
-            }
-            const emptyEl = document.querySelector(`[data-sync-empty="${CSS.escape(id)}"]`);
-            if (emptyEl) emptyEl.hidden = true;
-            const row = document.querySelector(`.leads-row[data-lead-id="${CSS.escape(id)}"]`);
-            if (row) row.setAttribute("data-clickup-synced", "1");
-          });
-        }
-
-        const clickupSyncModal = document.getElementById("clickup-sync-modal-backdrop");
-        const clickupSyncModalDesc = document.getElementById("clickup-sync-modal-desc");
-        const clickupSyncListDd = document.getElementById("clickup-sync-list-dropdown");
-        const clickupSyncListInput = document.getElementById("clickup-sync-list-input");
-        const clickupSyncModalStatus = document.getElementById("clickup-sync-modal-status");
-        const confirmClickUpSyncBtn = document.getElementById("confirm-clickup-sync-btn");
-        let pendingClickUpLeadIds = [];
-        let pendingClickUpSource = "bulk";
-
-        function populateClickUpSyncModalLists(lists, selectedId) {
-          const menu = clickupSyncListDd?.querySelector(".outreach-dropdown-menu");
-          if (menu && Array.isArray(lists) && lists.length) {
-            menu.innerHTML = lists
-              .map((l) => {
-                const label = l.folderName ? `${l.folderName} / ${l.name}` : l.name;
-                return `<button type="button" class="outreach-dropdown-option" data-setting-val="${String(l.id).replace(/"/g, "&quot;")}" role="option">${String(label).replace(/</g, "&lt;")}</button>`;
-              })
-              .join("");
-          }
-          if (clickupSyncListInput) {
-            clickupSyncListInput.value = selectedId || lists?.[0]?.id || "";
-            syncSettingsDropdown(clickupSyncListInput);
-          }
-        }
-
-        function openClickUpSyncModal(leadIds, source) {
-          if (!leadIds?.length || !clickupSyncModal) return;
-          pendingClickUpLeadIds = leadIds;
-          pendingClickUpSource = source;
-          if (clickupSyncModalDesc) {
-            clickupSyncModalDesc.textContent =
-              leadIds.length === 1
-                ? "Choose which list in [Test] Adaptif Lab - Sales will receive this lead."
-                : `Choose which list in [Test] Adaptif Lab - Sales will receive these ${leadIds.length} selected leads.`;
-          }
-          if (clickupSyncModalStatus) {
-            clickupSyncModalStatus.hidden = true;
-            clickupSyncModalStatus.textContent = "";
-          }
-          const singleLead = leadIds.length === 1 ? leadsData.find((l) => l.id === leadIds[0]) : null;
-          const defaultListId =
-            singleLead?.clickupListId ||
-            initialClickUp?.defaultListId ||
-            initialClickUp?.cachedLists?.[0]?.id ||
-            "";
-          populateClickUpSyncModalLists(initialClickUp?.cachedLists || [], defaultListId);
-          clickupSyncModal.hidden = false;
-        }
-
-        confirmClickUpSyncBtn?.addEventListener("click", async () => {
-          if (!pendingClickUpLeadIds.length || confirmClickUpSyncBtn.disabled) return;
-          const targetListId = clickupSyncListInput?.value || "";
-          confirmClickUpSyncBtn.disabled = true;
-          confirmClickUpSyncBtn.textContent = `Syncing ${pendingClickUpLeadIds.length}...`;
-          if (clickupSyncModalStatus) clickupSyncModalStatus.hidden = true;
-
-          try {
-            const res = await fetch("/api/leads/clickup-sync", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ leadIds: pendingClickUpLeadIds, listId: targetListId }),
-            });
-            const data = await res.json();
-            if (res.ok && data?.ok && data.synced > 0) {
-              markLeadsClickUpSyncedUI(data.syncedItems || []);
-              if (pendingClickUpSource === "drawer" && data.syncedItems?.[0]) {
-                const item = data.syncedItems[0];
-                const tooltip = document.getElementById("drawer-clickup-tooltip");
-                const label = document.getElementById("drawer-btn-clickup")?.querySelector(".drawer-clickup-label");
-                const openBtn = document.getElementById("drawer-btn-clickup-open");
-                if (label) label.textContent = "Update in ClickUp";
-                if (tooltip) {
-                  tooltip.textContent = `In ClickUp · ${item.listName || "[Test] Adaptif Lab - Sales"}`;
-                }
-                if (openBtn && item.taskUrl) {
-                  openBtn.href = item.taskUrl;
-                  openBtn.hidden = false;
-                }
-              } else if (bulkClickUpBtn) {
-                bulkClickUpBtn.textContent = `Synced ${data.synced}`;
-                setTimeout(() => {
-                  bulkClickUpBtn.textContent = "Sync to ClickUp";
-                }, 2600);
-              }
-              clickupSyncModal.hidden = true;
+        const clickUpSyncCtrl = initClickUpSyncController?.({
+          leadsData,
+          initialClickUp,
+          syncSettingsDropdown: (inp) => {
+            if (typeof syncSettingsDropdown === "function") syncSettingsDropdown(inp);
+          },
+          onPullStatusUpdate: (leadId, status) => {
+            if (typeof updateLeadPipelineStatus === "function") {
+              updateLeadPipelineStatus(leadId, status, { persist: false });
             } else {
-              if (clickupSyncModalStatus) {
-                clickupSyncModalStatus.textContent = data?.error || data?.errors?.[0] || "Failed to sync to ClickUp";
-                clickupSyncModalStatus.hidden = false;
-              }
+              const leadObj = leadsData.find((l) => l.id === leadId);
+              if (leadObj) leadObj.outreachStatus = status;
             }
-          } catch {
-            if (clickupSyncModalStatus) {
-              clickupSyncModalStatus.textContent = "Network error syncing to ClickUp";
-              clickupSyncModalStatus.hidden = false;
-            }
-          } finally {
-            confirmClickUpSyncBtn.disabled = false;
-            confirmClickUpSyncBtn.textContent = "Sync Now";
-          }
+          },
         });
+        const markLeadsClickUpSyncedUI = (items) => clickUpSyncCtrl?.markSyncedUI(items);
+        const pullClickUpPipelineUpdates = () => clickUpSyncCtrl?.pullPipelineUpdates();
 
         const bulkClickUpBtn = document.getElementById("bulk-clickup-btn");
         bulkClickUpBtn?.addEventListener("click", () => {
@@ -6709,67 +6345,28 @@ function getPipelineStatusLabel(status?: string): string {
             .map((cb) => cb.value)
             .filter(Boolean);
           if (!selectedIds.length) return;
-          openClickUpSyncModal(selectedIds, "bulk");
+          clickUpSyncCtrl?.openModal(selectedIds, "bulk");
         });
 
         const drawerClickUpBtn = document.getElementById("drawer-btn-clickup");
         drawerClickUpBtn?.addEventListener("click", () => {
           if (!activeLead) return;
-          openClickUpSyncModal([activeLead.id], "drawer");
+          clickUpSyncCtrl?.openModal([activeLead.id], "drawer");
         });
-
-        async function pullClickUpPipelineUpdates() {
-          try {
-            const res = await fetch("/api/leads/clickup-sync", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ action: "pull" }),
-            });
-            const data = await res.json();
-            if (res.ok && data?.ok && Array.isArray(data.updates) && data.updates.length > 0) {
-              data.updates.forEach((u) => {
-                if (typeof updateLeadPipelineStatus === "function") {
-                  updateLeadPipelineStatus(u.leadId, u.status, { persist: false });
-                } else {
-                  const leadObj = leadsData.find((l) => l.id === u.leadId);
-                  if (leadObj) leadObj.outreachStatus = u.status;
-                }
-              });
-            }
-            return data;
-          } catch {
-            return null;
-          }
-        }
 
         // ─── Lead Lists, Export List CSV, Better Filters, Edit & Delete ───
         window.__leadLists = Array.isArray(initialLeadLists) ? [...initialLeadLists] : [];
-
-        function refreshLeadListsUI() {
-          const lists = window.__leadLists || [];
-          const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-          const menu = document.getElementById("smart-list-menu");
-          const currentVal = document.getElementById("filter-list-id")?.value || "all";
-          if (menu) {
-            menu.innerHTML = [
-              `<button type="button" class="outreach-dropdown-option ${currentVal === "all" ? "is-selected" : ""}" data-smart-filter="list" data-val="all" role="option">All Leads</button>`,
-              ...lists.map(
-                (l) => `<button type="button" class="outreach-dropdown-option ${currentVal === l.id ? "is-selected" : ""}" data-smart-filter="list" data-val="${esc(l.id)}" role="option">${esc(l.name)} (${(l.leadIds || []).length})</button>`
-              ),
-              `<button type="button" class="outreach-dropdown-option smart-filter-create-opt" data-create-list-trigger role="option">+ New List...</button>`,
-            ].join("");
+        const leadListsCtrl = initLeadListsController?.(
+          () => window.__leadLists || [],
+          (next) => { window.__leadLists = next; },
+          {
+            openDeleteConfirm: (opts) => openDeleteConfirmModal(opts),
+            onListDeleted: () => applyFilters(true),
+            onSaveFilters: () => saveSmartFiltersState(),
           }
-          const menuListEl = document.getElementById("add-to-list-menu");
-          if (menuListEl) {
-            const curAddVal = document.getElementById("add-to-list-select")?.value || "";
-            menuListEl.innerHTML = [
-              `<button type="button" class="outreach-dropdown-option ${curAddVal === "" ? "is-selected" : ""}" data-custom-select-for="add-to-list-select" data-val="" role="option">Create a new list below...</button>`,
-              ...lists.map(
-                (l) => `<button type="button" class="outreach-dropdown-option ${curAddVal === l.id ? "is-selected" : ""}" data-custom-select-for="add-to-list-select" data-val="${esc(l.id)}" role="option">${esc(l.name)} (${(l.leadIds || []).length})</button>`
-              ),
-            ].join("");
-          }
-        }
+        );
+        const refreshLeadListsUI = () => leadListsCtrl?.refresh();
+        const openAddToListModal = (ids) => leadListsCtrl?.openAddToListModal(ids);
 
         function setupInlineCopyBtn(btnId, inputId) {
           const btn = document.getElementById(btnId);
@@ -6812,9 +6409,10 @@ function getPipelineStatusLabel(status?: string): string {
         }
 
         let sheetAccAnimTimer = 0;
-        function setSheetAccordionItem(item, open) {
+        function setSheetAccordionItem(item, open, { cascade = true } = {}) {
           if (!item) return;
           item.classList.add("is-acc-animating");
+          item.classList.toggle("is-cascade-open", Boolean(open && cascade));
           item.setAttribute("data-acc-open", open ? "true" : "false");
           const trig = item.querySelector(".sheet-acc-trigger");
           if (trig) trig.setAttribute("aria-expanded", String(open));
@@ -6835,44 +6433,16 @@ function getPipelineStatusLabel(status?: string): string {
           const item = trig.closest(".sheet-acc-item");
           if (!item) return;
           const willOpen = item.getAttribute("data-acc-open") === "false";
-          setSheetAccordionItem(item, willOpen);
+          setSheetAccordionItem(item, willOpen, { cascade: true });
           syncSheetToggleAllBtn();
         });
 
         sheetToggleAllBtn?.addEventListener("click", () => {
           const items = Array.from(document.querySelectorAll("#drawer-tab-sheet .sheet-acc-item"));
           const anyOpen = items.some((it) => it.getAttribute("data-acc-open") !== "false");
-          items.forEach((it) => setSheetAccordionItem(it, !anyOpen));
+          items.forEach((it) => setSheetAccordionItem(it, !anyOpen, { cascade: false }));
           syncSheetToggleAllBtn(true);
         });
-
-        function exportLeadsArrayToCsv(leadsArr, filenamePrefix) {
-          if (!leadsArr.length) return;
-          const headers = [
-            "Name", "Role", "Company", "Domain", "Adaptif Fit", "Email", "Email Status",
-            "Phone", "Location", "Size", "Pipeline", "Source", "Signals", "LinkedIn",
-            "Notes", "ClickUp URL",
-          ];
-          const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-          const rows = [
-            headers.map(csvCell).join(","),
-            ...leadsArr.map((l) => [
-              l.name, l.role, l.company, l.domain, l.fitScore, l.email, l.emailStatus,
-              l.phone || "", l.location, l.employees, l.outreachStatus || "new",
-              l.source, (l.reasons || []).join("; "), l.linkedinUrl,
-              l.webSignalNote || "", l.clickupTaskUrl || "",
-            ].map(csvCell).join(",")),
-          ];
-          const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `${filenamePrefix}-${new Date().toISOString().slice(0, 10)}.csv`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          URL.revokeObjectURL(url);
-        }
 
         // Smart Filter Bar dropdown interactions
         function closeSmartFilterMenus(exceptMenu = null) {
@@ -7041,131 +6611,25 @@ function getPipelineStatusLabel(status?: string): string {
           deleteConfirmController?.open(opts);
         }
 
-        const deleteActiveListBtn = document.getElementById("delete-active-list-btn");
-        deleteActiveListBtn?.addEventListener("click", () => {
-          const activeListId = document.getElementById("filter-list-id")?.value || "all";
-          if (activeListId === "all") return;
-          const activeListObj = (window.__leadLists || []).find((l) => l.id === activeListId);
-          openDeleteConfirmModal({
-            title: "Delete Database List?",
-            description: `Are you sure you want to delete the list "${activeListObj?.name || "this list"}"? The leads inside will stay in your database, only the list grouping will be removed.`,
-            onConfirm: async () => {
-              const res = await fetch("/api/leads/lists", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action: "delete", listId: activeListId }),
-              });
-              const data = await res.json();
-              if (res.ok && data?.ok) {
-                window.__leadLists = data.lists || [];
-                const listInput = document.getElementById("filter-list-id");
-                if (listInput instanceof HTMLInputElement) listInput.value = "all";
-                const listLbl = document.getElementById("smart-list-label");
-                if (listLbl) listLbl.textContent = "List: All Leads";
-                refreshLeadListsUI();
-                applyFilters(true);
-              }
-            },
-          });
-        });
-
-        // Add to List Modal
-        const addToListModal = document.getElementById("add-to-list-modal-backdrop");
-        const addToListSelect = document.getElementById("add-to-list-select");
-        const newListNameInput = document.getElementById("new-list-name-input");
-        const addToListStatus = document.getElementById("add-to-list-modal-status");
-        const confirmAddToListBtn = document.getElementById("confirm-add-to-list-btn");
-        let pendingListLeadIds = [];
-
-        function openAddToListModal(leadIds) {
-          pendingListLeadIds = leadIds || [];
-          if (!addToListModal) return;
-          const desc = document.getElementById("add-to-list-modal-desc");
-          if (desc) {
-            desc.textContent = pendingListLeadIds.length > 0
-              ? `Save ${pendingListLeadIds.length} selected lead(s) into a database list.`
-              : "Create a new lead list inside your database.";
-          }
-          if (addToListStatus) addToListStatus.hidden = true;
-          if (newListNameInput instanceof HTMLInputElement) newListNameInput.value = "";
-          refreshLeadListsUI();
-          addToListModal.hidden = false;
-        }
-
         document.getElementById("bulk-add-list-btn")?.addEventListener("click", () => {
           const selectedIds = rowCheckboxes.filter((cb) => cb.checked).map((cb) => cb.value).filter(Boolean);
           if (!selectedIds.length) return;
           openAddToListModal(selectedIds);
         });
 
-        confirmAddToListBtn?.addEventListener("click", async () => {
-          const existingId = addToListSelect instanceof HTMLInputElement ? addToListSelect.value : "";
-          const newName = newListNameInput instanceof HTMLInputElement ? newListNameInput.value.trim() : "";
-          if (!existingId && !newName) {
-            if (addToListStatus) {
-              addToListStatus.textContent = "Select an existing list or enter a new list name.";
-              addToListStatus.hidden = false;
-            }
-            return;
-          }
-          confirmAddToListBtn.disabled = true;
-          confirmAddToListBtn.textContent = "Saving...";
-          try {
-            const payload = newName
-              ? { action: "create", name: newName, leadIds: pendingListLeadIds }
-              : { action: "add-leads", listId: existingId, leadIds: pendingListLeadIds };
-            const res = await fetch("/api/leads/lists", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(payload),
-            });
-            const data = await res.json();
-            if (res.ok && data?.ok) {
-              window.__leadLists = data.lists || [];
-              refreshLeadListsUI();
-              addToListModal.hidden = true;
-            } else if (addToListStatus) {
-              addToListStatus.textContent = data?.error || "Could not save list.";
-              addToListStatus.hidden = false;
-            }
-          } catch {
-            if (addToListStatus) {
-              addToListStatus.textContent = "Network error saving list.";
-              addToListStatus.hidden = false;
-            }
-          } finally {
-            confirmAddToListBtn.disabled = false;
-            confirmAddToListBtn.textContent = "Save to List";
-          }
-        });
-
         // Delete Leads (Bulk + Drawer, 2-click inline confirmation)
         async function executeDeleteLeads(leadIds) {
-          if (!leadIds.length) return false;
-          const res = await fetch("/api/leads/manage", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "delete", leadIds }),
-          });
-          const data = await res.json();
-          if (res.ok && data?.ok) {
-            const delSet = new Set(leadIds);
-            for (let i = leadsData.length - 1; i >= 0; i--) {
-              if (delSet.has(leadsData[i].id)) leadsData.splice(i, 1);
-            }
-            leadIds.forEach((id) => {
-              document.querySelector(`#people-tbody .leads-row[data-lead-id="${CSS.escape(id)}"]`)?.remove();
-            });
-            (window.__leadLists || []).forEach((lst) => {
-              lst.leadIds = (lst.leadIds || []).filter((id) => !delSet.has(id));
-            });
-            refreshLeadListsUI();
-            if (selectAllCheckbox) selectAllCheckbox.checked = false;
-            updateBulkBar();
-            applyFilters(false);
-            return true;
-          }
-          return false;
+          return Boolean(
+            await executeDeleteLeadsHelper?.(leadIds, {
+              leadsData,
+              rowCheckboxes,
+              selectAllCheckbox,
+              getLeadLists: () => window.__leadLists || [],
+              refreshLeadListsUI,
+              updateBulkBar,
+              applyFilters,
+            })
+          );
         }
 
         const bulkDeleteBtn = document.getElementById("bulk-delete-btn");
@@ -7183,6 +6647,23 @@ function getPipelineStatusLabel(status?: string): string {
 
         const drawerDeleteLeadBtn = document.getElementById("drawer-delete-lead-btn");
         const drawerManageFeedback = document.getElementById("drawer-manage-feedback");
+        const drawerHeadSaved = document.getElementById("drawer-head-saved");
+        function flashDrawerHeadSaved(text = "Saved", { isError = false, autoHideMs = 1800 } = {}) {
+          if (!drawerHeadSaved) return;
+          if (drawerHeadSaved._hideTimer) {
+            clearTimeout(drawerHeadSaved._hideTimer);
+            drawerHeadSaved._hideTimer = null;
+          }
+          const txtEl = drawerHeadSaved.querySelector(".drawer-head-saved-text");
+          if (txtEl) txtEl.textContent = text;
+          drawerHeadSaved.classList.toggle("is-error", isError);
+          drawerHeadSaved.classList.add("is-visible");
+          if (autoHideMs > 0) {
+            drawerHeadSaved._hideTimer = setTimeout(() => {
+              drawerHeadSaved.classList.remove("is-visible");
+            }, autoHideMs);
+          }
+        }
         const drawerMetaGrid = document.getElementById("drawer-meta-grid");
         const inlineEmailStatusDropdown = document.getElementById("inline-email-status-dropdown");
         const inlineEmailStatusTrigger = document.getElementById("inline-email-status-trigger");
@@ -7270,6 +6751,7 @@ function getPipelineStatusLabel(status?: string): string {
             drawerManageFeedback.classList.remove("is-error");
             drawerManageFeedback.classList.add("is-visible");
           }
+          flashDrawerHeadSaved("Saving...", { autoHideMs: 0 });
           try {
             const res = await fetch("/api/leads/manage", {
               method: "POST",
@@ -7300,6 +6782,7 @@ function getPipelineStatusLabel(status?: string): string {
                   drawerManageFeedback.classList.remove("is-visible");
                 }, 1800);
               }
+              flashDrawerHeadSaved("Saved");
             }
           } catch {
             if (drawerManageFeedback) {
@@ -7309,6 +6792,7 @@ function getPipelineStatusLabel(status?: string): string {
                 drawerManageFeedback.classList.remove("is-visible");
               }, 2400);
             }
+            flashDrawerHeadSaved("Error saving", { isError: true, autoHideMs: 2400 });
           }
         }
 
@@ -7615,46 +7099,6 @@ function getPipelineStatusLabel(status?: string): string {
         attachSmartCellPopover("companies-table-wrap");
         document.addEventListener("scroll", hideSmartPopover, true);
         document.addEventListener("mousedown", hideSmartPopover);
-
-        const bulkScanBtn = document.getElementById("bulk-scan-btn");
-        bulkScanBtn?.addEventListener("click", async () => {
-          const selectedIds = rowCheckboxes
-            .filter((cb) => cb.checked)
-            .map((cb) => cb.value)
-            .filter(Boolean);
-          if (!selectedIds.length || bulkScanBtn.disabled) return;
-          bulkScanBtn.disabled = true;
-          let scannedCount = 0;
-          try {
-            for (let i = 0; i < selectedIds.length; i++) {
-              bulkScanBtn.textContent = `Scanning ${i + 1}/${selectedIds.length}...`;
-              try {
-                const res = await fetch("/api/leads/scan", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ leadId: selectedIds[i] }),
-                });
-                const data = await res.json();
-                if (res.ok && data?.ok && data?.lead) {
-                  const idx = leadsData.findIndex((l) => l.id === data.lead.id);
-                  if (idx >= 0) leadsData[idx] = data.lead;
-                  syncLeadRowInTable(data.lead);
-                  if (activeLead && activeLead.id === data.lead.id) {
-                    openLeadDrawer(data.lead, "outreach", activeChannel);
-                  }
-                  scannedCount += 1;
-                }
-              } catch {}
-            }
-            applyFilters(false);
-            bulkScanBtn.textContent = `Scanned ${scannedCount}`;
-            setTimeout(() => {
-              bulkScanBtn.textContent = "Scan Selected";
-            }, 2400);
-          } finally {
-            bulkScanBtn.disabled = false;
-          }
-        });
 
         drawerBackdrop?.addEventListener("click", (e) => {
           if (e.target === drawerBackdrop) closeDrawer();
@@ -8630,137 +8074,7 @@ function getPipelineStatusLabel(status?: string): string {
           }
         });
 
-        let selectedCsvFile = null;
-        document.getElementById("csv-file-input")?.addEventListener("change", (e) => {
-          const file = e.target.files?.[0];
-          selectedCsvFile = file || null;
-          const label = document.getElementById("csv-file-name");
-          if (file && label) label.textContent = `Selected: ${file.name}`;
-        });
-
-        function parseCsvText(text) {
-          const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-          if (lines.length < 2) return [];
-          const splitRow = (line) => {
-            const out = [];
-            let cur = "";
-            let inQuotes = false;
-            for (let i = 0; i < line.length; i++) {
-              const ch = line[i];
-              if (ch === '"') {
-                inQuotes = !inQuotes;
-              } else if (ch === "," && !inQuotes) {
-                out.push(cur.trim());
-                cur = "";
-              } else {
-                cur += ch;
-              }
-            }
-            out.push(cur.trim());
-            return out;
-          };
-          const headers = splitRow(lines[0]).map((h) => h.toLowerCase());
-          const idx = (names) => headers.findIndex((h) => names.some((n) => h.includes(n)));
-          const nameI = idx(["name", "full name", "contact"]);
-          const roleI = idx(["role", "title", "position"]);
-          const companyI = idx(["company", "organization", "account"]);
-          const domainI = idx(["domain", "website", "url"]);
-          const emailI = idx(["email", "mail"]);
-          const phoneI = idx(["phone", "whatsapp", "mobile"]);
-          const locI = idx(["location", "city", "country"]);
-          const sizeI = idx(["size", "employees", "headcount"]);
-
-          return lines.slice(1).map((line) => {
-            const cols = splitRow(line);
-            return {
-              name: nameI >= 0 ? cols[nameI] || "" : cols[0] || "",
-              role: roleI >= 0 ? cols[roleI] || "" : "",
-              company: companyI >= 0 ? cols[companyI] || "" : cols[1] || "",
-              domain: domainI >= 0 ? cols[domainI] || "" : "",
-              email: emailI >= 0 ? cols[emailI] || "" : "",
-              phone: phoneI >= 0 ? cols[phoneI] || "" : "",
-              location: locI >= 0 ? cols[locI] || "" : "",
-              employees: sizeI >= 0 ? Number(cols[sizeI]) || 20 : 20,
-            };
-          });
-        }
-
-        document.getElementById("queue-csv-import-btn")?.addEventListener("click", async (e) => {
-          const btn = e.currentTarget;
-          const statusEl = document.getElementById("csv-import-status");
-          if (!selectedCsvFile) {
-            if (statusEl) {
-              statusEl.textContent = "Please choose a .csv file first";
-              statusEl.hidden = false;
-            }
-            return;
-          }
-          if (btn instanceof HTMLButtonElement) btn.disabled = true;
-          if (statusEl) {
-            statusEl.textContent = "Importing & auto-scraping domains...";
-            statusEl.hidden = false;
-          }
-          try {
-            const text = await selectedCsvFile.text();
-            const parsed = parseCsvText(text).filter((r) => r.name && r.company);
-            const res = await fetch("/api/leads/import", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ leads: parsed, autoScrape: true }),
-            });
-            const data = await res.json();
-            if (res.ok) {
-              if (statusEl) {
-                const scrapedTxt = data.scraped > 0 ? ` (${data.scraped} auto-scraped)` : "";
-                statusEl.textContent = `Imported ${data.inserted} leads${scrapedTxt}`;
-                statusEl.hidden = false;
-              }
-              setTimeout(() => window.location.reload(), 650);
-            } else if (statusEl) {
-              statusEl.textContent = data?.error || "Import failed";
-              statusEl.hidden = false;
-            }
-          } catch (err) {
-            console.error("CSV import failed:", err);
-            if (statusEl) {
-              statusEl.textContent = "Network error importing CSV";
-              statusEl.hidden = false;
-            }
-          } finally {
-            if (btn instanceof HTMLButtonElement) btn.disabled = false;
-          }
-        });
-
-        document.getElementById("start-scrape-run-btn")?.addEventListener("click", async (e) => {
-          const btn = e.currentTarget;
-          const statusEl = document.getElementById("scrape-run-status");
-          const technique = document.getElementById("scrape-source-select")?.value || "jobs";
-          const query = document.getElementById("scrape-query-input")?.value || "";
-          if (btn instanceof HTMLButtonElement) btn.disabled = true;
-          if (statusEl) {
-            statusEl.textContent = "Running discovery & MX checks...";
-            statusEl.hidden = false;
-          }
-          try {
-            const res = await fetch("/api/leads/runs", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ technique, query }),
-            });
-            const data = await res.json();
-            if (res.ok && statusEl) {
-              statusEl.textContent = `Checked ${data.candidatesChecked} · Added ${data.inserted} leads`;
-              setTimeout(() => window.location.reload(), 700);
-              return;
-            }
-          } catch (err) {
-            console.error("Scrape run failed:", err);
-          } finally {
-            if (btn instanceof HTMLButtonElement) btn.disabled = false;
-          }
-          const m = document.getElementById("scrape-modal-backdrop");
-          if (m) m.hidden = true;
-        });
+        initCsvImportController?.();
 
         document.addEventListener("keydown", (event) => {
           if (event.key === "Escape") {
@@ -11059,9 +10373,17 @@ function getPipelineStatusLabel(status?: string): string {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 0;
-    border-top: var(--border-hairline);
-    border-bottom: var(--border-hairline);
-    background: linear-gradient(90deg, rgba(255, 255, 255, 0.015), rgba(72, 200, 255, 0.02), rgba(255, 255, 255, 0.015));
+    border: none;
+    border-radius: 10px;
+    overflow: hidden;
+    background:
+      linear-gradient(271.05deg, rgba(19, 48, 126, 0) 0%, rgba(19, 48, 126, 0.24) 100%),
+      linear-gradient(360deg, #0b1120 -56.98%, #141e38 100%);
+    box-shadow:
+      0px 38px 15px rgba(0, 0, 0, 0.01),
+      0px 21px 13px rgba(0, 0, 0, 0.05),
+      0px 9px 9px rgba(0, 0, 0, 0.09),
+      0px 2px 5px rgba(0, 0, 0, 0.1);
   }
 
   .leads-stat-card {
@@ -11073,13 +10395,8 @@ function getPipelineStatusLabel(status?: string): string {
     transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .leads-stat-card:first-child {
-    padding-left: 0.2rem;
-  }
-
   .leads-stat-card:last-child {
     border-right: none;
-    padding-right: 0.2rem;
   }
 
   .leads-stat-card:hover {
@@ -11471,6 +10788,7 @@ function getPipelineStatusLabel(status?: string): string {
     display: grid;
     grid-template-rows: 1fr;
     opacity: 1;
+    will-change: grid-template-rows, opacity;
     transition:
       grid-template-rows 190ms cubic-bezier(0.22, 1, 0.36, 1),
       opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -11490,6 +10808,16 @@ function getPipelineStatusLabel(status?: string): string {
 
   .sheet-acc-item {
     position: relative;
+    contain: layout style;
+  }
+
+  .sheet-acc-item.is-acc-animating {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  }
+
+  .sheet-acc-item.is-acc-animating * {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 
   .sheet-acc-item[data-acc-open="true"]:not(.is-acc-animating) .sheet-acc-inner {
@@ -11515,12 +10843,12 @@ function getPipelineStatusLabel(status?: string): string {
     padding: 12px 20px 14px;
   }
 
-  .sheet-acc-item[data-acc-open="true"] .leads-drawer-meters,
-  .sheet-acc-item[data-acc-open="true"] .drawer-outreach-bar,
-  .sheet-acc-item[data-acc-open="true"] .drawer-crm-row,
-  .sheet-acc-item[data-acc-open="true"] .drawer-meta-grid,
-  .sheet-acc-item[data-acc-open="true"] .drawer-tags-wrap,
-  .sheet-acc-item[data-acc-open="true"] .leads-drawer-note {
+  .sheet-acc-item .leads-drawer-meters,
+  .sheet-acc-item .drawer-outreach-bar,
+  .sheet-acc-item .drawer-crm-row,
+  .sheet-acc-item .drawer-meta-grid,
+  .sheet-acc-item .drawer-tags-wrap,
+  .sheet-acc-item .leads-drawer-note {
     padding-top: 16px;
     padding-bottom: 18px;
   }
@@ -11536,21 +10864,21 @@ function getPipelineStatusLabel(status?: string): string {
     }
   }
 
-  .sheet-acc-item[data-acc-open="true"] .leads-drawer-meters > .meter-row,
-  .sheet-acc-item[data-acc-open="true"] .drawer-outreach-bar > *,
-  .sheet-acc-item[data-acc-open="true"] .drawer-crm-row > *,
-  .sheet-acc-item[data-acc-open="true"] .drawer-meta-grid > .drawer-meta-cell,
-  .sheet-acc-item[data-acc-open="true"] .drawer-tags-wrap > *,
-  .sheet-acc-item[data-acc-open="true"] .leads-drawer-note > * {
+  .sheet-acc-item.is-cascade-open[data-acc-open="true"] .leads-drawer-meters > .meter-row,
+  .sheet-acc-item.is-cascade-open[data-acc-open="true"] .drawer-outreach-bar > *,
+  .sheet-acc-item.is-cascade-open[data-acc-open="true"] .drawer-crm-row > *,
+  .sheet-acc-item.is-cascade-open[data-acc-open="true"] .drawer-meta-grid > .drawer-meta-cell,
+  .sheet-acc-item.is-cascade-open[data-acc-open="true"] .drawer-tags-wrap > *,
+  .sheet-acc-item.is-cascade-open[data-acc-open="true"] .leads-drawer-note > * {
     animation: sheetAccCascadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
-  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(1) { animation-delay: 25ms; }
-  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(2) { animation-delay: 55ms; }
-  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(3) { animation-delay: 85ms; }
-  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(4) { animation-delay: 115ms; }
-  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(5) { animation-delay: 145ms; }
-  .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(6) { animation-delay: 175ms; }
+  .sheet-acc-item.is-cascade-open[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(1) { animation-delay: 25ms; }
+  .sheet-acc-item.is-cascade-open[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(2) { animation-delay: 55ms; }
+  .sheet-acc-item.is-cascade-open[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(3) { animation-delay: 85ms; }
+  .sheet-acc-item.is-cascade-open[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(4) { animation-delay: 115ms; }
+  .sheet-acc-item.is-cascade-open[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(5) { animation-delay: 145ms; }
+  .sheet-acc-item.is-cascade-open[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(6) { animation-delay: 175ms; }
   .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(7) { animation-delay: 205ms; }
   .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(8) { animation-delay: 235ms; }
   .sheet-acc-item[data-acc-open="true"] :is(.leads-drawer-meters > .meter-row, .drawer-outreach-bar > *, .drawer-crm-row > *, .drawer-meta-grid > .drawer-meta-cell, .drawer-tags-wrap > *, .leads-drawer-note > *):nth-child(9) { animation-delay: 265ms; }
@@ -11692,11 +11020,6 @@ function getPipelineStatusLabel(status?: string): string {
     flex-shrink: 0;
   }
 
-  .drawer-activity-search-input {
-    height: 32px;
-    font-size: 0.78rem;
-  }
-
   .drawer-activity-filters {
     display: flex;
     flex-wrap: wrap;
@@ -11713,23 +11036,6 @@ function getPipelineStatusLabel(status?: string): string {
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-  }
-
-  :global(.drawer-activity-reuse-btn) {
-    appearance: none;
-    padding: 0.14rem 0.45rem;
-    border-radius: 999px;
-    border: 1px solid rgba(72, 200, 255, 0.3);
-    background: rgba(72, 200, 255, 0.08);
-    color: var(--color-brand-cyan);
-    font-size: 0.68rem;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color 150ms ease;
-  }
-
-  :global(.drawer-activity-reuse-btn:hover) {
-    background: rgba(72, 200, 255, 0.18);
   }
 
   .leads-drawer-columns .drawer-tab-panel {

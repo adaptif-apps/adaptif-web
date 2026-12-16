@@ -21,6 +21,34 @@ export interface RenderActivityParams {
 const esc = (s: unknown) =>
   String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/**
+ * Returns true if raw HTML or plain text contains non-whitespace visible content.
+ */
+export function hasRichTextContent(raw: unknown): boolean {
+  const plain = String(raw ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .trim();
+  return plain.length > 0;
+}
+
+function stripHtmlForSearch(raw: unknown): string {
+  return String(raw ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function formatActivityBodyHtml(raw: unknown): string {
+  const str = String(raw ?? "");
+  const rt = typeof window !== "undefined" ? (window as any).AdaptifRichText : null;
+  if (rt && typeof rt.sanitize === "function") {
+    return rt.sanitize(str);
+  }
+  return esc(str).replace(/\n/g, "<br>");
+}
+
 const chLabel = (ch: string) =>
   ch === "whatsapp"
     ? "WhatsApp"
@@ -70,7 +98,7 @@ export function renderActivityHistory({
       return false;
     }
     if (!q) return true;
-    const hay = `${log.channel} ${log.subject || ""} ${log.body || ""} ${log.status || ""}`.toLowerCase();
+    const hay = `${log.channel} ${log.subject || ""} ${stripHtmlForSearch(log.body || "")} ${log.status || ""}`.toLowerCase();
     return hay.includes(q);
   });
 
@@ -174,6 +202,9 @@ export function renderActivityHistory({
         count > 1
           ? `<button type="button" class="lead-act-group-toggle" aria-expanded="false"><span class="lead-act-repeat">×${count} ${chevronSvg}</span></button>`
           : "";
+      const isRichNote = log.channel === "note" || log.channel === "call";
+      const renderSummaryHtml = (text: string) =>
+        isRichNote ? formatActivityBodyHtml(text) : esc(text);
       const subMsgsHtml =
         count > 1
           ? `<div class="lead-act-group-drawer">
@@ -182,7 +213,7 @@ export function renderActivityHistory({
                   ${items
                     .map(
                       (sub) => `<div class="lead-act-group-item">
-                        <span>${esc(sub.summary)}</span>
+                        <span class="${isRichNote ? "rt-view" : ""}">${renderSummaryHtml(sub.summary)}</span>
                         <time class="lead-act-time">${esc(fmtTime(sub.log.createdAt))}</time>
                       </div>`
                     )
@@ -203,7 +234,7 @@ export function renderActivityHistory({
             <time class="lead-act-time">${esc(dt)}</time>
           </div>
         </div>
-        <div class="lead-act-comment-body">${esc(summary)}</div>
+        <div class="lead-act-comment-body${isRichNote ? " rt-view" : ""}">${renderSummaryHtml(summary)}</div>
         ${snippet}
         ${subMsgsHtml}
       </div>`;

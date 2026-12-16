@@ -1202,10 +1202,10 @@ function getPipelineStatusLabel(status?: string): string {
             </div>
             <div class="outreach-template-select-wrap">
               <input type="hidden" id="outreach-template-select" value="" />
-              <div class="outreach-dropdown" id="outreach-dropdown">
+              <div class="outreach-dropdown adaptif-glass-dd" id="outreach-dropdown">
                 <button
                   type="button"
-                  class="outreach-dropdown-trigger"
+                  class="outreach-dropdown-trigger adaptif-glass-dd-trigger"
                   id="outreach-dropdown-trigger"
                   aria-haspopup="listbox"
                   aria-expanded="false"
@@ -1235,10 +1235,10 @@ function getPipelineStatusLabel(status?: string): string {
               <div class="outreach-inbox-meta">
                 <div class="outreach-inbox-meta-row">
                   <span class="outreach-inbox-meta-key">From</span>
-                  <div class="outreach-dropdown from-mailbox-dropdown" id="from-mailbox-dropdown">
+                  <div class="outreach-dropdown from-mailbox-dropdown adaptif-glass-dd" id="from-mailbox-dropdown">
                     <button
                       type="button"
-                      class="outreach-dropdown-trigger from-mailbox-trigger"
+                      class="outreach-dropdown-trigger from-mailbox-trigger adaptif-glass-dd-trigger"
                       id="from-mailbox-trigger"
                       aria-haspopup="listbox"
                       aria-expanded="false"
@@ -1739,17 +1739,18 @@ function getPipelineStatusLabel(status?: string): string {
           <form class="drawer-activity-note-box" id="drawer-activity-note-form">
             <textarea
               id="drawer-activity-note-input"
+              data-richtext="chat"
               class="adaptif-input drawer-activity-note-input"
               rows="2"
-              placeholder="Log a quick call outcome or internal note..."
+              placeholder="Log a quick call outcome or internal note... Select text to format."
               aria-label="Log a quick note or call"
             ></textarea>
             <div class="drawer-activity-note-actions">
-              <div class="outreach-dropdown note-type-dropdown" id="note-type-dropdown">
+              <div class="outreach-dropdown adaptif-glass-dd note-type-dropdown" id="note-type-dropdown">
                 <input type="hidden" id="drawer-activity-note-type" value="note" />
                 <button
                   type="button"
-                  class="outreach-dropdown-trigger note-type-trigger"
+                  class="outreach-dropdown-trigger adaptif-glass-dd-trigger note-type-trigger"
                   id="note-type-trigger"
                   aria-haspopup="listbox"
                   aria-expanded="false"
@@ -1764,7 +1765,7 @@ function getPipelineStatusLabel(status?: string): string {
                   <button type="button" class="outreach-dropdown-option" data-note-type-val="call" role="option">Call Log</button>
                 </div>
               </div>
-              <button type="submit" class="cms-btn drawer-activity-note-submit" id="drawer-activity-note-submit">Save Log</button>
+              <button type="submit" class="cms-btn drawer-activity-note-submit" id="drawer-activity-note-submit" style="white-space: nowrap;">Save Log</button>
             </div>
           </form>
         </div>
@@ -3225,6 +3226,7 @@ function getPipelineStatusLabel(status?: string): string {
       import {
         renderActivityHistory,
         submitLeadActivityNote,
+        hasRichTextContent,
       } from "../lib/leadsActivityUtils";
       import {
         initClickUpSyncController,
@@ -3242,6 +3244,16 @@ function getPipelineStatusLabel(status?: string): string {
       import {
         initScrapeAndScanController,
       } from "../lib/leadsScrapeUtils";
+      import {
+        initSettingsModalController,
+      } from "../lib/leadsSettingsUtils";
+      import {
+        canSendOutreachMessage,
+        clearOutreachDraftSession,
+        copyOutreachMessageText,
+        loadOutreachDraftSession,
+        saveOutreachDraftSession,
+      } from "../lib/leadsOutreachUtils";
 
       (window as any).__adaptifEmail = {
         buildOutreachEmailHtml,
@@ -3289,6 +3301,7 @@ function getPipelineStatusLabel(status?: string): string {
       (window as any).__adaptifActivity = {
         renderActivityHistory,
         submitLeadActivityNote,
+        hasRichTextContent,
       };
       (window as any).__adaptifCrmSync = {
         initClickUpSyncController,
@@ -3305,6 +3318,16 @@ function getPipelineStatusLabel(status?: string): string {
       };
       (window as any).__adaptifScrape = {
         initScrapeAndScanController,
+      };
+      (window as any).__adaptifSettingsModal = {
+        initSettingsModalController,
+      };
+      (window as any).__adaptifOutreach = {
+        canSendOutreachMessage,
+        clearOutreachDraftSession,
+        copyOutreachMessageText,
+        loadOutreachDraftSession,
+        saveOutreachDraftSession,
       };
       (window as any).__adaptifBootLeads?.();
 
@@ -3403,6 +3426,7 @@ function getPipelineStatusLabel(status?: string): string {
         const {
           renderActivityHistory,
           submitLeadActivityNote,
+          hasRichTextContent,
         } = window.__adaptifActivity || {};
         const {
           initClickUpSyncController,
@@ -3420,6 +3444,16 @@ function getPipelineStatusLabel(status?: string): string {
         const {
           initScrapeAndScanController,
         } = window.__adaptifScrape || {};
+        const {
+          initSettingsModalController,
+        } = window.__adaptifSettingsModal || {};
+        const {
+          canSendOutreachMessage,
+          clearOutreachDraftSession,
+          copyOutreachMessageText,
+          loadOutreachDraftSession,
+          saveOutreachDraftSession,
+        } = window.__adaptifOutreach || {};
 
         let currentView = typeof loadActiveView === "function" ? loadActiveView() : "people";
 
@@ -4946,6 +4980,14 @@ function getPipelineStatusLabel(status?: string): string {
         renderSignatureCard();
         const signalPill = document.getElementById("outreach-signal-pill");
         const sendBtn = document.getElementById("outreach-send-btn");
+        const handleComposerSendShortcut = (e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            e.preventDefault();
+            sendBtn?.click();
+          }
+        };
+        document.getElementById("outreach-email-unified")?.addEventListener("keydown", handleComposerSendShortcut);
+        document.getElementById("outreach-body-input")?.addEventListener("keydown", handleComposerSendShortcut);
         const sendLabel = document.getElementById("outreach-send-label");
         const copyMsgBtn = document.getElementById("outreach-copy-btn");
         const copyMsgLabel = document.getElementById("outreach-copy-label");
@@ -5311,9 +5353,37 @@ function getPipelineStatusLabel(status?: string): string {
           if (typeof pendingWarningAction === "function") pendingWarningAction();
         });
 
+        function syncOutreachSendState() {
+          if (!(sendBtn instanceof HTMLButtonElement)) return;
+          const bodyPlain = typeof getCurrentEmailContent === "function" ? getCurrentEmailContent().plain : (bodyInput?.value || "");
+          const ok = canSendOutreachMessage
+            ? canSendOutreachMessage({
+                channel: activeChannel,
+                toValue: toInput?.value || "",
+                leadEmail: activeLead?.email || "",
+                bodyPlain,
+              })
+            : true;
+          sendBtn.disabled = !ok;
+        }
+
+        function persistActiveOutreachDraft() {
+          if (!activeLead) return;
+          const bodyPlain = typeof getCurrentEmailContent === "function" ? getCurrentEmailContent().plain : (bodyInput?.value || "");
+          saveOutreachDraftSession?.(activeLead.id, activeChannel, {
+            subject: subjectInput?.value || "",
+            body: bodyPlain,
+          });
+          syncOutreachSendState();
+        }
+
         toInput?.addEventListener("input", () => {
           if (activeChannel === "email") updateOutreachChannelWarnings();
+          syncOutreachSendState();
         });
+        subjectInput?.addEventListener("input", persistActiveOutreachDraft);
+        bodyInput?.addEventListener("input", persistActiveOutreachDraft);
+        document.getElementById("outreach-email-unified")?.addEventListener("input", persistActiveOutreachDraft);
 
         function syncDrawerLayout() {
           const isEmailOutreach = activeChannel === "email";
@@ -5327,6 +5397,7 @@ function getPipelineStatusLabel(status?: string): string {
             drawerEl.classList.add("leads-drawer--wide");
           }
           updateOutreachChannelWarnings();
+          syncOutreachSendState();
         }
 
         function syncPreviewMetaAndCta() {
@@ -5351,10 +5422,11 @@ function getPipelineStatusLabel(status?: string): string {
 
         function renderOutreachDraft() {
           if (!activeLead) return;
+          const savedDraft = loadOutreachDraftSession?.(activeLead.id, activeChannel);
           const tpl = outreachTemplates.find((t) => t.id === templateSelect?.value) || outreachTemplates[0];
-          if (!tpl) return;
-          const filledSubject = fillVariables(tpl.subject || "", activeLead);
-          const filledBody = fillVariables(tpl.body || "", activeLead);
+          if (!tpl && !savedDraft) return;
+          const filledSubject = savedDraft ? savedDraft.subject : fillVariables(tpl?.subject || "", activeLead);
+          const filledBody = savedDraft ? savedDraft.body : fillVariables(tpl?.body || "", activeLead);
           if (subjectInput) subjectInput.value = filledSubject;
           if (bodyInput) bodyInput.value = filledBody;
           if (emailRteSource) {
@@ -5375,11 +5447,14 @@ function getPipelineStatusLabel(status?: string): string {
                 ? "Send SMS"
                 : "Send Email";
           }
-          if (tplEditorName) tplEditorName.value = tpl.name || "";
-          if (tplEditorSubject) tplEditorSubject.value = tpl.subject || "";
-          if (tplEditorBody) tplEditorBody.value = tpl.body || "";
+          if (tpl) {
+            if (tplEditorName) tplEditorName.value = tpl.name || "";
+            if (tplEditorSubject) tplEditorSubject.value = tpl.subject || "";
+            if (tplEditorBody) tplEditorBody.value = tpl.body || "";
+          }
           syncDrawerLayout();
           syncPreviewMetaAndCta();
+          syncOutreachSendState();
         }
 
         function setDrawerTab(tab) {
@@ -5392,6 +5467,9 @@ function getPipelineStatusLabel(status?: string): string {
           if (drawerOutreachPanel) drawerOutreachPanel.hidden = activeDrawerTab !== "outreach";
           if (drawerSheetPanel) drawerSheetPanel.hidden = activeDrawerTab !== "sheet";
           if (drawerActivityPanel) drawerActivityPanel.hidden = activeDrawerTab !== "activity";
+          if (activeDrawerTab === "activity" && window.AdaptifRichText) {
+            window.AdaptifRichText.initAll(drawerActivityPanel || document);
+          }
           if (drawerEyebrow) {
             drawerEyebrow.textContent =
               activeDrawerTab === "outreach"
@@ -5472,21 +5550,30 @@ function getPipelineStatusLabel(status?: string): string {
         function syncActivityNoteSubmitState() {
           if (!(activityNoteSubmit instanceof HTMLButtonElement) || !(activityNoteInput instanceof HTMLTextAreaElement)) return;
           if (activityNoteSubmit.textContent === "Saving...") return;
-          activityNoteSubmit.disabled = activityNoteInput.value.trim().length === 0;
+          const hasText = hasRichTextContent
+            ? hasRichTextContent(activityNoteInput.value)
+            : activityNoteInput.value.trim().length > 0;
+          activityNoteSubmit.disabled = !hasText;
+        }
+        if (window.AdaptifRichText) {
+          window.AdaptifRichText.initAll(drawerActivityPanel || document);
         }
         syncActivityNoteSubmitState();
-        activityNoteInput?.addEventListener("input", syncActivityNoteSubmitState);
-        activityNoteInput?.addEventListener("keydown", (e) => {
+        activityNoteForm?.addEventListener("input", syncActivityNoteSubmitState);
+        activityNoteForm?.addEventListener("keydown", (e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
             e.preventDefault();
-            activityNoteForm?.requestSubmit();
+            if (activityNoteSubmit instanceof HTMLButtonElement && !activityNoteSubmit.disabled) {
+              activityNoteForm.requestSubmit();
+            }
           }
         });
         activityNoteForm?.addEventListener("submit", async (e) => {
           e.preventDefault();
           if (!activeLead || !(activityNoteInput instanceof HTMLTextAreaElement)) return;
           const body = activityNoteInput.value.trim();
-          if (!body) return;
+          const hasText = hasRichTextContent ? hasRichTextContent(body) : body.length > 0;
+          if (!hasText) return;
           const noteType =
             activityNoteType instanceof HTMLInputElement && activityNoteType.value === "call"
               ? "call"
@@ -5499,7 +5586,11 @@ function getPipelineStatusLabel(status?: string): string {
             const createdLog = await submitLeadActivityNote?.(activeLead.id, noteType, body);
             if (createdLog) {
               loadedActivityLogs = [createdLog, ...loadedActivityLogs];
-              activityNoteInput.value = "";
+              if (window.AdaptifRichText) {
+                window.AdaptifRichText.clearField(activityNoteInput);
+              } else {
+                activityNoteInput.value = "";
+              }
               renderActivityHistoryList();
             }
           } catch {
@@ -6068,12 +6159,12 @@ function getPipelineStatusLabel(status?: string): string {
         copyMsgBtn?.addEventListener("click", () => {
           const subject = subjectInput?.value || "";
           const { plain } = getCurrentEmailContent();
-          const text = activeChannel === "email" && subject ? `Subject: ${subject}\n\n${plain}` : plain;
-          navigator.clipboard.writeText(text).catch(() => {});
-          if (copyMsgLabel) copyMsgLabel.textContent = "Copied";
-          setTimeout(() => {
-            if (copyMsgLabel) copyMsgLabel.textContent = "Copy Message";
-          }, 1400);
+          copyOutreachMessageText?.({
+            channel: activeChannel,
+            subject,
+            plain,
+            labelEl: copyMsgLabel,
+          });
         });
 
         sendBtn?.addEventListener("click", async () => {
@@ -6115,6 +6206,7 @@ function getPipelineStatusLabel(status?: string): string {
             });
             const data = await res.json();
             if (res.ok) {
+              clearOutreachDraftSession?.(activeLead.id, activeChannel);
               const nextStatus = data.outreachStatus || "contacted";
               updateLeadPipelineStatus(activeLead.id, nextStatus, { persist: false });
               updateEmailStatsUI(data.stats);
@@ -7113,67 +7205,9 @@ function getPipelineStatusLabel(status?: string): string {
         });
 
         const settingsBackdrop = document.getElementById("settings-modal-backdrop");
-        const settingsSearchInput = document.getElementById("settings-search-input");
-        const settingsSearchClear = document.getElementById("settings-search-clear");
-        const settingsSearchCount = document.getElementById("settings-search-count");
-        const settingsSearchEmpty = document.getElementById("settings-search-empty");
-        const settingsSearchQueryLabel = document.getElementById("settings-search-query-label");
-        const settingsSearchResetBtn = document.getElementById("settings-search-reset-btn");
-        const settingsBands = Array.from(document.querySelectorAll("[data-settings-band]"));
-
-        function filterSettingsBands(rawQuery) {
-          const query = String(rawQuery || "").trim().toLowerCase();
-          const terms = query ? query.split(/\s+/).filter(Boolean) : [];
-          let visibleCount = 0;
-
-          settingsBands.forEach((band) => {
-            if (!terms.length) {
-              band.hidden = false;
-              visibleCount += 1;
-              return;
-            }
-            const hay = `${band.getAttribute("data-search-keywords") || ""} ${band.textContent || ""}`.toLowerCase();
-            const matches = terms.every((t) => hay.includes(t));
-            band.hidden = !matches;
-            if (matches) visibleCount += 1;
-          });
-
-          if (settingsSearchClear) settingsSearchClear.hidden = !query;
-          if (settingsSearchCount) {
-            settingsSearchCount.hidden = !query;
-            settingsSearchCount.textContent = `${visibleCount} / ${settingsBands.length} sections`;
-          }
-          if (settingsSearchEmpty) {
-            settingsSearchEmpty.hidden = visibleCount > 0 || !query;
-          }
-          if (settingsSearchQueryLabel) {
-            settingsSearchQueryLabel.textContent = String(rawQuery || "").trim();
-          }
-        }
-
-        const resetSettingsSearch = () => {
-          if (settingsSearchInput) settingsSearchInput.value = "";
-          filterSettingsBands("");
-          settingsSearchInput?.focus();
-        };
-
-        settingsSearchInput?.addEventListener("input", (e) => {
-          filterSettingsBands(e.target.value);
-        });
-        settingsSearchInput?.addEventListener("keydown", (e) => {
-          if (e.key === "Escape" && settingsSearchInput.value) {
-            e.stopPropagation();
-            resetSettingsSearch();
-          }
-        });
-        settingsSearchClear?.addEventListener("click", resetSettingsSearch);
-        settingsSearchResetBtn?.addEventListener("click", resetSettingsSearch);
-
-        const openSettings = () => {
+        const openSettings = initSettingsModalController?.() || (() => {
           if (settingsBackdrop) settingsBackdrop.hidden = false;
-          requestAnimationFrame(() => settingsSearchInput?.focus());
-        };
-        document.getElementById("open-settings-modal-btn")?.addEventListener("click", openSettings);
+        });
         document.getElementById("open-settings-from-pill")?.addEventListener("click", openSettings);
 
         const freqSelect = document.getElementById("setting-frequency");
@@ -9977,8 +10011,14 @@ function getPipelineStatusLabel(status?: string): string {
   .icp-criteria-card .settings-chip-grid::-webkit-scrollbar-thumb,
   .pipeline-tags-editor::-webkit-scrollbar-thumb,
   .drawer-activity-list::-webkit-scrollbar-thumb {
-    background: rgba(72, 200, 255, 0.24);
+    background: rgba(74, 161, 253, 0.15);
     border-radius: 999px;
+  }
+
+  .icp-criteria-card .settings-chip-grid::-webkit-scrollbar-thumb:hover,
+  .pipeline-tags-editor::-webkit-scrollbar-thumb:hover,
+  .drawer-activity-list::-webkit-scrollbar-thumb:hover {
+    background: rgba(74, 161, 253, 0.28);
   }
 
   .drawer-activity-list {
@@ -10659,14 +10699,14 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .drawer-sheet-scroll::-webkit-scrollbar-thumb {
-    background-color: #08477d;
+    background-color: rgba(74, 161, 253, 0.16);
     border-radius: 30px;
     border: 7px solid transparent;
     background-clip: content-box;
   }
 
   .drawer-sheet-scroll::-webkit-scrollbar-thumb:hover {
-    background-color: #0b5da3;
+    background-color: rgba(74, 161, 253, 0.28);
   }
 
   .leads-drawer-columns #drawer-tab-outreach {
@@ -12800,18 +12840,41 @@ function getPipelineStatusLabel(status?: string): string {
     display: flex;
     flex-direction: column;
     gap: 0.45rem;
-    margin-top: auto;
+    margin-top: 0.75rem;
     margin-bottom: 0;
-    padding: 0.75rem 0 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    padding: 0.65rem 0.75rem 0.6rem;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: linear-gradient(155deg, rgba(16, 28, 56, 0.74) 0%, rgba(9, 17, 36, 0.9) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 20px rgba(0, 0, 0, 0.28);
+    transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .drawer-activity-note-input {
+  .drawer-activity-note-box:focus-within {
+    border-color: rgba(74, 200, 253, 0.45);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 0 3px rgba(74, 200, 253, 0.1), 0 10px 24px rgba(0, 0, 0, 0.34);
+  }
+
+  .drawer-activity-note-input,
+  .drawer-activity-note-box :global(.rt-wrap),
+  .drawer-activity-note-box :global(.rt-editor) {
     width: 100%;
-    resize: vertical;
-    min-height: 54px;
+    min-height: 48px;
+    max-height: 140px;
+    overflow-y: auto;
+    padding: 0.1rem 0.1rem 0.25rem;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
     font-size: 0.8rem;
-    line-height: 1.45;
+    line-height: 1.48;
+    color: rgba(255, 255, 255, 0.92);
+  }
+
+  .drawer-activity-note-box :global(.rt-editor:focus) {
+    outline: none;
+    box-shadow: none;
   }
 
   .drawer-activity-note-actions {
@@ -12819,6 +12882,7 @@ function getPipelineStatusLabel(status?: string): string {
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+    padding-top: 0.2rem;
   }
 
   .note-type-dropdown {
@@ -12826,19 +12890,10 @@ function getPipelineStatusLabel(status?: string): string {
     min-width: 132px;
   }
 
-  .note-type-trigger {
-    height: 30px;
-    padding: 0 0.65rem;
-    font-size: 0.74rem;
-    border-radius: 9px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(8, 17, 38, 0.9);
-  }
-
   .note-type-menu {
     bottom: calc(100% + 6px);
     top: auto;
-    min-width: 145px;
+    min-width: 150px;
     z-index: 60;
   }
 
@@ -12946,12 +13001,24 @@ function getPipelineStatusLabel(status?: string): string {
 
   .mailbox-cms-tabs {
     width: 100%;
+    height: 33px;
+    box-sizing: border-box;
+    padding: 3px;
     display: flex;
+    border: none;
+    border-radius: 30px;
+    background: linear-gradient(96.37deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.03) 100.46%);
+    box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(255, 255, 255, 0.16);
+    backdrop-filter: var(--glass-blur-sm);
+    -webkit-backdrop-filter: var(--glass-blur-sm);
   }
 
   .mailbox-cms-tabs .cms-tab-btn {
     flex: 1;
+    height: 25px;
+    padding: 0 12px;
     justify-content: center;
+    line-height: 1;
   }
 
   .mailbox-animated-section {

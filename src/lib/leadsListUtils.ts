@@ -68,17 +68,36 @@ export function initLeadListsController(
   function openAddToListModal(leadIds: string[]): void {
     pendingListLeadIds = leadIds || [];
     if (!(addToListModal instanceof HTMLElement)) return;
+    const isEmptyCreate = pendingListLeadIds.length === 0;
+    const title = document.getElementById("add-to-list-modal-title");
+    if (title) {
+      title.textContent = isEmptyCreate ? "Create New List" : "Add Leads to List";
+    }
     const desc = document.getElementById("add-to-list-modal-desc");
     if (desc) {
-      desc.textContent =
-        pendingListLeadIds.length > 0
-          ? `Save ${pendingListLeadIds.length} selected lead(s) into a database list.`
-          : "Create a new lead list inside your database.";
+      desc.textContent = isEmptyCreate
+        ? "Create an empty list in your database so you can organize leads into it later."
+        : `Save ${pendingListLeadIds.length} selected lead(s) into a database list.`;
+    }
+    const existingGroup = document.getElementById("add-to-list-existing-group");
+    if (existingGroup instanceof HTMLElement) {
+      existingGroup.hidden = isEmptyCreate;
+    }
+    if (isEmptyCreate && addToListSelect instanceof HTMLInputElement) {
+      addToListSelect.value = "";
+    }
+    if (confirmAddToListBtn) {
+      confirmAddToListBtn.textContent = isEmptyCreate ? "Create List" : "Save to List";
     }
     if (addToListStatus) addToListStatus.hidden = true;
-    if (newListNameInput instanceof HTMLInputElement) newListNameInput.value = "";
+    if (newListNameInput instanceof HTMLInputElement) {
+      newListNameInput.value = "";
+    }
     refresh();
     addToListModal.hidden = false;
+    if (isEmptyCreate && newListNameInput instanceof HTMLInputElement) {
+      setTimeout(() => newListNameInput.focus(), 60);
+    }
   }
 
   document.getElementById("delete-active-list-btn")?.addEventListener("click", () => {

@@ -278,6 +278,10 @@ export async function ensureLeadsSchema(): Promise<void> {
         ADD COLUMN IF NOT EXISTS last_contacted_at TIMESTAMPTZ
       `;
       await sql`
+        ALTER TABLE adaptif_leads
+        ADD COLUMN IF NOT EXISTS last_scanned_at TIMESTAMPTZ
+      `;
+      await sql`
         CREATE TABLE IF NOT EXISTS adaptif_outreach_logs (
           id TEXT PRIMARY KEY,
           lead_id TEXT NOT NULL,
@@ -288,6 +292,10 @@ export async function ensureLeadsSchema(): Promise<void> {
           status TEXT NOT NULL DEFAULT 'sent',
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
+      `;
+      await sql`
+        ALTER TABLE adaptif_outreach_logs
+        ADD COLUMN IF NOT EXISTS author_name TEXT NOT NULL DEFAULT ''
       `;
     })().catch((err) => {
       schemaPromise = null;
@@ -328,6 +336,7 @@ function mapRowToLead(row: Record<string, any>): LeadItem {
     emailStatus,
     outreachStatus,
     lastContactedAt: row.last_contacted_at ? new Date(row.last_contacted_at).toISOString() : null,
+    lastScannedAt: row.last_scanned_at ? new Date(row.last_scanned_at).toISOString() : null,
     klaviyoSyncedAt: row.klaviyo_synced_at ? new Date(row.klaviyo_synced_at).toISOString() : null,
     clickupTaskId: row.clickup_task_id ? String(row.clickup_task_id) : null,
     clickupTaskUrl: row.clickup_task_url ? String(row.clickup_task_url) : null,
@@ -1253,14 +1262,16 @@ export async function recordOutreachEvent(params: {
   subject?: string;
   body: string;
   status?: LeadOutreachStatus;
+  authorName?: string;
 }): Promise<{ outreachStatus: LeadOutreachStatus; stats: OutreachStats }> {
   await ensureLeadsSchema();
   const sql = getSql();
   const nextStatus: LeadOutreachStatus = params.status || "contacted";
+  const authorName = String(params.authorName || "").trim();
   const logId = `out-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
   await sql`
-    INSERT INTO adaptif_outreach_logs (id, lead_id, channel, template_id, subject, body, status)
+    INSERT INTO adaptif_outreach_logs (id, lead_id, channel, template_id, subject, body, status, author_name)
     VALUES (
       ${logId},
       ${params.leadId},
@@ -1268,7 +1279,8 @@ export async function recordOutreachEvent(params: {
       ${params.templateId || ""},
       ${params.subject || ""},
       ${params.body || ""},
-      ${nextStatus === "bounced" ? "bounced" : "sent"}
+      ${nextStatus === "bounced" ? "bounced" : "sent"},
+      ${authorName}
     )
   `;
 
@@ -1286,15 +1298,17 @@ export async function recordLeadNoteEvent(params: {
   leadId: string;
   noteType?: "note" | "call";
   body: string;
+  authorName?: string;
 }): Promise<LeadOutreachLog> {
   await ensureLeadsSchema();
   const sql = getSql();
   const channel = params.noteType === "call" ? "call" : "note";
   const subject = channel === "call" ? "Call Log" : "Internal Note";
+  const authorName = String(params.authorName || "").trim();
   const logId = `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
   const rows = await sql`
-    INSERT INTO adaptif_outreach_logs (id, lead_id, channel, template_id, subject, body, status)
+    INSERT INTO adaptif_outreach_logs (id, lead_id, channel, template_id, subject, body, status, author_name)
     VALUES (
       ${logId},
       ${params.leadId},
@@ -1302,12 +1316,42 @@ export async function recordLeadNoteEvent(params: {
       '',
       ${subject},
       ${params.body.trim()},
-      'logged'
+      'logged',
+      ${authorName}
     )
-    RETURNING id, lead_id, channel, subject, body, status, created_at
+    RETURNING id, lead_id, channel, subject, body, status, author_name, created_at
   `;
 
   const row = rows[0];
+  return {
+    id: String(row.id),
+    leadId: String(row.lead_id),
+    channel: String(row.channel),
+    subject: String(row.subject || ""),
+    body: String(row.body || ""),
+    status: String(row.status || "logged"),
+    authorName: String(row.author_name || ""),
+    createdAt: new Date(row.created_at).toISOString(),
+  };
+}
+
+export async function updateLeadNoteEvent(params: {
+  leadId: string;
+  logId: string;
+  body: string;
+}): Promise<LeadOutreachLog | null> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const rows = await sql`
+    UPDATE adaptif_outreach_logs
+    SET body = ${params.body.trim()}
+    WHERE id = ${params.logId}
+      AND lead_id = ${params.leadId}
+      AND channel IN ('note', 'call')
+    RETURNING id, lead_id, channel, subject, body, status, created_at
+  `;
+  const row = rows[0];
+  if (!row) return null;
   return {
     id: String(row.id),
     leadId: String(row.lead_id),
@@ -1319,6 +1363,22 @@ export async function recordLeadNoteEvent(params: {
   };
 }
 
+export async function deleteLeadNoteEvent(params: {
+  leadId: string;
+  logId: string;
+}): Promise<boolean> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const rows = await sql`
+    DELETE FROM adaptif_outreach_logs
+    WHERE id = ${params.logId}
+      AND lead_id = ${params.leadId}
+      AND channel IN ('note', 'call')
+    RETURNING id
+  `;
+  return rows.length > 0;
+}
+
 export interface LeadOutreachLog {
   id: string;
   leadId: string;
@@ -1326,6 +1386,7 @@ export interface LeadOutreachLog {
   subject: string;
   body: string;
   status: string;
+  authorName?: string;
   createdAt: string;
 }
 
@@ -1334,7 +1395,7 @@ export async function listLeadOutreachLogs(leadId: string, limit = 25): Promise<
   const sql = getSql();
   const safeLimit = Math.max(1, Math.min(50, limit));
   const rows = await sql`
-    SELECT id, lead_id, channel, subject, body, status, created_at
+    SELECT id, lead_id, channel, subject, body, status, author_name, created_at
     FROM adaptif_outreach_logs
     WHERE lead_id = ${leadId}
     ORDER BY created_at DESC
@@ -1723,6 +1784,7 @@ export async function updateLeadEnrichment(
       linkedin_url = ${patch.linkedinUrl},
       keywords = ${JSON.stringify(patch.keywords)}::jsonb,
       web_signal_note = ${patch.webSignalNote},
+      last_scanned_at = NOW(),
       updated_at = NOW()
     WHERE id = ${leadId}
     RETURNING *

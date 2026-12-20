@@ -30,6 +30,12 @@ export function initScrapeAndScanController(config: ScrapeControllerConfig): voi
       });
       const data = await res.json();
       if (res.ok && data?.ok && data?.lead) {
+        try {
+          const key = "adaptif_leads_last_scanned";
+          const map = JSON.parse(localStorage.getItem(key) || "{}");
+          map[data.lead.id] = new Date().toISOString();
+          localStorage.setItem(key, JSON.stringify(map));
+        } catch {}
         const idx = config.leadsData.findIndex((l) => l.id === data.lead.id);
         if (idx >= 0) config.leadsData[idx] = data.lead;
         config.syncLeadRowInTable(data.lead);
@@ -39,7 +45,7 @@ export function initScrapeAndScanController(config: ScrapeControllerConfig): voi
         if (labelAfter) {
           labelAfter.textContent = "Scanned";
           setTimeout(() => {
-            if (labelAfter.textContent === "Scanned") labelAfter.textContent = "Scan Site";
+            if (labelAfter.textContent === "Scanned") labelAfter.textContent = "Rescan";
           }, 2200);
         }
       } else {

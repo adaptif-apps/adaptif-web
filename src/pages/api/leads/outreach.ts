@@ -11,6 +11,8 @@ import {
   listLeadOutreachLogs,
   markLeadKlaviyoSynced,
   recordLeadNoteEvent,
+  updateLeadNoteEvent,
+  deleteLeadNoteEvent,
   recordOutreachEvent,
   updateLeadOutreachStatus,
 } from "../../../lib/leadsDb";
@@ -78,7 +80,7 @@ const VALID_STATUSES = new Set<LeadOutreachStatus>([
   "bounced",
 ]);
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, locals }) => {
   try {
     const payload = await request.json();
     const leadId = String(payload?.leadId || "").trim();
@@ -152,9 +154,50 @@ export const POST: APIRoute = async ({ request }) => {
           headers: { "Content-Type": "application/json" },
         });
       }
-      const log = await recordLeadNoteEvent({ leadId, noteType, body: noteBody });
+      const sessionUser = (locals as any)?.user;
+      const authorName = String(
+        payload?.authorName || sessionUser?.name || sessionUser?.email || ""
+      ).trim();
+      const log = await recordLeadNoteEvent({ leadId, noteType, body: noteBody, authorName });
       return new Response(JSON.stringify({ ok: true, log }), {
         status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "note-update") {
+      const logId = String(payload?.logId || "").trim();
+      const noteBody = String(payload?.body || "").trim();
+      if (!logId || !noteBody) {
+        return new Response(JSON.stringify({ ok: false, error: "logId and note text are required" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      const log = await updateLeadNoteEvent({ leadId, logId, body: noteBody });
+      if (!log) {
+        return new Response(JSON.stringify({ ok: false, error: "Note not found" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true, log }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "note-delete") {
+      const logId = String(payload?.logId || "").trim();
+      if (!logId) {
+        return new Response(JSON.stringify({ ok: false, error: "logId is required" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      const deleted = await deleteLeadNoteEvent({ leadId, logId });
+      return new Response(JSON.stringify({ ok: deleted }), {
+        status: deleted ? 200 : 404,
         headers: { "Content-Type": "application/json" },
       });
     }
@@ -336,6 +379,10 @@ export const POST: APIRoute = async ({ request }) => {
       }
     }
 
+    const sessionUser = (locals as any)?.user;
+    const authorName = String(
+      payload?.authorName || sessionUser?.name || sessionUser?.email || ""
+    ).trim();
     const result = await recordOutreachEvent({
       leadId,
       channel,
@@ -343,6 +390,7 @@ export const POST: APIRoute = async ({ request }) => {
       subject,
       body,
       status: "contacted",
+      authorName,
     });
 
     return new Response(JSON.stringify({ ok: true, sentVia, ...result }), {

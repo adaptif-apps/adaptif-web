@@ -40,6 +40,7 @@ export interface LeadItem {
   keywords: string[];
   source: LeadSource;
   webSignalNote: string;
+  lastScannedAt?: string | null;
 }
 
 export interface CompanyItem {

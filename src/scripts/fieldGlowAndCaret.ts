@@ -36,6 +36,11 @@ export function initFieldGlowAndCaret(): void {
       }
       return { el: tabBtn, native: false, isButton: true };
     }
+    const statCard = target.closest(".leads-stat-card");
+    if (statCard instanceof HTMLElement) {
+      if (statCard.classList.contains("is-active")) return null;
+      return { el: statCard, native: false, isButton: true };
+    }
     const glassBtn = target.closest(".cms-btn, .adaptif-btn--dark, .adaptif-glass-dd-trigger, .icon-mini-btn");
     if (glassBtn instanceof HTMLElement) {
       if (

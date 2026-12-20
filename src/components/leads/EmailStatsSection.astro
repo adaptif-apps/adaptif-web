@@ -1,0 +1,102 @@
+---
+export interface StatCardItem {
+  key: string;
+  label: string;
+  value: string | number;
+  delta: string;
+  note: string;
+}
+export interface PeriodOption {
+  value: string;
+  label: string;
+}
+interface Props {
+  currentStatsMonth: string;
+  currentStatsMonthLabel: string;
+  statsMonthOptions: PeriodOption[];
+  currentStatsYear: string;
+  statsYearOptions: PeriodOption[];
+  liveEmailStats: StatCardItem[];
+}
+const {
+  currentStatsMonth,
+  currentStatsMonthLabel,
+  statsMonthOptions,
+  currentStatsYear,
+  statsYearOptions,
+  liveEmailStats,
+} = Astro.props;
+---
+      <!-- Your Email Stats -->
+      <section class="leads-stats-section" aria-label="Your email stats">
+        <div class="leads-stats-header">
+          <div>
+            <h2 class="leads-section-title">Your Email Stats</h2>
+          </div>
+          <div class="leads-stats-period-controls">
+            <div class="stats-period-dropdown adaptif-glass-dd" id="stats-month-dropdown">
+              <input type="hidden" id="stats-month-input" value={currentStatsMonth} />
+              <button type="button" class="stats-period-trigger adaptif-glass-dd-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="stats-period-label" id="stats-month-label">{currentStatsMonthLabel}</span>
+                <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="outreach-dropdown-menu stats-period-menu" role="listbox" hidden>
+                {statsMonthOptions.map((m) => (
+                  <button
+                    type="button"
+                    class={`outreach-dropdown-option ${m.value === currentStatsMonth ? "is-selected" : ""}`}
+                    data-period-val={m.value}
+                    role="option"
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div class="stats-period-dropdown adaptif-glass-dd" id="stats-year-dropdown">
+              <input type="hidden" id="stats-year-input" value={currentStatsYear} />
+              <button type="button" class="stats-period-trigger adaptif-glass-dd-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="stats-period-label" id="stats-year-label">{currentStatsYear}</span>
+                <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="outreach-dropdown-menu stats-period-menu" role="listbox" hidden>
+                {statsYearOptions.map((y) => (
+                  <button
+                    type="button"
+                    class={`outreach-dropdown-option ${y === currentStatsYear ? "is-selected" : ""}`}
+                    data-period-val={y}
+                    role="option"
+                  >
+                    {y}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="leads-stats-grid">
+          {liveEmailStats.map((stat) => (
+            <button
+              type="button"
+              class="leads-stat-card"
+              data-stat-card={stat.key}
+              aria-pressed="false"
+              title={`Filter table by ${stat.label.toLowerCase()}`}
+            >
+              <span class="leads-stat-label">{stat.label}</span>
+              <div class="leads-stat-value-row">
+                <span class="leads-stat-value" data-stat-value>{stat.value}</span>
+                <span class="leads-stat-delta" data-stat-delta>{stat.delta}</span>
+              </div>
+              <span class="leads-stat-note" data-stat-note={stat.key === "sent" ? "period" : ""}>{stat.note}</span>
+            </button>
+          ))}
+        </div>
+      </section>

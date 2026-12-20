@@ -1,0 +1,477 @@
+/**
+ * Sliding left-side Lists panel controller for Adaptif Leads.
+ * Handles open/close + edge drag, live sync with #smart-list-menu,
+ * inline create/rename, 2-click delete, and drag-and-drop lead assignment.
+ */
+export interface LeadListRecord {
+  id: string;
+  name: string;
+  leadIds?: string[];
+}
+
+export function initListsPanel(initialLeadLists: LeadListRecord[] = []): void {
+  const w = window as unknown as Record<string, any>;
+  if (w.__adaptifListsPanelBound) return;
+  w.__adaptifListsPanelBound = true;
+        (() => {
+          const viewport = document.getElementById("leads-stage-viewport");
+          const handle = document.getElementById("leads-lists-edge-handle");
+          const panel = document.getElementById("leads-lists-panel");
+          const closeBtn = document.getElementById("leads-lists-panel-close");
+          const bodyEl = document.getElementById("leads-lists-panel-body");
+          const newBtn = document.getElementById("leads-lists-new-btn");
+          if (!viewport || !handle || !panel || !bodyEl) return;
+
+          const PANEL_KEY = "adaptif_leads_lists_panel_open";
+
+          const setListsPanelOpen = (open) => {
+            viewport.classList.toggle("is-lists-open", open);
+            handle.setAttribute("aria-expanded", open ? "true" : "false");
+            panel.setAttribute("aria-hidden", open ? "false" : "true");
+            try {
+              localStorage.setItem(PANEL_KEY, open ? "1" : "0");
+            } catch {}
+          };
+
+          const syncActivePanelList = () => {
+            const activeId = document.getElementById("filter-list-id")?.value || "all";
+            bodyEl.querySelectorAll("[data-panel-list-id]").forEach((btn) => {
+              const isActive = btn.getAttribute("data-panel-list-id") === activeId;
+              btn.classList.toggle("is-active", isActive);
+              btn.setAttribute("aria-selected", isActive ? "true" : "false");
+            });
+          };
+
+          const createSvgIcon = (kind) => {
+            const ns = "http://www.w3.org/2000/svg";
+            const svg = document.createElementNS(ns, "svg");
+            svg.setAttribute("width", "12");
+            svg.setAttribute("height", "12");
+            svg.setAttribute("viewBox", "0 0 24 24");
+            svg.setAttribute("fill", "none");
+            svg.setAttribute("stroke", "currentColor");
+            svg.setAttribute("stroke-width", "2");
+            svg.setAttribute("stroke-linecap", "round");
+            svg.setAttribute("stroke-linejoin", "round");
+            svg.setAttribute("aria-hidden", "true");
+            if (kind === "edit") {
+              const p1 = document.createElementNS(ns, "path");
+              p1.setAttribute("d", "M12 20h9");
+              const p2 = document.createElementNS(ns, "path");
+              p2.setAttribute("d", "M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z");
+              svg.append(p1, p2);
+            } else {
+              const p1 = document.createElementNS(ns, "polyline");
+              p1.setAttribute("points", "3 6 5 6 21 6");
+              const p2 = document.createElementNS(ns, "path");
+              p2.setAttribute("d", "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6");
+              const p3 = document.createElementNS(ns, "path");
+              p3.setAttribute("d", "M10 11v6");
+              const p4 = document.createElementNS(ns, "path");
+              p4.setAttribute("d", "M14 11v6");
+              svg.append(p1, p2, p3, p4);
+            }
+            return svg;
+          };
+
+          const buildListButton = (id, name, count, isCustom) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "leads-lists-item";
+            btn.setAttribute("data-panel-list-id", id);
+            btn.setAttribute("role", "option");
+            btn.setAttribute("aria-selected", "false");
+
+            const nameSpan = document.createElement("span");
+            nameSpan.className = "leads-lists-item-name";
+            nameSpan.textContent = name;
+            btn.appendChild(nameSpan);
+
+            const right = document.createElement("span");
+            right.className = "leads-lists-item-right";
+
+            if (isCustom) {
+              const actions = document.createElement("span");
+              actions.className = "leads-lists-row-actions";
+
+              const editBtn = document.createElement("span");
+              editBtn.className = "leads-lists-action-btn";
+              editBtn.setAttribute("role", "button");
+              editBtn.setAttribute("tabindex", "0");
+              editBtn.setAttribute("data-list-action", "rename");
+              editBtn.setAttribute("title", "Rename list");
+              editBtn.setAttribute("aria-label", `Rename ${name}`);
+              editBtn.appendChild(createSvgIcon("edit"));
+
+              const delBtn = document.createElement("span");
+              delBtn.className = "leads-lists-action-btn leads-lists-action-btn--delete";
+              delBtn.setAttribute("role", "button");
+              delBtn.setAttribute("tabindex", "0");
+              delBtn.setAttribute("data-list-action", "delete");
+              delBtn.setAttribute("title", "Delete list");
+              delBtn.setAttribute("aria-label", `Delete ${name}`);
+              delBtn.appendChild(createSvgIcon("delete"));
+
+              actions.append(editBtn, delBtn);
+              right.appendChild(actions);
+            }
+
+            const countSpan = document.createElement("span");
+            countSpan.className = "leads-lists-item-count";
+            countSpan.textContent = String(count);
+            right.appendChild(countSpan);
+
+            btn.appendChild(right);
+            return btn;
+          };
+
+          const syncSmartDropdownOptions = (lists) => {
+            const menu = document.getElementById("smart-list-menu");
+            if (!menu) return;
+            const createOpt = menu.querySelector("[data-create-list-trigger]");
+            menu.querySelectorAll('[data-smart-filter="list"]:not([data-val="all"])').forEach((el) => el.remove());
+            lists.forEach((lst) => {
+              const opt = document.createElement("button");
+              opt.type = "button";
+              opt.className = "outreach-dropdown-option";
+              opt.setAttribute("data-smart-filter", "list");
+              opt.setAttribute("data-val", lst.id);
+              opt.setAttribute("role", "option");
+              opt.textContent = `${lst.name} (${(lst.leadIds || []).length})`;
+              menu.insertBefore(opt, createOpt || null);
+            });
+            const activeId = document.getElementById("filter-list-id")?.value || "all";
+            const labelEl = document.getElementById("smart-list-label");
+            if (labelEl) {
+              const found = lists.find((l) => l.id === activeId);
+              labelEl.textContent = found ? `List: ${found.name}` : "List: All Leads";
+            }
+          };
+
+          const refreshListsPanel = () => {
+            const lists = Array.isArray(w.__leadLists) ? w.__leadLists : (initialLeadLists || []);
+            const totalLeads = document.querySelectorAll("#people-tbody .leads-row").length;
+            bodyEl.innerHTML = "";
+            bodyEl.appendChild(buildListButton("all", "All Leads", totalLeads, false));
+            lists.forEach((lst) => {
+              bodyEl.appendChild(buildListButton(lst.id, lst.name, (lst.leadIds || []).length, true));
+            });
+            syncSmartDropdownOptions(lists);
+            syncActivePanelList();
+            const rmBtn = document.getElementById("bulk-remove-list-btn");
+            if (rmBtn) {
+              const activeId = document.getElementById("filter-list-id")?.value || "all";
+              rmBtn.hidden = activeId === "all";
+            }
+          };
+          w.__refreshListsPanel = refreshListsPanel;
+
+          const startInlineRename = (listId) => {
+            const btn = bodyEl.querySelector(`[data-panel-list-id="${CSS.escape(listId)}"]`);
+            if (!(btn instanceof HTMLElement)) return;
+            const lists = Array.isArray(w.__leadLists) ? w.__leadLists : [];
+            const current = lists.find((l) => l.id === listId);
+            const oldName = current?.name || btn.querySelector(".leads-lists-item-name")?.textContent || "";
+
+            const row = document.createElement("div");
+            row.className = "leads-lists-inline-row";
+            const input = document.createElement("input");
+            input.type = "text";
+            input.className = "adaptif-input leads-lists-inline-input";
+            input.value = oldName;
+            input.maxLength = 80;
+            input.setAttribute("aria-label", "Rename list");
+            row.appendChild(input);
+            btn.replaceWith(row);
+            input.focus();
+            input.select();
+
+            let done = false;
+            const finish = async (save) => {
+              if (done) return;
+              done = true;
+              const nextName = input.value.trim();
+              if (!save || !nextName || nextName === oldName) {
+                refreshListsPanel();
+                return;
+              }
+              input.disabled = true;
+              try {
+                const res = await fetch("/api/leads/lists", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ action: "rename", listId, name: nextName }),
+                });
+                const data = await res.json();
+                if (res.ok && data?.ok && Array.isArray(data.lists)) {
+                  w.__leadLists = data.lists;
+                }
+              } catch {}
+              refreshListsPanel();
+            };
+
+            input.addEventListener("keydown", (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                finish(true);
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                finish(false);
+              }
+            });
+            input.addEventListener("blur", () => finish(true));
+          };
+
+          const handleDeleteList = async (listId, btnEl) => {
+            if (!btnEl.classList.contains("is-delete-armed")) {
+              btnEl.classList.add("is-delete-armed");
+              window.setTimeout(() => btnEl.classList.remove("is-delete-armed"), 2800);
+              return;
+            }
+            btnEl.classList.remove("is-delete-armed");
+            try {
+              const res = await fetch("/api/leads/lists", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "delete", listId }),
+              });
+              const data = await res.json();
+              if (res.ok && data?.ok && Array.isArray(data.lists)) {
+                w.__leadLists = data.lists;
+                const activeId = document.getElementById("filter-list-id")?.value || "all";
+                refreshListsPanel();
+                if (activeId === listId) {
+                  selectPanelList("all");
+                }
+                w.showToast?.("List deleted");
+              }
+            } catch {}
+          };
+
+          // Enable drag-and-drop from People table rows onto any custom list in the left panel
+          const bindDraggableRows = () => {
+            document.querySelectorAll("#people-tbody .leads-row").forEach((tr) => {
+              if (tr.getAttribute("draggable") === "true") return;
+              tr.setAttribute("draggable", "true");
+              tr.addEventListener("dragstart", (e) => {
+                const leadId = tr.getAttribute("data-lead-id") || "";
+                if (!leadId) return;
+                const checked = Array.from(document.querySelectorAll("#people-tbody .row-check:checked"))
+                  .map((cb) => cb.closest(".leads-row")?.getAttribute("data-lead-id"))
+                  .filter(Boolean);
+                const ids = checked.includes(leadId) && checked.length > 0 ? checked : [leadId];
+                e.dataTransfer?.setData("application/x-adaptif-leads", JSON.stringify(ids));
+                if (e.dataTransfer) {
+                  e.dataTransfer.effectAllowed = "copy";
+                  const ghost = document.createElement("div");
+                  ghost.className = "leads-drag-ghost";
+                  ghost.textContent = `${ids.length} lead${ids.length === 1 ? "" : "s"}`;
+                  document.body.appendChild(ghost);
+                  e.dataTransfer.setDragImage(ghost, -12, -12);
+                  window.setTimeout(() => ghost.remove(), 0);
+                }
+              });
+            });
+          };
+          bindDraggableRows();
+
+          bodyEl.addEventListener("dragover", (e) => {
+            const btn = e.target instanceof Element ? e.target.closest("[data-panel-list-id]") : null;
+            if (!(btn instanceof HTMLElement)) return;
+            const listId = btn.getAttribute("data-panel-list-id") || "all";
+            if (listId === "all") return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+            bodyEl.querySelectorAll(".is-drop-target").forEach((el) => {
+              if (el !== btn) el.classList.remove("is-drop-target");
+            });
+            btn.classList.add("is-drop-target");
+          });
+
+          bodyEl.addEventListener("dragleave", (e) => {
+            const btn = e.target instanceof Element ? e.target.closest("[data-panel-list-id]") : null;
+            if (btn instanceof HTMLElement && !btn.contains(e.relatedTarget)) {
+              btn.classList.remove("is-drop-target");
+            }
+          });
+
+          bodyEl.addEventListener("drop", async (e) => {
+            const btn = e.target instanceof Element ? e.target.closest("[data-panel-list-id]") : null;
+            bodyEl.querySelectorAll(".is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
+            if (!(btn instanceof HTMLElement)) return;
+            const listId = btn.getAttribute("data-panel-list-id") || "all";
+            if (listId === "all") return;
+            e.preventDefault();
+            let leadIds = [];
+            try {
+              const raw = e.dataTransfer?.getData("application/x-adaptif-leads") || "";
+              leadIds = JSON.parse(raw);
+            } catch {}
+            if (!Array.isArray(leadIds) || !leadIds.length) return;
+            try {
+              const res = await fetch("/api/leads/lists", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "add-leads", listId, leadIds }),
+              });
+              const data = await res.json();
+              if (res.ok && data?.ok && Array.isArray(data.lists)) {
+                w.__leadLists = data.lists;
+                refreshListsPanel();
+                const name = data.list?.name || "list";
+                if (typeof w.showToast === "function") {
+                  w.showToast?.(`Added ${leadIds.length} lead${leadIds.length === 1 ? "" : "s"} to ${name}`);
+                }
+              }
+            } catch {}
+          });
+
+          const selectPanelList = (listId) => {
+            const opt = document.querySelector(`#smart-list-menu [data-smart-filter="list"][data-val="${CSS.escape(listId)}"]`);
+            if (opt instanceof HTMLElement) {
+              opt.click();
+            } else {
+              const input = document.getElementById("filter-list-id");
+              if (input instanceof HTMLInputElement) {
+                input.value = listId;
+                input.dispatchEvent(new Event("change", { bubbles: true }));
+              }
+            }
+            syncActivePanelList();
+          };
+
+          const startInlineListCreation = () => {
+            setListsPanelOpen(true);
+            const existingInput = bodyEl.querySelector(".leads-lists-inline-input");
+            if (existingInput instanceof HTMLInputElement) {
+              existingInput.focus();
+              existingInput.select();
+              return;
+            }
+            const row = document.createElement("div");
+            row.className = "leads-lists-inline-row";
+            const input = document.createElement("input");
+            input.type = "text";
+            input.className = "adaptif-input leads-lists-inline-input";
+            input.value = "New List";
+            input.maxLength = 80;
+            input.setAttribute("aria-label", "New list name");
+            row.appendChild(input);
+            bodyEl.appendChild(row);
+            row.scrollIntoView({ block: "nearest" });
+            input.focus();
+            input.select();
+
+            let committed = false;
+            let dirty = false;
+            input.addEventListener("input", () => {
+              dirty = true;
+            });
+            const cancel = () => {
+              if (committed) return;
+              committed = true;
+              row.remove();
+            };
+
+            const commit = async (fromBlur = false) => {
+              if (committed) return;
+              const name = input.value.trim();
+              if (!name || (fromBlur && !dirty && name === "New List")) {
+                cancel();
+                return;
+              }
+              committed = true;
+              input.disabled = true;
+              try {
+                const res = await fetch("/api/leads/lists", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ action: "create", name, description: "", leadIds: [] }),
+                });
+                const data = await res.json();
+                if (res.ok && data?.ok && data?.list) {
+                  const created = data.list;
+                  if (Array.isArray(data.lists)) {
+                    w.__leadLists = data.lists;
+                  } else if (Array.isArray(w.__leadLists)) {
+                    w.__leadLists.push(created);
+                  }
+                  row.remove();
+                  refreshListsPanel();
+                  selectPanelList(created.id);
+                  return;
+                }
+              } catch {}
+              row.remove();
+            };
+
+            input.addEventListener("keydown", (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commit();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                cancel();
+              }
+            });
+            input.addEventListener("blur", () => {
+              commit(true);
+            });
+          };
+
+          bodyEl.addEventListener("click", (e) => {
+            const actionEl = e.target instanceof Element ? e.target.closest("[data-list-action]") : null;
+            const btn = e.target instanceof Element ? e.target.closest("[data-panel-list-id]") : null;
+            if (!(btn instanceof HTMLElement)) return;
+            const listId = btn.getAttribute("data-panel-list-id") || "all";
+            if (actionEl instanceof HTMLElement && listId !== "all") {
+              e.stopPropagation();
+              const action = actionEl.getAttribute("data-list-action");
+              if (action === "rename") startInlineRename(listId);
+              if (action === "delete") handleDeleteList(listId, btn);
+              return;
+            }
+            selectPanelList(listId);
+          });
+
+          document.getElementById("smart-list-menu")?.addEventListener("click", () => {
+            window.setTimeout(syncActivePanelList, 0);
+          });
+
+          newBtn?.addEventListener("click", startInlineListCreation);
+          closeBtn?.addEventListener("click", () => setListsPanelOpen(false));
+
+          // Support both click toggle and natural horizontal drag on the left edge handle
+          let dragStartX = null;
+          let dragged = false;
+          handle.addEventListener("pointerdown", (e) => {
+            dragStartX = e.clientX;
+            dragged = false;
+          });
+          window.addEventListener("pointermove", (e) => {
+            if (dragStartX === null) return;
+            const dx = e.clientX - dragStartX;
+            if (Math.abs(dx) > 36) {
+              dragged = true;
+              setListsPanelOpen(dx > 0);
+              dragStartX = null;
+            }
+          });
+          window.addEventListener("pointerup", () => {
+            dragStartX = null;
+          });
+          handle.addEventListener("click", () => {
+            if (dragged) {
+              dragged = false;
+              return;
+            }
+            setListsPanelOpen(true);
+          });
+
+          try {
+            if (localStorage.getItem(PANEL_KEY) === "1") setListsPanelOpen(true);
+          } catch {}
+          refreshListsPanel();
+
+        })();
+}

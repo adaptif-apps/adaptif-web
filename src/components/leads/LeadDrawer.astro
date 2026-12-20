@@ -1,0 +1,711 @@
+---
+interface Props {
+  defaultFromEmail: string;
+  pipelineStatusOptions: Array<{ value: string; label: string }>;
+}
+const { defaultFromEmail, pipelineStatusOptions } = Astro.props;
+---
+
+    <!-- Lead Technical Sheet & Outreach Drawer -->
+    <div class="leads-drawer-backdrop" id="lead-drawer-backdrop" aria-hidden="true">
+      <aside class="glass-panel leads-drawer" id="lead-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-lead-name">
+        <div class="leads-drawer-head">
+          <div class="leads-drawer-head-info">
+            <span class="adaptif-eyebrow" id="drawer-eyebrow">Lead Technical Sheet</span>
+            <div class="leads-drawer-name-row">
+              <h3 class="leads-drawer-title" id="drawer-lead-name">—</h3>
+              <span class="drawer-head-saved-pill" id="drawer-head-saved" aria-live="polite">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <span class="drawer-head-saved-text">Saved</span>
+              </span>
+            </div>
+            <p class="leads-drawer-sub" id="drawer-lead-role">—</p>
+          </div>
+          <div class="leads-drawer-head-right">
+            <div class="outreach-status-block outreach-status-block--head">
+              <div class="outreach-dropdown drawer-status-dropdown" id="drawer-status-dropdown">
+                <button
+                  type="button"
+                  class="outreach-dropdown-trigger drawer-status-trigger row-status-trigger--new"
+                  id="drawer-status-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                >
+                  <span class="outreach-dropdown-label" id="drawer-status-label">New</span>
+                  <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div class="outreach-dropdown-menu drawer-status-menu" id="drawer-status-menu" role="listbox" hidden>
+                  {pipelineStatusOptions.map((st) => (
+                    <button type="button" class="outreach-dropdown-option" data-status-val={st.value} role="option">
+                      {st.label}
+                    </button>
+                  ))}
+                  <div class="dropdown-add-tag-row">
+                    <input type="text" class="adaptif-input dropdown-add-tag-input" placeholder="New tag..." maxlength="32" aria-label="New pipeline tag" />
+                    <button type="button" class="cms-btn dropdown-add-tag-btn" data-inline-add-tag>+ Add</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="drawer-lead-nav" id="drawer-lead-nav">
+              <button type="button" class="icon-mini-btn" id="drawer-prev-lead-btn" aria-label="Previous lead" title="Previous lead">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
+              <span class="drawer-lead-pos" id="drawer-lead-pos">1 / 1</span>
+              <button type="button" class="icon-mini-btn" id="drawer-next-lead-btn" aria-label="Next lead" title="Next lead">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </button>
+            </div>
+            <button type="button" class="icon-mini-btn" id="close-drawer-btn" aria-label="Close drawer">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="cms-tabs-bar drawer-mobile-tabs" role="tablist" aria-label="Drawer mode">
+          <button type="button" class="cms-tab-btn" data-drawer-tab="sheet" role="tab" aria-selected="false">
+            Technical Sheet
+          </button>
+          <button type="button" class="cms-tab-btn is-active" data-drawer-tab="outreach" role="tab" aria-selected="true">
+            Outreach Composer
+          </button>
+          <button type="button" class="cms-tab-btn" data-drawer-tab="activity" role="tab" aria-selected="false">
+            Activity History
+          </button>
+        </div>
+
+        <div class="leads-drawer-columns">
+          <div class="drawer-tab-panel cms-tab-panel-animated" id="drawer-tab-outreach">
+          <div class="drawer-col-head drawer-col-head--outreach">
+            <span class="leads-drawer-label">Outreach Composer</span>
+            <div class="cms-tabs-bar outreach-channel-tabs" role="tablist" aria-label="Outreach channel">
+              <button type="button" class="cms-tab-btn is-active" data-outreach-channel-btn="email" role="tab" aria-selected="true">Email</button>
+              <button type="button" class="cms-tab-btn" data-outreach-channel-btn="whatsapp" role="tab" aria-selected="false">WhatsApp</button>
+              <button type="button" class="cms-tab-btn" data-outreach-channel-btn="sms" role="tab" aria-selected="false">SMS</button>
+            </div>
+          </div>
+          <input type="hidden" id="outreach-template-select" value="" />
+
+          <div class="outreach-config-warning" id="outreach-config-warning" hidden role="status" aria-live="polite">
+            <svg class="outreach-config-warning-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+            <span class="outreach-config-warning-text" id="outreach-config-warning-text"></span>
+            <button type="button" class="outreach-config-warning-btn" id="outreach-config-warning-action" hidden></button>
+          </div>
+
+          <div class="outreach-email-unified cms-tab-panel-animated" id="outreach-email-unified">
+            <div class="outreach-inbox-frame">
+              <div class="outreach-inbox-meta">
+                <div class="outreach-inbox-meta-row">
+                  <span class="outreach-inbox-meta-key">From</span>
+                  <div class="outreach-dropdown from-mailbox-dropdown adaptif-glass-dd" id="from-mailbox-dropdown">
+                    <button
+                      type="button"
+                      class="outreach-dropdown-trigger from-mailbox-trigger adaptif-glass-dd-trigger"
+                      id="from-mailbox-trigger"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                    >
+                      <span class="outreach-dropdown-label" id="from-mailbox-label">{defaultFromEmail}</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu from-mailbox-menu" id="from-mailbox-menu" role="listbox" hidden></div>
+                  </div>
+                </div>
+                <div class="outreach-inbox-meta-row outreach-inbox-meta-row--to">
+                  <label class="outreach-inbox-meta-key" for="outreach-to-input">To</label>
+                  <input
+                    type="email"
+                    class="outreach-inbox-inline-input"
+                    id="outreach-to-input"
+                    placeholder="recipient@company.com"
+                  />
+                  <span class="outreach-to-status-badge is-pending" id="outreach-to-status-badge" aria-label="Email verification status">Pending</span>
+                </div>
+                <div class="outreach-to-sync-hint" id="outreach-to-sync-hint" hidden>
+                  <span>Sending to this email only.</span>
+                  <button type="button" class="outreach-to-sync-btn" id="outreach-to-sync-btn">Update lead email</button>
+                </div>
+                <div class="outreach-inbox-meta-row">
+                  <label class="outreach-inbox-meta-key" for="outreach-subject-input">Subject</label>
+                  <input
+                    type="text"
+                    class="outreach-inbox-inline-input outreach-inbox-inline-subject"
+                    id="outreach-subject-input"
+                    placeholder="Click to write email subject..."
+                  />
+                </div>
+              </div>
+
+              <div class="outreach-email-canvas">
+                <div class="outreach-email-card">
+                  <div class="outreach-email-card-head">
+                    <img src="/email/adaptif-logo.png" alt="Adaptif" width="94" class="outreach-email-card-logo" />
+                    <span
+                      class="outreach-email-card-signal"
+                      id="outreach-preview-signal"
+                      contenteditable="true"
+                      spellcheck="false"
+                    >Signal</span>
+                  </div>
+
+                  <div class="outreach-email-card-body">
+                    <textarea
+                      id="outreach-email-rte-source"
+                      data-richtext="email"
+                      class="outreach-email-rte-source"
+                      placeholder="Click here to write your email... Select any text for rich formatting."
+                    ></textarea>
+
+                    <div class="outreach-email-card-cta-wrap" id="outreach-preview-cta-wrap">
+                      <button
+                        type="button"
+                        class="outreach-email-card-cta"
+                        id="outreach-preview-cta-btn"
+                      >
+                        <span id="outreach-preview-cta-text">Book a 15-min call</span> &rarr;
+                      </button>
+
+                      <div class="outreach-cta-popover" id="outreach-cta-popover" hidden>
+                        <div class="outreach-cta-popover-grid">
+                          <div class="outreach-field">
+                            <label class="leads-drawer-label" for="outreach-cta-label">Button Text</label>
+                            <input type="text" class="outreach-input" id="outreach-cta-label" value="Book a 15-min call" placeholder="CTA button label" />
+                          </div>
+                          <div class="outreach-field">
+                            <label class="leads-drawer-label" for="outreach-cta-url">Link URL</label>
+                            <input type="url" class="outreach-input" id="outreach-cta-url" value="https://adaptif.co/book-call" placeholder="https://adaptif.co/book-call" />
+                          </div>
+                        </div>
+                        <div class="outreach-cta-popover-foot">
+                          <label class="outreach-cta-toggle">
+                            <input type="checkbox" class="outreach-custom-check" id="outreach-cta-enabled" checked />
+                            <span class="outreach-custom-check-box" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                            </span>
+                            <span class="leads-drawer-label">Include button in sent email</span>
+                          </label>
+                          <button type="button" class="cms-btn cms-btn--save outreach-cta-done-btn" id="outreach-cta-done-btn">Done</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="outreach-email-sig-wrap">
+                    <div class="outreach-email-sig-card">
+                      <div class="outreach-email-sig-left">
+                        <img src="/email/adaptif-logo.png" alt="Adaptif" width="136" class="outreach-email-sig-logo" />
+                      </div>
+                      <div class="outreach-email-sig-right">
+                        <p
+                          class="outreach-email-sig-name outreach-sig-editable"
+                          id="sig-edit-name"
+                          contenteditable="true"
+                          spellcheck="false"
+                        >
+                          <span class="outreach-email-sig-first">Valentina</span>
+                          <span class="outreach-email-sig-last">Lugo</span>
+                        </p>
+                        <p
+                          class="outreach-email-sig-site outreach-sig-editable"
+                          id="sig-edit-website"
+                          contenteditable="true"
+                          spellcheck="false"
+                        >
+                          adaptif-lab.com
+                        </p>
+                        <p
+                          class="outreach-email-sig-role outreach-sig-editable"
+                          id="sig-edit-role"
+                          contenteditable="true"
+                          spellcheck="false"
+                        >
+                          CEO
+                        </p>
+                        <div class="outreach-email-sig-socials">
+                          <button type="button" class="outreach-sig-social-btn" data-sig-social="instagramUrl" data-sig-label="Instagram URL">
+                            <img src="/email/icon-ig.png" alt="Instagram" width="14" height="14" />
+                          </button>
+                          <button type="button" class="outreach-sig-social-btn" data-sig-social="facebookUrl" data-sig-label="Facebook URL">
+                            <img src="/email/icon-fb.png" alt="Facebook" width="14" height="14" />
+                          </button>
+                          <button type="button" class="outreach-sig-social-btn" data-sig-social="xUrl" data-sig-label="X URL">
+                            <img src="/email/icon-x.png" alt="X" width="14" height="14" />
+                          </button>
+                          <button type="button" class="outreach-sig-social-btn" data-sig-social="behanceUrl" data-sig-label="Behance URL">
+                            <img src="/email/icon-be.png" alt="Behance" width="18" height="14" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="outreach-sig-social-bar" id="sig-social-bar" hidden>
+                      <span class="outreach-sig-social-label" id="sig-social-bar-label">Instagram URL</span>
+                      <input type="url" class="outreach-input outreach-sig-social-input" id="sig-social-url-input" placeholder="https://..." />
+                      <button type="button" class="cms-btn cms-btn--save outreach-sig-social-save" id="sig-social-save-btn">Save</button>
+                      <button type="button" class="cms-btn outreach-sig-social-close" id="sig-social-close-btn">Close</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="outreach-field outreach-whatsapp-card cms-tab-panel-animated" id="outreach-whatsapp-wrap" hidden>
+            <div class="outreach-whatsapp-head">
+              <label class="leads-drawer-label" id="outreach-message-label" for="outreach-body-input">WhatsApp Message</label>
+              <span class="outreach-char-counter" id="outreach-char-counter" aria-live="polite">0 chars</span>
+            </div>
+            <textarea class="outreach-textarea outreach-whatsapp-textarea" id="outreach-body-input" rows="8" placeholder="Message body..."></textarea>
+          </div>
+
+          <div class="outreach-actions-bar">
+            <button type="button" class="adaptif-btn adaptif-btn--sm" id="outreach-send-btn">
+              <span id="outreach-send-label">Send Email</span>
+            </button>
+            <button type="button" class="adaptif-btn adaptif-btn--dark adaptif-btn--sm" id="outreach-copy-btn">
+              <span id="outreach-copy-label">Copy Message</span>
+            </button>
+            <span class="outreach-draft-status" id="outreach-draft-status" hidden>
+              <span class="outreach-draft-dot" aria-hidden="true"></span>
+              <span id="outreach-draft-label">Draft</span>
+              <button
+                type="button"
+                class="outreach-discard-draft-btn"
+                id="outreach-discard-draft-btn"
+                aria-label="Discard saved draft"
+                title="Discard draft and restore template"
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                class="outreach-discard-draft-btn"
+                id="outreach-undo-draft-btn"
+                aria-label="Restore discarded draft"
+                title="Restore last discarded draft"
+                hidden
+              >
+                Undo
+              </button>
+            </span>
+            <span class="outreach-feedback" id="outreach-feedback" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <div class="drawer-tab-panel cms-tab-panel-animated adaptif-acc-panel" id="drawer-tab-sheet" hidden>
+          <div class="drawer-col-head drawer-col-head--sheet">
+            <span class="leads-drawer-label">Technical Sheet</span>
+            <button
+              type="button"
+              class="icon-mini-btn sheet-toggle-all-btn"
+              id="sheet-toggle-all-btn"
+              title="Collapse all sections"
+              aria-label="Collapse all sections"
+              aria-expanded="true"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="7 15 12 20 17 15" />
+                <polyline points="7 9 12 4 17 9" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="drawer-sheet-scroll">
+          <div class="leads-drawer-score-box sheet-acc-item adaptif-acc-card" data-acc-open="true">
+            <button type="button" class="sheet-acc-trigger adaptif-acc-card-head sheet-acc-trigger--score" aria-expanded="true">
+              <span class="sheet-acc-title-inline">Overall Buy Probability</span>
+              <span class="sheet-acc-right">
+                <strong id="drawer-score-total">0%</strong>
+                <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </span>
+            </button>
+            <div class="sheet-acc-body">
+              <div class="sheet-acc-inner">
+                <div class="leads-drawer-meters">
+                  <div class="meter-row">
+                    <span>Company Fit</span>
+                    <div class="meter-track"><div class="meter-fill" id="meter-company"></div></div>
+                    <span id="meter-company-val">0%</span>
+                  </div>
+                  <div class="meter-row">
+                    <span>Pain Signal</span>
+                    <div class="meter-track"><div class="meter-fill" id="meter-signal"></div></div>
+                    <span id="meter-signal-val">0%</span>
+                  </div>
+                  <div class="meter-row">
+                    <span>Reachability</span>
+                    <div class="meter-track"><div class="meter-fill" id="meter-reach"></div></div>
+                    <span id="meter-reach-val">0%</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="drawer-contact-section sheet-acc-item adaptif-acc-card" data-acc-open="true">
+            <button type="button" class="sheet-acc-trigger adaptif-acc-card-head" aria-expanded="true">
+              <span class="leads-drawer-label">Contact</span>
+              <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div class="sheet-acc-body">
+              <div class="sheet-acc-inner">
+                <div class="drawer-outreach-bar" id="drawer-outreach-bar"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="drawer-crm-section sheet-acc-item adaptif-acc-card" data-acc-open="true">
+            <button type="button" class="sheet-acc-trigger adaptif-acc-card-head" aria-expanded="true">
+              <span class="leads-drawer-label">CRM Sync</span>
+              <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div class="sheet-acc-body">
+              <div class="sheet-acc-inner">
+                <div class="drawer-crm-row" id="drawer-crm-row">
+                  <button type="button" class="cms-btn drawer-klaviyo-btn" id="drawer-btn-klaviyo" style="white-space: nowrap;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3m9 9a9 9 0 0 1-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9" />
+                    </svg>
+                    <span class="drawer-klaviyo-label">Sync to Klaviyo</span>
+                  </button>
+                  <span class="acd-tip-wrap drawer-clickup-tip-wrap" id="drawer-clickup-tip-wrap">
+                    <button type="button" class="cms-btn drawer-clickup-btn" id="drawer-btn-clickup" style="white-space: nowrap;">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="4 17 12 7 20 17" />
+                        <path d="M6 20c3.5 2 8.5 2 12 0" />
+                      </svg>
+                      <span class="drawer-clickup-label">Sync to ClickUp</span>
+                    </button>
+                    <span class="acd-tip-box" id="drawer-clickup-tooltip" role="tooltip">Send this lead to ClickUp</span>
+                  </span>
+                  <a
+                    href="#"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="cms-btn drawer-clickup-open-btn"
+                    id="drawer-btn-clickup-open"
+                    title="Open task in ClickUp"
+                    aria-label="Open task in ClickUp"
+                    hidden
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                      <polyline points="15 3 21 3 21 9" />
+                      <line x1="10" y1="14" x2="21" y2="3" />
+                    </svg>
+                  </a>
+                  <span class="leads-drawer-sub drawer-klaviyo-feedback" id="drawer-klaviyo-feedback" hidden></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="drawer-details-section sheet-acc-item adaptif-acc-card" data-acc-open="true">
+            <button type="button" class="sheet-acc-trigger adaptif-acc-card-head drawer-details-head" aria-expanded="true">
+              <span class="leads-drawer-label">Contact &amp; Company</span>
+              <span class="sheet-acc-right">
+                <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </span>
+            </button>
+            <div class="sheet-acc-body">
+              <div class="sheet-acc-inner">
+                <div class="drawer-meta-grid" id="drawer-meta-grid">
+            <div class="drawer-meta-cell drawer-meta-cell--full">
+              <label class="leads-drawer-label" for="edit-lead-email">Email</label>
+              <div class="drawer-seam-copy-row">
+                <input type="email" class="drawer-seam-input" id="edit-lead-email" placeholder="Add email..." />
+                <button type="button" class="icon-mini-btn drawer-seam-copy-btn" id="drawer-copy-email-btn" title="Copy email" aria-label="Copy email">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="drawer-meta-cell">
+              <span class="leads-drawer-label">Email Status</span>
+              <div class="outreach-dropdown adaptif-glass-dd drawer-inline-dropdown" id="inline-email-status-dropdown">
+                <input type="hidden" id="edit-lead-email-status" value="pending" />
+                <button
+                  type="button"
+                  class="outreach-dropdown-trigger adaptif-glass-dd-trigger"
+                  id="inline-email-status-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                >
+                  <span class="outreach-dropdown-label" id="inline-email-status-label">Pending</span>
+                  <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                <div class="outreach-dropdown-menu drawer-inline-dropdown-menu" id="inline-email-status-menu" role="listbox" hidden>
+                  <button type="button" class="outreach-dropdown-option" data-inline-email-status="verified" role="option">
+                    <span class="verified-check-inline">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                      Verified
+                    </span>
+                  </button>
+                  <button type="button" class="outreach-dropdown-option" data-inline-email-status="inferred" role="option">Inferred</button>
+                  <button type="button" class="outreach-dropdown-option" data-inline-email-status="pending" role="option">Pending</button>
+                </div>
+              </div>
+            </div>
+            <div class="drawer-meta-cell">
+              <label class="leads-drawer-label" for="edit-lead-phone">Phone</label>
+              <div class="drawer-seam-copy-row">
+                <input type="text" class="drawer-seam-input" id="edit-lead-phone" placeholder="Add a phone number" />
+                <button type="button" class="icon-mini-btn drawer-seam-copy-btn" id="drawer-copy-phone-btn" title="Copy phone" aria-label="Copy phone">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="drawer-meta-cell">
+              <label class="leads-drawer-label" for="edit-lead-location">Location</label>
+              <input type="text" class="drawer-seam-input" id="edit-lead-location" placeholder="Add location..." />
+            </div>
+            <div class="drawer-meta-cell">
+              <label class="leads-drawer-label" for="edit-lead-dept">Department</label>
+              <input type="text" class="drawer-seam-input" id="edit-lead-dept" placeholder="Add department..." />
+            </div>
+            <div class="drawer-meta-cell">
+              <label class="leads-drawer-label" for="edit-lead-employees">Company Size</label>
+              <div class="drawer-seam-size-wrap">
+                <input type="number" min="1" class="drawer-seam-input drawer-seam-input--num" id="edit-lead-employees" placeholder="15" />
+                <span class="drawer-seam-suffix">employees</span>
+              </div>
+            </div>
+            <div class="drawer-meta-cell">
+              <span class="leads-drawer-label">Discovery Source</span>
+              <span class="drawer-meta-val" id="drawer-source-line">—</span>
+            </div>
+            <div class="drawer-meta-cell">
+              <span class="leads-drawer-label">Last Contacted</span>
+              <span class="drawer-meta-val" id="drawer-last-contacted-line">Not contacted yet</span>
+            </div>
+            <div class="drawer-meta-cell">
+              <label class="leads-drawer-label" for="edit-lead-domain">Domain</label>
+              <input type="text" class="drawer-seam-input" id="edit-lead-domain" placeholder="example.com" />
+            </div>
+            <div class="drawer-meta-cell">
+              <label class="leads-drawer-label" for="edit-lead-linkedin">LinkedIn URL</label>
+              <input type="url" class="drawer-seam-input" id="edit-lead-linkedin" placeholder="https://linkedin.com/in/..." />
+            </div>
+          </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="leads-drawer-block sheet-acc-item adaptif-acc-card" data-acc-open="true">
+            <div class="sheet-acc-trigger adaptif-acc-card-head" role="button" tabindex="0" aria-expanded="true">
+              <span class="leads-drawer-label outreach-label-with-tip">
+                Detected Signals &amp; Keywords
+                <span class="acd-tip-wrap">
+                  <button type="button" class="acd-tip-btn" aria-label="Detected Signals & Keywords info">?</button>
+                  <span class="acd-tip-box" role="tooltip">
+                    Intent signals and keywords matched from job boards, tech stack checks, and web scraping.
+                  </span>
+                </span>
+              </span>
+              <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </div>
+            <div class="sheet-acc-body">
+              <div class="sheet-acc-inner">
+                <div class="drawer-tags-wrap" id="drawer-tags-wrap"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="leads-drawer-block sheet-acc-item adaptif-acc-card" data-acc-open="true">
+            <div class="sheet-acc-trigger adaptif-acc-card-head drawer-intel-head" role="button" tabindex="0" aria-expanded="true">
+              <span class="leads-drawer-label outreach-label-with-tip sheet-acc-label--intel">
+                <span class="acd-tip-wrap sheet-acc-title-trunc-wrap">
+                  <span class="sheet-acc-title-trunc">Scraped Web &amp; Hiring Intelligence</span>
+                  <span class="acd-tip-box" role="tooltip">Scraped Web &amp; Hiring Intelligence</span>
+                </span>
+                <span class="acd-tip-wrap">
+                  <button type="button" class="acd-tip-btn" aria-label="Scraped Web & Hiring Intelligence info">?</button>
+                  <span class="acd-tip-box" role="tooltip">
+                    Raw context extracted from the company website, job listings, and public signals used to personalize outreach.
+                  </span>
+                </span>
+              </span>
+              <span class="sheet-acc-right">
+                <span class="drawer-scan-meta" id="drawer-scan-meta" hidden></span>
+                <button type="button" class="cms-btn drawer-scan-btn" id="drawer-btn-scan-site" style="white-space: nowrap;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                    <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                    <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                    <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                    <line x1="7" y1="12" x2="17" y2="12" />
+                  </svg>
+                  <span class="scan-site-btn-label">Scan Site</span>
+                </button>
+                <svg class="sheet-acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </span>
+            </div>
+            <div class="sheet-acc-body">
+              <div class="sheet-acc-inner">
+                <div class="leads-drawer-note" id="drawer-signal-note">—</div>
+                <textarea rows="3" class="adaptif-input drawer-inline-input drawer-inline-notes-input" id="edit-lead-notes" hidden></textarea>
+              </div>
+            </div>
+          </div>
+          </div>
+
+          <div class="drawer-danger-footer">
+            <button type="button" class="cms-btn cms-btn--danger drawer-delete-btn" id="drawer-delete-lead-btn" style="white-space: nowrap;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                <path d="M10 11v6" />
+                <path d="M14 11v6" />
+              </svg>
+              <span>Delete Lead</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="drawer-tab-panel cms-tab-panel-animated" id="drawer-tab-activity" hidden>
+          <div class="drawer-activity-head drawer-activity-head--inline">
+            <div class="drawer-activity-head-title">
+              <span class="leads-drawer-label">Activity History</span>
+              <span class="leads-drawer-sub" id="drawer-activity-count" hidden></span>
+            </div>
+            <div class="drawer-activity-controls">
+              <div class="leads-search-wrap drawer-activity-search-wrap">
+                <button
+                  type="button"
+                  class="cms-btn drawer-activity-search-toggle"
+                  id="drawer-activity-search-toggle"
+                  aria-label="Search activity history"
+                  aria-expanded="false"
+                  title="Search activity"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7.5" />
+                    <path d="M20 20l-3.8-3.8" />
+                  </svg>
+                </button>
+                <input
+                  id="drawer-activity-search"
+                  type="search"
+                  class="adaptif-input drawer-activity-search-input"
+                  placeholder="Search..."
+                  aria-label="Search activity history"
+                />
+                <button type="button" class="leads-search-clear" id="drawer-activity-search-clear" aria-label="Clear activity search" title="Clear search" hidden>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+              <div class="outreach-dropdown drawer-activity-filter-dd" id="drawer-activity-filters">
+                <button
+                  type="button"
+                  class="cms-btn drawer-activity-filter-icon-btn"
+                  id="drawer-activity-filter-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-label="Filter activity"
+                  title="Filter activity"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                  </svg>
+                </button>
+                <div class="outreach-dropdown-menu drawer-activity-filter-menu" id="drawer-activity-filter-menu" role="listbox" hidden>
+                  <button type="button" class="outreach-dropdown-option is-selected is-active" data-activity-filter="all" role="option">All</button>
+                  <button type="button" class="outreach-dropdown-option" data-activity-filter="email" role="option">Email</button>
+                  <button type="button" class="outreach-dropdown-option" data-activity-filter="whatsapp" role="option">WhatsApp</button>
+                  <button type="button" class="outreach-dropdown-option" data-activity-filter="sms" role="option">SMS</button>
+                  <button type="button" class="outreach-dropdown-option" data-activity-filter="note" role="option">Notes</button>
+                  <button type="button" class="outreach-dropdown-option" data-activity-filter="status" role="option">Pipeline</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="drawer-activity-list" id="drawer-activity-list">
+            <div class="drawer-activity-empty-card">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <polyline points="12 7 12 12 15 14" />
+              </svg>
+              <p class="drawer-activity-empty">No outreach activity logged yet.</p>
+            </div>
+          </div>
+          <form class="drawer-activity-note-box" id="drawer-activity-note-form">
+            <input type="hidden" id="drawer-activity-note-type" value="note" />
+            <textarea
+              id="drawer-activity-note-input"
+              data-richtext="chat"
+              class="adaptif-input drawer-activity-note-input"
+              rows="2"
+              placeholder="Write an internal note... Select text to format."
+              aria-label="Write an internal note"
+            ></textarea>
+            <div class="drawer-activity-note-actions">
+              <div class="drawer-activity-note-right">
+                <span class="drawer-activity-note-saved" id="drawer-activity-note-saved" role="status" aria-live="polite">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  Saved
+                </span>
+                <button
+                  type="submit"
+                  class="cms-btn drawer-activity-note-send-btn"
+                  id="drawer-activity-note-submit"
+                  aria-label="Send note"
+                  title="Send note (Cmd/Ctrl + Enter)"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="22" y1="2" x2="11" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="outreach-dropdown-menu smart-contact-popover-menu" id="contact-links-popover" hidden></div>
+    <div class="undo-redo-toast" id="undo-redo-toast" role="status" aria-live="polite"></div>
+

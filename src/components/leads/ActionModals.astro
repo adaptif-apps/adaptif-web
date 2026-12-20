@@ -1,0 +1,276 @@
+---
+interface Props {
+  klaviyoConfig: {
+    cachedLists: Array<{ id: string; name: string }>;
+  };
+  clickupConfig: {
+    defaultListId?: string;
+  };
+  clickupLists: Array<{ id: string; name: string; folderName?: string }>;
+  leadLists: Array<{ id: string; name: string; leadIds: string[] }>;
+}
+const { klaviyoConfig, clickupConfig, clickupLists, leadLists } = Astro.props;
+---
+
+    <!-- Import CSV Modal -->
+    <div class="adaptif-modal-backdrop" id="csv-modal-backdrop" hidden>
+      <div class="adaptif-modal" role="dialog" aria-modal="true" aria-labelledby="csv-modal-title">
+        <div class="adaptif-modal-head">
+          <div>
+            <span class="adaptif-eyebrow">Database Import</span>
+            <h3 class="leads-drawer-title" id="csv-modal-title">Import Your Lead CSV</h3>
+          </div>
+          <button type="button" class="icon-mini-btn" data-close-modal="csv-modal-backdrop" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <label class="adaptif-dropzone" for="csv-file-input">
+          <input type="file" id="csv-file-input" accept=".csv" class="sr-only-input" />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span class="leads-dropzone-title" id="csv-file-name">Drop your .csv file here or click to browse</span>
+          <span class="leads-dropzone-sub">Columns supported: Name, Role, Company, Domain, Email, Phone, Location (domains auto-scrape on import)</span>
+        </label>
+        <div class="adaptif-modal-foot">
+          <span class="settings-saved-note" id="csv-import-status" hidden></span>
+          <button type="button" class="cms-btn" data-close-modal="csv-modal-backdrop" style="white-space: nowrap;">Cancel</button>
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="queue-csv-import-btn" style="height: 33px; white-space: nowrap;">Import &amp; Auto-Scrape</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- New Scrape Run Modal -->
+    <div class="adaptif-modal-backdrop" id="scrape-modal-backdrop" hidden>
+      <div class="adaptif-modal" role="dialog" aria-modal="true" aria-labelledby="scrape-modal-title">
+        <div class="adaptif-modal-head">
+          <div>
+            <span class="adaptif-eyebrow">Signal Discovery</span>
+            <h3 class="leads-drawer-title" id="scrape-modal-title">New Scrape Run</h3>
+          </div>
+          <button type="button" class="icon-mini-btn" data-close-modal="scrape-modal-backdrop" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="leads-modal-form">
+          <div class="leads-filter-group">
+            <span class="leads-filter-label">Discovery Technique</span>
+            <div class="outreach-dropdown adaptif-glass-dd settings-dropdown" data-custom-dropdown="scrape-source-select">
+              <input type="hidden" id="scrape-source-select" value="jobs" />
+              <button type="button" class="outreach-dropdown-trigger adaptif-glass-dd-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="outreach-dropdown-label" data-custom-select-label="scrape-source-select">Job Boards (Hiring Designers / Marketers)</span>
+                <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="outreach-dropdown-menu" role="listbox" hidden>
+                <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="scrape-source-select" data-val="jobs" role="option">Job Boards (Hiring Designers / Marketers)</button>
+                <button type="button" class="outreach-dropdown-option" data-custom-select-for="scrape-source-select" data-val="dorks" role="option">Public Search Index (Decision Makers)</button>
+                <button type="button" class="outreach-dropdown-option" data-custom-select-for="scrape-source-select" data-val="domains" role="option">Company Website Crawl + MX Email Check</button>
+              </div>
+            </div>
+          </div>
+          <div class="leads-filter-group">
+            <label for="scrape-query-input" class="leads-filter-label">Target Niche or Keywords</label>
+            <input
+              id="scrape-query-input"
+              type="text"
+              class="adaptif-input"
+              placeholder="e.g. Series A SaaS, Brand Designer, Shopify Plus..."
+            />
+          </div>
+        </div>
+        <div class="adaptif-modal-foot">
+          <span class="settings-saved-note" id="scrape-run-status" hidden></span>
+          <button type="button" class="cms-btn" data-close-modal="scrape-modal-backdrop">Cancel</button>
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="start-scrape-run-btn">Start Discovery</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Klaviyo Target List Picker Modal -->
+    <div class="adaptif-modal-backdrop" id="klaviyo-sync-modal-backdrop" hidden>
+      <div class="adaptif-modal" role="dialog" aria-modal="true" aria-labelledby="klaviyo-sync-modal-title">
+        <div class="adaptif-modal-head">
+          <div>
+            <span class="adaptif-eyebrow">CRM &amp; Lifecycle</span>
+            <h3 class="leads-drawer-title" id="klaviyo-sync-modal-title">Sync to Klaviyo</h3>
+          </div>
+          <button type="button" class="icon-mini-btn" data-close-modal="klaviyo-sync-modal-backdrop" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="leads-modal-form">
+          <p class="leads-drawer-sub" id="klaviyo-sync-modal-desc">Choose which Klaviyo list will receive the selected lead(s).</p>
+          <div class="leads-filter-group">
+            <span class="leads-filter-label">Target Klaviyo List</span>
+            <div class="outreach-dropdown settings-dropdown" id="klaviyo-sync-list-dropdown">
+              <input type="hidden" id="klaviyo-sync-list-input" value="" />
+              <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="outreach-dropdown-label">Profile only (No list)</span>
+                <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="outreach-dropdown-menu" role="listbox" hidden>
+                <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="" role="option">Profile only (No list)</button>
+                {klaviyoConfig.cachedLists.map((list) => (
+                  <button type="button" class="outreach-dropdown-option" data-setting-val={list.id} role="option">
+                    {list.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+        </div>
+        <div class="adaptif-modal-foot">
+          <span class="settings-saved-note" id="klaviyo-sync-modal-status" hidden></span>
+          <button type="button" class="cms-btn" data-close-modal="klaviyo-sync-modal-backdrop">Cancel</button>
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="confirm-klaviyo-sync-btn">Sync Now</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ClickUp Target List Picker Modal -->
+    <div class="adaptif-modal-backdrop" id="clickup-sync-modal-backdrop" hidden>
+      <div class="adaptif-modal" role="dialog" aria-modal="true" aria-labelledby="clickup-sync-modal-title">
+        <div class="adaptif-modal-head">
+          <div>
+            <span class="adaptif-eyebrow">CRM &amp; Lifecycle</span>
+            <h3 class="leads-drawer-title" id="clickup-sync-modal-title">Sync to ClickUp</h3>
+          </div>
+          <button type="button" class="icon-mini-btn" data-close-modal="clickup-sync-modal-backdrop" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="leads-modal-form">
+          <p class="leads-drawer-sub" id="clickup-sync-modal-desc">Choose which list in [Test] Adaptif Lab - Sales will receive the selected lead(s).</p>
+          <div class="leads-filter-group">
+            <span class="leads-filter-label">Target ClickUp List ([Test] Adaptif Lab - Sales)</span>
+            <div class="outreach-dropdown settings-dropdown" id="clickup-sync-list-dropdown">
+              <input type="hidden" id="clickup-sync-list-input" value={clickupConfig.defaultListId} />
+              <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="outreach-dropdown-label">
+                  {clickupLists.find((l) => l.id === clickupConfig.defaultListId)?.name || clickupLists[0]?.name || "Hot Leads"}
+                </span>
+                <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="outreach-dropdown-menu" role="listbox" hidden>
+                {clickupLists.map((list) => (
+                  <button
+                    type="button"
+                    class={`outreach-dropdown-option ${list.id === clickupConfig.defaultListId ? "is-selected" : ""}`}
+                    data-setting-val={list.id}
+                    role="option"
+                  >
+                    {list.folderName ? `${list.folderName} / ${list.name}` : list.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+        </div>
+        <div class="adaptif-modal-foot">
+          <span class="settings-saved-note" id="clickup-sync-modal-status" hidden></span>
+          <button type="button" class="cms-btn" data-close-modal="clickup-sync-modal-backdrop">Cancel</button>
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="confirm-clickup-sync-btn">Sync Now</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add to Database List Modal -->
+    <div class="adaptif-modal-backdrop" id="add-to-list-modal-backdrop" hidden>
+      <div class="adaptif-modal" role="dialog" aria-modal="true" aria-labelledby="add-to-list-modal-title">
+        <div class="adaptif-modal-head">
+          <div>
+            <span class="adaptif-eyebrow">Lead Lists</span>
+            <h3 class="leads-drawer-title" id="add-to-list-modal-title">Save to Database List</h3>
+          </div>
+          <button type="button" class="icon-mini-btn" data-close-modal="add-to-list-modal-backdrop" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="leads-modal-form">
+          <p class="leads-drawer-sub" id="add-to-list-modal-desc">Organize selected leads into a reusable list inside the database.</p>
+          <div class="leads-filter-group" id="add-to-list-existing-group">
+            <span class="leads-filter-label">Existing List</span>
+            <div class="outreach-dropdown adaptif-glass-dd settings-dropdown" data-custom-dropdown="add-to-list-select">
+              <input type="hidden" id="add-to-list-select" value="" />
+              <button type="button" class="outreach-dropdown-trigger adaptif-glass-dd-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="outreach-dropdown-label" data-custom-select-label="add-to-list-select">Create a new list below...</span>
+                <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="outreach-dropdown-menu" id="add-to-list-menu" role="listbox" hidden>
+                <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="add-to-list-select" data-val="" role="option">Create a new list below...</button>
+                {leadLists.map((lst) => (
+                  <button type="button" class="outreach-dropdown-option" data-custom-select-for="add-to-list-select" data-val={lst.id} role="option">
+                    {lst.name} ({lst.leadIds.length})
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div class="leads-filter-group">
+            <label for="new-list-name-input" class="leads-filter-label">Or New List Name</label>
+            <input type="text" id="new-list-name-input" class="adaptif-input" placeholder="e.g. Q1 SaaS Priority" maxlength="80" />
+          </div>
+        </div>
+        <div class="adaptif-modal-foot">
+          <span class="settings-saved-note" id="add-to-list-modal-status" hidden></span>
+          <button type="button" class="cms-btn" data-close-modal="add-to-list-modal-backdrop" style="white-space: nowrap;">Cancel</button>
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="confirm-add-to-list-btn" style="height: 33px; white-space: nowrap;">Save to List</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete Confirmation Warning Modal -->
+    <div class="adaptif-modal-backdrop" id="delete-confirm-modal-backdrop" hidden>
+      <div class="adaptif-modal" role="dialog" aria-modal="true" aria-labelledby="delete-confirm-modal-title">
+        <div class="adaptif-modal-head">
+          <div>
+            <span class="adaptif-eyebrow" style="color: #fca5a5;">Warning · Permanent Action</span>
+            <h3 class="leads-drawer-title" id="delete-confirm-modal-title">Confirm Deletion</h3>
+          </div>
+          <button type="button" class="icon-mini-btn" data-close-modal="delete-confirm-modal-backdrop" aria-label="Close modal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="leads-modal-form">
+          <p class="leads-drawer-sub" id="delete-confirm-modal-desc" style="color: #e2e8f0; line-height: 1.5;"></p>
+        </div>
+        <div class="adaptif-modal-foot">
+          <button type="button" class="cms-btn" data-close-modal="delete-confirm-modal-backdrop" style="white-space: nowrap;">Cancel</button>
+          <button type="button" class="cms-btn cms-btn--danger" id="confirm-delete-modal-btn" style="white-space: nowrap;">Delete Permanently</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Smart Table Cell Overflow Popover -->
+    <div class="smart-cell-popover" id="smart-cell-popover" role="tooltip" aria-hidden="true"></div>
+

@@ -1,0 +1,785 @@
+---
+interface Props {
+  hasSearchApiKey: boolean;
+  klaviyoConfig: {
+    apiKey?: string;
+    cachedLists: Array<{ id: string; name: string }>;
+  };
+  clickupConfig: {
+    apiToken?: string;
+    spaceId?: string;
+    spaceName?: string;
+  };
+  clickupLists: Array<{ id: string; name: string }>;
+  neonConsoleHref: string;
+  recentRuns: Array<{ leadsFound: number; query: string; technique: string }>;
+}
+const {
+  hasSearchApiKey,
+  klaviyoConfig,
+  clickupConfig,
+  clickupLists,
+  neonConsoleHref,
+  recentRuns,
+} = Astro.props;
+---
+
+    <!-- Full-Screen Settings Workspace -->
+    <div class="leads-fullscreen-backdrop" id="settings-modal-backdrop" hidden>
+      <div class="leads-fullscreen-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+        <header class="leads-fs-head">
+          <div>
+            <span class="adaptif-eyebrow">Automation, Search API &amp; ICP</span>
+            <h3 class="leads-drawer-title" id="settings-modal-title">Settings</h3>
+          </div>
+          <div class="settings-search-wrap">
+            <svg class="leads-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7.5" />
+              <path d="M20 20l-3.8-3.8" />
+            </svg>
+            <input
+              id="settings-search-input"
+              type="search"
+              class="adaptif-input leads-search-input settings-search-input"
+              placeholder="Search settings (Serper, MX, fit score, scrape motor...)"
+              autocomplete="off"
+              aria-label="Search settings"
+            />
+            <button type="button" class="settings-search-clear" id="settings-search-clear" aria-label="Clear settings search" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+          <div class="leads-fs-head-actions">
+            <span class="settings-search-count" id="settings-search-count" hidden></span>
+            <span class="settings-saved-note" id="settings-saved-note" hidden>Saved to PostgreSQL</span>
+            <button type="button" class="cms-btn" data-close-modal="settings-modal-backdrop">Cancel</button>
+            <button type="button" class="adaptif-btn adaptif-btn--sm" id="save-scrape-settings-btn">Save Settings</button>
+            <button type="button" class="icon-mini-btn" data-close-modal="settings-modal-backdrop" aria-label="Close settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="leads-fs-flat-body">
+          <!-- Band 1: Schedule, Quality & Anti-Ban -->
+          <section class="leads-fs-band" data-settings-band="schedule" data-search-keywords="schedule frequency daily 12h manual run hour min fit score leads per run cap anti-ban pace delay automation cron">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Automation</span>
+              <h4 class="leads-fs-heading">Schedule &amp; Quality</h4>
+              <p class="leads-fs-desc">
+                Control when auto-scraping runs, how fast it crawls to avoid bans, and the minimum Adaptif Fit score required to save a lead.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="settings-grid-3">
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label">Schedule</span>
+                  <div class="outreach-dropdown settings-dropdown">
+                    <input type="hidden" id="setting-frequency" value="daily" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">Daily</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="daily" role="option">Daily</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="12h" role="option">Every 12 hours</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="manual" role="option">Manual only</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label">Daily Run Hour</span>
+                  <div class="outreach-dropdown settings-dropdown">
+                    <input type="hidden" id="setting-run-hour" value="8" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">08:00 AM</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="6" role="option">06:00 AM</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="7" role="option">07:00 AM</button>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="8" role="option">08:00 AM</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="9" role="option">09:00 AM</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="10" role="option">10:00 AM</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="12" role="option">12:00 PM</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="18" role="option">06:00 PM</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label">Min Fit Score</span>
+                  <div class="outreach-dropdown settings-dropdown">
+                    <input type="hidden" id="setting-min-fit" value="70" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">70%+ (Balanced)</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="65" role="option">65%+ (Broader)</button>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="70" role="option">70%+ (Balanced)</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="75" role="option">75%+ (Strict)</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="80" role="option">80%+ (High Fit)</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="85" role="option">85%+ (Ultra Strict)</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label">Leads per Run</span>
+                  <div class="outreach-dropdown settings-dropdown">
+                    <input type="hidden" id="setting-cap" value="50" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">50 leads / run</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="25" role="option">25 leads / run</button>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="50" role="option">50 leads / run</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="100" role="option">100 leads / run</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label">Anti-Ban Pace</span>
+                  <div class="outreach-dropdown settings-dropdown">
+                    <input type="hidden" id="setting-pace" value="human" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">2-6s random delay</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="human" role="option">2-6s random delay</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="safe" role="option">5-10s ultra-safe</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Band 2: Search API & Discovery Sources -->
+          <section class="leads-fs-band" data-settings-band="discovery" data-search-keywords="serper google search api discovery sources platforms job board signal public search index website crawl mx">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Discovery</span>
+              <h4 class="leads-fs-heading">Search API &amp; Sources</h4>
+              <p class="leads-fs-desc">
+                Choose which open platforms feed your pipeline and verify your Google Search API (Serper) connection.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="search-api-flat-row">
+                <div>
+                  <div class="search-api-title-row">
+                    <strong>Google Search API (Serper)</strong>
+                    <span class={`adaptif-tag ${hasSearchApiKey ? "adaptif-tag--cyan" : "adaptif-tag--muted"}`}>
+                      {hasSearchApiKey ? "Connected" : "Fallback"}
+                    </span>
+                  </div>
+                  <p class="leads-drawer-sub" id="search-test-status">
+                    {hasSearchApiKey
+                      ? "SERPER_API_KEY detected — full open-web & LinkedIn index search enabled."
+                      : "Using open job boards & Hacker News fallback. Add SERPER_API_KEY in .env.local for Google Search."}
+                  </p>
+                </div>
+                <button type="button" class="cms-btn cms-btn--save" id="test-search-api-btn">
+                  Test Connection
+                </button>
+              </div>
+
+              <div class="settings-section">
+                <span class="leads-filter-label">Enabled Platforms / Sources</span>
+                <div class="settings-chip-grid" data-chip-group="sources">
+                  <button type="button" class="settings-chip is-selected" data-chip="Job Board Signal">Job Board Signal</button>
+                  <button type="button" class="settings-chip is-selected" data-chip="Public Search Index">Public Search Index</button>
+                  <button type="button" class="settings-chip is-selected" data-chip="Website Crawl + MX">Website Crawl + MX</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Band 3: Ideal Customer Profile & Keywords -->
+          <section class="leads-fs-band" data-settings-band="icp" data-search-keywords="icp targeting include keywords exclude negative keywords company size target industries decision makers roles pain signals">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Targeting</span>
+              <h4 class="leads-fs-heading">ICP &amp; Keywords</h4>
+              <p class="leads-fs-desc">
+                Target profiles that match Adaptif's ideal clients. Include keywords boost Adaptif Fit; negative keywords discard noise before saving.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="settings-grid-2">
+                <div class="leads-filter-group">
+                  <label for="setting-include-keywords" class="leads-filter-label">Include Keywords (comma-separated)</label>
+                  <input
+                    id="setting-include-keywords"
+                    type="text"
+                    class="adaptif-input"
+                    placeholder="design, brand, saas, shopify"
+                  />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="setting-exclude-keywords" class="leads-filter-label">Exclude / Negative Keywords</label>
+                  <input
+                    id="setting-exclude-keywords"
+                    type="text"
+                    class="adaptif-input"
+                    placeholder="intern, agency, crypto, freelance"
+                  />
+                </div>
+              </div>
+
+              <div class="icp-criteria-grid">
+                <div class="icp-criteria-card">
+                  <div class="icp-card-head">
+                    <span class="leads-filter-label">Company Size</span>
+                    <span class="icp-card-count" data-criteria-count="sizes">3 active</span>
+                  </div>
+                  <div class="icp-add-criteria-row">
+                    <input type="text" class="adaptif-input icp-add-input" data-add-criteria-input="sizes" placeholder="Add company size range..." />
+                    <button type="button" class="cms-btn icp-add-btn" data-add-criteria-btn="sizes">+ Add</button>
+                  </div>
+                  <div class="settings-chip-grid" data-chip-group="sizes">
+                    <button type="button" class="settings-chip is-selected" data-chip="Small (1–20)">Small (1–20)</button>
+                    <button type="button" class="settings-chip is-selected" data-chip="Medium (21–100)">Medium (21–100)</button>
+                    <button type="button" class="settings-chip" data-chip="Growth (101–500)">Growth (101–500)</button>
+                    <button type="button" class="settings-chip" data-chip="Enterprise (500+)">Enterprise (500+)</button>
+                  </div>
+                </div>
+
+                <div class="icp-criteria-card">
+                  <div class="icp-card-head">
+                    <span class="leads-filter-label">Target Industries</span>
+                    <span class="icp-card-count" data-criteria-count="industries">4 active</span>
+                  </div>
+                  <div class="icp-add-criteria-row">
+                    <input type="text" class="adaptif-input icp-add-input" data-add-criteria-input="industries" placeholder="Add target industry..." />
+                    <button type="button" class="cms-btn icp-add-btn" data-add-criteria-btn="industries">+ Add</button>
+                  </div>
+                  <div class="settings-chip-grid" data-chip-group="industries">
+                    <button type="button" class="settings-chip is-selected" data-chip="B2B SaaS">B2B SaaS</button>
+                    <button type="button" class="settings-chip is-selected" data-chip="Fintech">Fintech</button>
+                    <button type="button" class="settings-chip is-selected" data-chip="Ecommerce / DTC">Ecommerce / DTC</button>
+                    <button type="button" class="settings-chip is-selected" data-chip="AI & DevTools">AI &amp; DevTools</button>
+                    <button type="button" class="settings-chip" data-chip="HealthTech">HealthTech</button>
+                    <button type="button" class="settings-chip" data-chip="Design & Agencies">Design &amp; Agencies</button>
+                  </div>
+                </div>
+
+                <div class="icp-criteria-card">
+                  <div class="icp-card-head">
+                    <span class="leads-filter-label">Decision Makers</span>
+                    <span class="icp-card-count" data-criteria-count="roles">3 active</span>
+                  </div>
+                  <div class="icp-add-criteria-row">
+                    <input type="text" class="adaptif-input icp-add-input" data-add-criteria-input="roles" placeholder="Add decision maker role..." />
+                    <button type="button" class="cms-btn icp-add-btn" data-add-criteria-btn="roles">+ Add</button>
+                  </div>
+                  <div class="settings-chip-grid" data-chip-group="roles">
+                    <button type="button" class="settings-chip is-selected" data-chip="Founder / CEO">Founder / CEO</button>
+                    <button type="button" class="settings-chip" data-chip="Co-Founder">Co-Founder</button>
+                    <button type="button" class="settings-chip is-selected" data-chip="VP / Head of Marketing">VP / Head of Marketing</button>
+                    <button type="button" class="settings-chip" data-chip="CMO">CMO</button>
+                    <button type="button" class="settings-chip is-selected" data-chip="Head of Growth">Head of Growth</button>
+                    <button type="button" class="settings-chip" data-chip="Growth Lead">Growth Lead</button>
+                    <button type="button" class="settings-chip" data-chip="VP of Brand">VP of Brand</button>
+                    <button type="button" class="settings-chip" data-chip="Creative Director">Creative Director</button>
+                    <button type="button" class="settings-chip" data-chip="Head of Design">Head of Design</button>
+                    <button type="button" class="settings-chip" data-chip="Product Lead">Product Lead</button>
+                    <button type="button" class="settings-chip" data-chip="E-commerce Director">E-commerce Director</button>
+                  </div>
+                </div>
+
+                <div class="icp-criteria-card">
+                  <div class="icp-card-head">
+                    <span class="leads-filter-label">Pain Signals to Hunt</span>
+                    <span class="icp-card-count" data-criteria-count="signals">3 active</span>
+                  </div>
+                  <div class="icp-add-criteria-row">
+                    <input type="text" class="adaptif-input icp-add-input" data-add-criteria-input="signals" placeholder="Add pain signal..." />
+                    <button type="button" class="cms-btn icp-add-btn" data-add-criteria-btn="signals">+ Add</button>
+                  </div>
+                  <div class="settings-chip-grid" data-chip-group="signals">
+                    <button type="button" class="settings-chip is-selected" data-chip="Hiring Designers / Marketers">Hiring Designers / Marketers</button>
+                    <button type="button" class="settings-chip is-selected" data-chip="Outdated Landing UX">Outdated Landing UX</button>
+                    <button type="button" class="settings-chip is-selected" data-chip="Scaling Paid Ads">Scaling Paid Ads</button>
+                    <button type="button" class="settings-chip" data-chip="Recent Funding / Launch">Recent Funding / Launch</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Band 4: Scrape Motor Architecture -->
+          <section class="leads-fs-band" data-settings-band="scrape-motor" data-search-keywords="scrape motor engine architecture pipeline remotive arbeitnow job boards serper google search hacker news show hn domain crawl dns mx viewport linkedin adaptif fit scoring formula deduplication postgresql cron meta ads google ads pixel webflow framer shopify json-ld decision maker about team">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Architecture</span>
+              <h4 class="leads-fs-heading">Scrape Motor</h4>
+              <p class="leads-fs-desc">
+                How Adaptif discovers, verifies, scores, and persists high-fit prospects in real time without relying on stale static databases.
+              </p>
+              <a
+                href={neonConsoleHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="leads-sample-note leads-neon-link settings-neon-link"
+                title="Open Neon PostgreSQL tables"
+              >
+                Connected to Neon PostgreSQL
+              </a>
+              <button type="button" class="cms-btn settings-engine-btn" id="open-engine-from-settings-btn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:14px;height:14px;">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span>Engine Internals</span>
+              </button>
+            </aside>
+            <div class="leads-fs-main">
+              <p class="scrape-summary-text">
+                The Adaptif Leads engine uses <strong class="scrape-summary-term">Job Board Signals</strong> (Remotive and Arbeitnow APIs) to spot companies actively hiring design and marketing talent, <strong class="scrape-summary-term">Search Index &amp; Launches</strong> (Serper Google Search and Hacker News Show HN) to surface decision makers, and <strong class="scrape-summary-term">Direct Domain Crawl</strong> (alongside CSV imports) to inspect live company websites. Every candidate passes through <strong class="scrape-summary-term">Noise &amp; Negative Filtering</strong> and <strong class="scrape-summary-term">Anti-Ban Pacing</strong> before the <strong class="scrape-summary-term">Pain-Signal &amp; Decision-Maker Extractor</strong> scans /about, /team, /contact, ad pixels, CMS stack, and DNS MX records, scoring <strong class="scrape-summary-term">Adaptif Fit</strong> and saving only qualified, deduplicated leads to <strong class="scrape-summary-term">Neon PostgreSQL</strong>.
+              </p>
+              <div class="scrape-motor-block">
+                <span class="leads-filter-label">1. Three Discovery Channels</span>
+                <div class="scrape-motor-grid-3">
+                  <article class="scrape-motor-card">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <rect x="2" y="7" width="20" height="14" rx="2" />
+                          <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
+                        </svg>
+                      </span>
+                      <span class="adaptif-tag adaptif-tag--cyan">jobs</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Job Board Signals</h5>
+                    <p class="scrape-motor-text">
+                      Queries Remotive and Arbeitnow APIs for active design, marketing, and product roles that signal confirmed budget and immediate need.
+                    </p>
+                  </article>
+                  <article class="scrape-motor-card">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="11" cy="11" r="7.5" />
+                          <path d="M20 20l-3.8-3.8" />
+                        </svg>
+                      </span>
+                      <span class="adaptif-tag adaptif-tag--cyan">dorks</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Search Index &amp; Launches</h5>
+                    <p class="scrape-motor-text">
+                      Uses Serper Google Search API to surface Founders and Marketing leads on LinkedIn, with automatic Hacker News Show HN launch fallback.
+                    </p>
+                  </article>
+                  <article class="scrape-motor-card">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="9.5" />
+                          <path d="M2.5 12h19" />
+                          <path d="M12 2.5a14 14 0 0 1 0 19 14 14 0 0 1 0-19z" />
+                        </svg>
+                      </span>
+                      <span class="adaptif-tag adaptif-tag--muted">domains</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Direct Domain Crawl</h5>
+                    <p class="scrape-motor-text">
+                      Accepts target company domains directly to run live homepage inspection, contact extraction, and DNS MX deliverability checks on demand.
+                    </p>
+                  </article>
+                </div>
+              </div>
+
+              <div class="scrape-motor-block">
+                <span class="leads-filter-label">2. Live Enrichment &amp; Qualification Pipeline</span>
+                <div class="scrape-motor-pipeline">
+                  <article class="scrape-motor-card scrape-motor-step">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-step-num">01</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Noise &amp; Negative Filter</h5>
+                    <p class="scrape-motor-text">
+                      Discards noisy aggregator domains like Clutch, G2, or Wikipedia and filters out any candidate matching your Exclude Keywords upfront.
+                    </p>
+                  </article>
+                  <article class="scrape-motor-card scrape-motor-step">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-step-num">02</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Anti-Ban Pacing</h5>
+                    <p class="scrape-motor-text">
+                      Applies randomized human-like delays between requests (0.8s to 1.6s in Human mode, 1.8s to 3.2s in Safe mode) to prevent rate limits.
+                    </p>
+                  </article>
+                  <article class="scrape-motor-card scrape-motor-step">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-step-num">03</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Pain-Signal &amp; Decision-Maker Extractor</h5>
+                    <p class="scrape-motor-text">
+                      Crawls root, /about, /team, and /contact with DNS MX checks to extract ad pixels, CMS stack, UX gaps, and named decision-maker emails.
+                    </p>
+                  </article>
+                  <article class="scrape-motor-card scrape-motor-step">
+                    <div class="scrape-motor-card-head">
+                      <span class="scrape-motor-step-num">04</span>
+                    </div>
+                    <h5 class="scrape-motor-title">Adaptif Fit Gate &amp; Deduplication</h5>
+                    <p class="scrape-motor-text">
+                      Scores Adaptif Fit (35% Company, 40% Pain Signal, 25% Reachability) and saves only qualified, deduplicated leads to Neon PostgreSQL.
+                    </p>
+                  </article>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Band 5: Klaviyo Sync & Criteria -->
+          <section class="leads-fs-band" data-settings-band="klaviyo" data-search-keywords="klaviyo sync auto-sync list api key trigger status interested replied verified fit score crm tutorial">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">CRM &amp; Lifecycle</span>
+              <h4 class="leads-fs-heading">Klaviyo Sync</h4>
+              <p class="leads-fs-desc">
+                Auto-sync is disabled by default. Configure your target Klaviyo list and exact qualification criteria, or push selected leads manually anytime.
+              </p>
+              <ol class="klaviyo-mini-tutorial">
+                <li class="klaviyo-tutorial-step">
+                  <span class="scrape-motor-step-num">01</span>
+                  <span>Create a Private API Key in Klaviyo with <strong>lists:read</strong>, <strong>profiles:write</strong>, and <strong>events:write</strong>.</span>
+                </li>
+                <li class="klaviyo-tutorial-step">
+                  <span class="scrape-motor-step-num">02</span>
+                  <span>Paste the key in <strong>Private API Key</strong> and click <strong>Test &amp; Refresh Lists</strong>.</span>
+                </li>
+                <li class="klaviyo-tutorial-step">
+                  <span class="scrape-motor-step-num">03</span>
+                  <span>Pick your target list and auto-sync rules, then click <strong>Save Settings</strong>.</span>
+                </li>
+              </ol>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="search-api-flat-row">
+                <div>
+                  <div class="search-api-title-row">
+                    <strong>Klaviyo Private API</strong>
+                    <span class={`adaptif-tag ${klaviyoConfig.apiKey ? "adaptif-tag--cyan" : "adaptif-tag--muted"}`} id="klaviyo-conn-badge">
+                      {klaviyoConfig.apiKey ? "Connected" : "Not Configured"}
+                    </span>
+                  </div>
+                  <p class="leads-drawer-sub" id="klaviyo-test-status">
+                    {klaviyoConfig.apiKey
+                      ? `Connected with ${klaviyoConfig.cachedLists.length} cached list(s).`
+                      : "Enter your Klaviyo Private API Key to sync profiles and events."}
+                  </p>
+                </div>
+                <button type="button" class="cms-btn cms-btn--save" id="test-klaviyo-btn">
+                  Test &amp; Refresh Lists
+                </button>
+              </div>
+
+              <div class="settings-grid-2">
+                <div class="leads-filter-group">
+                  <label for="setting-klaviyo-key" class="leads-filter-label outreach-label-with-tip">
+                    <a
+                      href="https://www.klaviyo.com/settings/account/api-keys"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="klaviyo-label-link"
+                    >
+                      <span>Private API Key</span>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                        <polyline points="15 3 21 3 21 9" />
+                        <line x1="10" y1="14" x2="21" y2="3" />
+                      </svg>
+                    </a>
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Private API Key info">?</button>
+                      <span class="acd-tip-box" role="tooltip">
+                        Click "Private API Key" to open Klaviyo API Keys. Requires lists:read, profiles:write, and events:write scopes. Leave blank to keep your saved key.
+                      </span>
+                    </span>
+                  </label>
+                  <input
+                    id="setting-klaviyo-key"
+                    type="password"
+                    class="adaptif-input"
+                    placeholder={klaviyoConfig.apiKey ? "Saved (leave blank to keep)" : "pk_..."}
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label outreach-label-with-tip">
+                    Auto-Sync Mode
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Auto-Sync Mode info">?</button>
+                      <span class="acd-tip-box" role="tooltip">
+                        Disabled by default. When enabled, leads that match your Email Gate, Min Fit Score, and Trigger Statuses sync to Klaviyo automatically.
+                      </span>
+                    </span>
+                  </span>
+                  <div class="outreach-dropdown settings-dropdown">
+                    <input type="hidden" id="setting-klaviyo-autosync" value="false" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">Disabled (Manual only)</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="false" role="option">Disabled (Manual only)</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="true" role="option">Enabled (Auto-Sync on match)</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-grid-3">
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label outreach-label-with-tip">
+                    Target Klaviyo List
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Target Klaviyo List info">?</button>
+                      <span class="acd-tip-box" role="tooltip">
+                        Synced leads are added as profiles to this Klaviyo list. Select "Profile only" to import profiles and events without a list.
+                      </span>
+                    </span>
+                  </span>
+                  <div class="outreach-dropdown settings-dropdown" id="klaviyo-list-dropdown">
+                    <input type="hidden" id="setting-klaviyo-list" value="" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">Profile only (No list)</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="" role="option">Profile only (No list)</button>
+                      {klaviyoConfig.cachedLists.map((list) => (
+                        <button type="button" class="outreach-dropdown-option" data-setting-val={list.id} role="option">
+                          {list.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label outreach-label-with-tip">
+                    Email Gate
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Email Gate info">?</button>
+                      <span class="acd-tip-box" role="tooltip">
+                        Choose whether auto-sync requires a crawl/MX-verified email (recommended to protect deliverability) or also includes inferred addresses.
+                      </span>
+                    </span>
+                  </span>
+                  <div class="outreach-dropdown settings-dropdown">
+                    <input type="hidden" id="setting-klaviyo-verified-only" value="true" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">Verified emails only</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="true" role="option">Verified emails only</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="false" role="option">Verified + Inferred</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label outreach-label-with-tip">
+                    Min Fit Score (Auto-Sync)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Min Fit Score info">?</button>
+                      <span class="acd-tip-box" role="tooltip">
+                        Minimum Adaptif Fit percentage a lead must reach before Auto-Sync pushes it to Klaviyo.
+                      </span>
+                    </span>
+                  </span>
+                  <div class="outreach-dropdown settings-dropdown">
+                    <input type="hidden" id="setting-klaviyo-min-fit" value="70" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">70%+</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="0" role="option">Any score</button>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="70" role="option">70%+</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="80" role="option">80%+</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="90" role="option">90%+</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-section">
+                <span class="leads-filter-label outreach-label-with-tip">
+                  Auto-Sync Trigger Statuses
+                  <span class="acd-tip-wrap">
+                    <button type="button" class="acd-tip-btn" aria-label="Auto-Sync Trigger Statuses info">?</button>
+                    <span class="acd-tip-box" role="tooltip">
+                      Pipeline statuses that automatically push a qualifying lead to Klaviyo when Auto-Sync Mode is enabled.
+                    </span>
+                  </span>
+                </span>
+                <div class="settings-chip-grid" data-chip-group="klaviyoTriggerStatuses">
+                  <button type="button" class="settings-chip is-selected" data-chip="interested">Interested</button>
+                  <button type="button" class="settings-chip" data-chip="replied">Replied</button>
+                  <button type="button" class="settings-chip" data-chip="called">Called</button>
+                  <button type="button" class="settings-chip" data-chip="contacted">Contacted</button>
+                  <button type="button" class="settings-chip" data-chip="new">New</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Band 5b: ClickUp Sync (Test Space) -->
+          <section class="leads-fs-band" data-settings-band="clickup" data-search-keywords="clickup sync pipeline bidirectional test space adaptif lab sales list">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">CRM &amp; Lifecycle</span>
+              <h4 class="leads-fs-heading">ClickUp Sync</h4>
+              <p class="leads-fs-desc">
+                Push manually selected leads into <strong>[Test] Adaptif Lab - Sales</strong> with two-way pipeline status sync. The original <strong>Adaptif Lab - Sales</strong> space is never modified.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="search-api-flat-row">
+                <div>
+                  <div class="search-api-title-row">
+                    <strong>{clickupConfig.spaceName}</strong>
+                    <span class={`adaptif-tag ${clickupConfig.apiToken ? "adaptif-tag--cyan" : "adaptif-tag--muted"}`} id="clickup-conn-badge">
+                      {clickupConfig.apiToken ? "Connected" : "Not Configured"}
+                    </span>
+                  </div>
+                  <p class="leads-drawer-sub" id="clickup-test-status">
+                    {clickupConfig.apiToken
+                      ? `Space ID ${clickupConfig.spaceId} · ${clickupLists.length} list(s) available.`
+                      : "Add CLICKUP_API_TOKEN in environment variables to enable two-way ClickUp sync."}
+                  </p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: nowrap;">
+                  <button type="button" class="cms-btn" id="register-clickup-webhook-btn" style="white-space: nowrap;">
+                    Register Webhook
+                  </button>
+                  <button type="button" class="cms-btn cms-btn--save" id="pull-clickup-btn" style="white-space: nowrap;">
+                    Pull Pipeline Updates
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Band 5b: WhatsApp Outreach Settings -->
+          <section class="leads-fs-band" data-settings-band="whatsapp" data-search-keywords="whatsapp phone number sender country code business name outreach mobile sms">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Direct Messaging</span>
+              <h4 class="leads-fs-heading">WhatsApp Config</h4>
+              <p class="leads-fs-desc">
+                Configure your sender phone number, default country code for local numbers, and how WhatsApp links open when messaging leads.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="settings-grid-2">
+                <div class="leads-filter-group">
+                  <label for="setting-wa-phone" class="leads-filter-label">Your WhatsApp Phone Number</label>
+                  <input
+                    id="setting-wa-phone"
+                    type="tel"
+                    class="adaptif-input"
+                    placeholder="+1 (305) 555-0199"
+                  />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="setting-wa-country-code" class="leads-filter-label">Default Country Code</label>
+                  <input
+                    id="setting-wa-country-code"
+                    type="text"
+                    class="adaptif-input"
+                    placeholder="+1"
+                  />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="setting-wa-business" class="leads-filter-label">Sender / Business Name</label>
+                  <input
+                    id="setting-wa-business"
+                    type="text"
+                    class="adaptif-input"
+                    placeholder="Adaptif Studio"
+                  />
+                </div>
+                <div class="leads-filter-group">
+                  <span class="leads-filter-label">Launch Mode</span>
+                  <div class="outreach-dropdown settings-dropdown">
+                    <input type="hidden" id="setting-wa-open-mode" value="wa_web" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label">WhatsApp Web (wa.me)</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-setting-val="wa_web" role="option">WhatsApp Web (wa.me)</button>
+                      <button type="button" class="outreach-dropdown-option" data-setting-val="wa_app" role="option">WhatsApp Desktop App</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Band 6: Recent Scrape Runs -->
+          <section class="leads-fs-band" data-settings-band="runs" data-search-keywords="recent scrape runs activity history executed manual schedule">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Activity</span>
+              <h4 class="leads-fs-heading">Recent Scrape Runs</h4>
+              <p class="leads-fs-desc">
+                Last 5 discovery runs executed manually or via schedule.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              {recentRuns.length === 0 ? (
+                <p class="leads-drawer-sub">No scrape runs recorded yet.</p>
+              ) : (
+                <div class="runs-flat-list">
+                  {recentRuns.map((run) => (
+                    <div class="runs-flat-row">
+                      <div class="runs-flat-left">
+                        <span class="lead-source-pill">{run.technique}</span>
+                        <span class="runs-query-text">{run.query || "Default ICP query"}</span>
+                      </div>
+                      <div class="runs-flat-right">
+                        <span class="adaptif-tag adaptif-tag--cyan">{run.leadsFound} added</span>
+                        <span class="runs-date-text">{new Date(run.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+
+          <div class="settings-search-empty" id="settings-search-empty" hidden>
+            <p class="leads-drawer-sub">No settings match "<strong id="settings-search-query-label"></strong>".</p>
+            <button type="button" class="cms-btn" id="settings-search-reset-btn">Clear search</button>
+          </div>
+        </div>
+      </div>
+    </div>
+

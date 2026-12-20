@@ -1,0 +1,296 @@
+    <!-- Dedicated Security & Engine Internals Modal -->
+    <div class="leads-fullscreen-backdrop" id="engine-internals-modal-backdrop" hidden>
+      <div class="leads-fullscreen-modal" role="dialog" aria-modal="true" aria-labelledby="engine-modal-title">
+        <header class="leads-fs-head">
+          <div>
+            <span class="adaptif-eyebrow">Advanced &middot; Security &amp; Safeguards</span>
+            <h3 class="leads-drawer-title" id="engine-modal-title">Scrape Engine Internals</h3>
+          </div>
+          <div class="leads-fs-head-actions">
+            <span class="settings-saved-note" id="engine-saved-note" hidden>Engine config saved</span>
+            <button type="button" class="cms-btn" id="reset-engine-defaults-btn">Reset Defaults</button>
+            <button type="button" class="cms-btn" data-close-modal="engine-internals-modal-backdrop">Cancel</button>
+            <button type="button" class="adaptif-btn adaptif-btn--sm" id="save-engine-internals-btn">Save Engine Config</button>
+            <button type="button" class="icon-mini-btn" data-close-modal="engine-internals-modal-backdrop" aria-label="Close engine internals">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="leads-fs-flat-body">
+          <section class="leads-fs-band">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Guardrails</span>
+              <h4 class="leads-fs-heading">Noise &amp; Negative Domains</h4>
+              <p class="leads-fs-desc">
+                Domains on this blocklist are skipped automatically before crawling so aggregators and social networks never pollute your leads.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="icp-add-criteria-row">
+                <input id="eng-add-noise-domain-input" type="text" class="adaptif-input icp-add-input" placeholder="Add blocked domain (e.g. crunchbase.com)..." />
+                <button type="button" class="cms-btn icp-add-btn" id="eng-add-noise-domain-btn">+ Add Domain</button>
+              </div>
+              <div class="engine-noise-list" id="engine-noise-domains-list"></div>
+            </div>
+          </section>
+
+          <section class="leads-fs-band">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Rate Limits</span>
+              <h4 class="leads-fs-heading">Anti-Ban Pacing &amp; Crawl</h4>
+              <p class="leads-fs-desc">
+                Control randomized request delays, HTTP crawl timeouts, sub-page paths, and DNS MX verification.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="settings-grid-3">
+                <div class="leads-filter-group">
+                  <label for="eng-human-min" class="leads-filter-label outreach-label-with-tip">
+                    Human Delay Min (ms)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Human Delay Min info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Minimum randomized wait in milliseconds between website requests when Pace is set to Human.</span>
+                    </span>
+                  </label>
+                  <input id="eng-human-min" type="number" min="200" max="10000" class="adaptif-input" value="800" />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="eng-human-max" class="leads-filter-label outreach-label-with-tip">
+                    Human Delay Max (ms)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Human Delay Max info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Maximum randomized wait in milliseconds between website requests in Human pace mode.</span>
+                    </span>
+                  </label>
+                  <input id="eng-human-max" type="number" min="200" max="15000" class="adaptif-input" value="1600" />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="eng-crawl-timeout" class="leads-filter-label outreach-label-with-tip">
+                    Request Timeout (ms)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Request Timeout info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Maximum time to wait for a target company page to respond before skipping and moving on.</span>
+                    </span>
+                  </label>
+                  <input id="eng-crawl-timeout" type="number" min="1000" max="12000" class="adaptif-input" value="3500" />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="eng-safe-min" class="leads-filter-label outreach-label-with-tip">
+                    Safe Delay Min (ms)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Safe Delay Min info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Minimum delay between requests when Pace is set to Safe (slower, ultra-conservative anti-ban rhythm).</span>
+                    </span>
+                  </label>
+                  <input id="eng-safe-min" type="number" min="500" max="15000" class="adaptif-input" value="1800" />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="eng-safe-max" class="leads-filter-label outreach-label-with-tip">
+                    Safe Delay Max (ms)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Safe Delay Max info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Maximum delay between requests when Pace is set to Safe to minimize rate-limit risk.</span>
+                    </span>
+                  </label>
+                  <input id="eng-safe-max" type="number" min="500" max="20000" class="adaptif-input" value="3200" />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="eng-dns-mx" class="leads-filter-label outreach-label-with-tip">
+                    DNS MX Check
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="DNS MX Check info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Verifies that the company domain has active mail exchanger (MX) records before marking emails as deliverable.</span>
+                    </span>
+                  </label>
+                  <div class="outreach-dropdown settings-dropdown" data-custom-dropdown="eng-dns-mx">
+                    <input type="hidden" id="eng-dns-mx" value="true" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label" data-custom-select-label="eng-dns-mx">Enabled</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="eng-dns-mx" data-val="true" role="option">Enabled</button>
+                      <button type="button" class="outreach-dropdown-option" data-custom-select-for="eng-dns-mx" data-val="false" role="option">Disabled</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="leads-filter-group" style="margin-top:0.75rem;">
+                <label for="eng-crawl-paths" class="leads-filter-label outreach-label-with-tip">
+                  Sub-page Crawl Paths (comma-separated)
+                  <span class="acd-tip-wrap">
+                    <button type="button" class="acd-tip-btn" aria-label="Sub-page Crawl Paths info">?</button>
+                    <span class="acd-tip-box" role="tooltip">Extra relative paths inspected on each target website (in addition to the homepage) to uncover team contacts and UX/ad signals.</span>
+                  </span>
+                </label>
+                <input id="eng-crawl-paths" type="text" class="adaptif-input" value="/about, /team, /contact" />
+              </div>
+            </div>
+          </section>
+
+          <section class="leads-fs-band">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Channels</span>
+              <h4 class="leads-fs-heading">Job Board &amp; Search Signals</h4>
+              <p class="leads-fs-desc">
+                Toggle individual upstream discovery providers and default Remotive category.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="settings-grid-3">
+                <div class="leads-filter-group">
+                  <label for="eng-remotive" class="leads-filter-label outreach-label-with-tip">
+                    Remotive API
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Remotive API info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Queries Remotive public job listings to discover companies actively hiring for design, marketing, or product roles.</span>
+                    </span>
+                  </label>
+                  <div class="outreach-dropdown settings-dropdown" data-custom-dropdown="eng-remotive">
+                    <input type="hidden" id="eng-remotive" value="true" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label" data-custom-select-label="eng-remotive">Enabled</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="eng-remotive" data-val="true" role="option">Enabled</button>
+                      <button type="button" class="outreach-dropdown-option" data-custom-select-for="eng-remotive" data-val="false" role="option">Disabled</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="leads-filter-group">
+                  <label for="eng-arbeitnow" class="leads-filter-label outreach-label-with-tip">
+                    Arbeitnow API
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Arbeitnow API info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Queries Arbeitnow remote and European/US tech job boards for additional hiring-intent prospects.</span>
+                    </span>
+                  </label>
+                  <div class="outreach-dropdown settings-dropdown" data-custom-dropdown="eng-arbeitnow">
+                    <input type="hidden" id="eng-arbeitnow" value="true" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label" data-custom-select-label="eng-arbeitnow">Enabled</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="eng-arbeitnow" data-val="true" role="option">Enabled</button>
+                      <button type="button" class="outreach-dropdown-option" data-custom-select-for="eng-arbeitnow" data-val="false" role="option">Disabled</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="leads-filter-group">
+                  <label for="eng-remotive-cat" class="leads-filter-label outreach-label-with-tip">
+                    Remotive Default Category
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Remotive Default Category info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Default Remotive job category slug (such as design or marketing) queried during automated discovery runs.</span>
+                    </span>
+                  </label>
+                  <input id="eng-remotive-cat" type="text" class="adaptif-input" value="design" />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="eng-serper" class="leads-filter-label outreach-label-with-tip">
+                    Serper Google Search
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Serper Google Search info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Uses Serper Google Search API dorks to find Founders, CMOs, and Growth leads matching your ICP keywords.</span>
+                    </span>
+                  </label>
+                  <div class="outreach-dropdown settings-dropdown" data-custom-dropdown="eng-serper">
+                    <input type="hidden" id="eng-serper" value="true" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label" data-custom-select-label="eng-serper">Enabled</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="eng-serper" data-val="true" role="option">Enabled</button>
+                      <button type="button" class="outreach-dropdown-option" data-custom-select-for="eng-serper" data-val="false" role="option">Disabled</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="leads-filter-group">
+                  <label for="eng-hn" class="leads-filter-label outreach-label-with-tip">
+                    Hacker News Show HN
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Hacker News Show HN info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Fallback discovery feed that surfaces newly launched startups from Show HN when Serper quota or results are limited.</span>
+                    </span>
+                  </label>
+                  <div class="outreach-dropdown settings-dropdown" data-custom-dropdown="eng-hn">
+                    <input type="hidden" id="eng-hn" value="true" />
+                    <button type="button" class="outreach-dropdown-trigger settings-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="outreach-dropdown-label" data-custom-select-label="eng-hn">Enabled</span>
+                      <svg class="outreach-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <div class="outreach-dropdown-menu" role="listbox" hidden>
+                      <button type="button" class="outreach-dropdown-option is-selected" data-custom-select-for="eng-hn" data-val="true" role="option">Enabled</button>
+                      <button type="button" class="outreach-dropdown-option" data-custom-select-for="eng-hn" data-val="false" role="option">Disabled</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="leads-fs-band">
+            <aside class="leads-fs-aside">
+              <span class="adaptif-eyebrow">Scoring</span>
+              <h4 class="leads-fs-heading">Adaptif Fit Gate Weights</h4>
+              <p class="leads-fs-desc">
+                Adjust how Company Fit, Pain Signal, and Reachability contribute to the overall Adaptif Fit score.
+              </p>
+            </aside>
+            <div class="leads-fs-main">
+              <div class="settings-grid-3">
+                <div class="leads-filter-group">
+                  <label for="eng-w-company" class="leads-filter-label outreach-label-with-tip">
+                    Company Weight (%)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Company Weight info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Share of the Adaptif Fit score driven by company size, industry match, and ICP keyword alignment.</span>
+                    </span>
+                  </label>
+                  <input id="eng-w-company" type="number" min="0" max="100" class="adaptif-input" value="35" />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="eng-w-signal" class="leads-filter-label outreach-label-with-tip">
+                    Pain Signal Weight (%)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Pain Signal Weight info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Share of the Adaptif Fit score driven by active hiring intent, paid ad pixels, and detected UX/conversion gaps.</span>
+                    </span>
+                  </label>
+                  <input id="eng-w-signal" type="number" min="0" max="100" class="adaptif-input" value="40" />
+                </div>
+                <div class="leads-filter-group">
+                  <label for="eng-w-reach" class="leads-filter-label outreach-label-with-tip">
+                    Reachability Weight (%)
+                    <span class="acd-tip-wrap">
+                      <button type="button" class="acd-tip-btn" aria-label="Reachability Weight info">?</button>
+                      <span class="acd-tip-box" role="tooltip">Share of the Adaptif Fit score driven by verified email deliverability, phone availability, and decision-maker match.</span>
+                    </span>
+                  </label>
+                  <input id="eng-w-reach" type="number" min="0" max="100" class="adaptif-input" value="25" />
+                </div>
+              </div>
+              <p class="leads-drawer-sub" id="eng-weights-total" style="margin-top:0.5rem;">Total weight: 100%</p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+

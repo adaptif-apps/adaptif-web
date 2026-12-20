@@ -573,11 +573,13 @@ img, svg {
   transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.adaptif-glass-dd-trigger .outreach-dropdown-chevron {
+.adaptif-glass-dd-trigger .outreach-dropdown-chevron,
+.outreach-dropdown-trigger .outreach-dropdown-chevron,
+.col-filter-trigger .col-filter-chevron {
   width: 12px;
   height: 12px;
-  color: #ffffff;
-  filter: drop-shadow(0px 0px 2px rgba(255, 255, 255, 0.85));
+  color: var(--field-glow-cyan);
+  filter: drop-shadow(0px 0px 4px rgba(74, 200, 253, 0.55));
 }
 
 .adaptif-glass-dd-trigger:hover {
@@ -7482,34 +7484,6 @@ body.tg-lb-active .adaptif-tool-topbar {
   opacity: 1;
 }
 
-/* Phase 2: One-way outward expanding light ring that dissipates past the edges */
-.leads-search-wrap::after {
-  content: "";
-  position: absolute;
-  left: var(--glow-x);
-  top: var(--glow-y);
-  width: 240%;
-  aspect-ratio: 1 / 1;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 1;
-  background: radial-gradient(
-    circle closest-side,
-    transparent 0%,
-    var(--field-glow-ring-inner) 40%,
-    var(--field-glow-ring-peak) 64%,
-    var(--field-glow-ring-outer) 80%,
-    transparent 100%
-  );
-  transform: translate(-50%, -50%) scale(0.06);
-  opacity: 0;
-  will-change: transform, opacity;
-}
-
-.leads-search-wrap.is-rippling::after {
-  animation: searchGlowRipple var(--field-glow-ring-duration) var(--field-glow-ring-ease) forwards;
-}
-
 .leads-search-wrap > input {
   position: relative;
   z-index: 0;
@@ -7638,6 +7612,72 @@ html.has-custom-caret [contenteditable="true"]:focus {
 .adaptif-custom-caret.is-visible {
   opacity: 1;
   animation: adaptifCaretBlink 1060ms cubic-bezier(0.32, 0, 0.2, 1) infinite;
+}
+
+/* Global single-source search icon & draft status pill (shared by Leads & Brand Style) */
+.leads-search-wrap {
+  position: relative;
+}
+
+.leads-search-icon {
+  position: absolute;
+  left: 0.9rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  color: rgba(255, 255, 255, 0.58);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.outreach-draft-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.6rem 0.25rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: rgba(74, 200, 253, 0.92);
+  background: rgba(74, 200, 253, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(74, 200, 253, 0.28);
+}
+
+.outreach-draft-status[hidden] {
+  display: none;
+}
+
+.outreach-draft-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--field-glow-cyan);
+  box-shadow: 0 0 5px rgba(74, 200, 253, 0.8);
+  flex-shrink: 0;
+}
+
+.outreach-discard-draft-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0 0 0 0.25rem;
+  margin-left: 0.05rem;
+  border-left: 1px solid rgba(74, 200, 253, 0.25);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: color 160ms var(--field-glow-ease);
+}
+
+.outreach-discard-draft-btn:hover {
+  color: #ffffff;
 }
 
 /* Global focused placeholder color shifts to Adaptif cyan */

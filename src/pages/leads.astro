@@ -359,6 +359,60 @@ function getPipelineStatusLabel(status?: string): string {
           </div>
         </div>
 
+        <div class="leads-stage-viewport" id="leads-stage-viewport">
+          <aside class="leads-lists-panel adaptif-acc-card" id="leads-lists-panel" aria-label="Saved lead lists" aria-hidden="true">
+            <div class="leads-lists-panel-head">
+              <span class="leads-lists-panel-title">Lists</span>
+              <button type="button" class="cms-btn leads-lists-panel-close" id="leads-lists-panel-close" aria-label="Close lists panel" title="Close">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+            <div class="leads-lists-panel-body" id="leads-lists-panel-body" role="listbox" aria-label="Filter by list">
+              <button type="button" class="leads-lists-item is-active" data-panel-list-id="all" role="option" aria-selected="true">
+                <span class="leads-lists-item-name">All Leads</span>
+                <span class="leads-lists-item-count">{leads.length}</span>
+              </button>
+              {leadLists.map((lst) => (
+                <button type="button" class="leads-lists-item" data-panel-list-id={lst.id} role="option" aria-selected="false">
+                  <span class="leads-lists-item-name">{lst.name}</span>
+                  <span class="leads-lists-item-count">{lst.leadIds.length}</span>
+                </button>
+              ))}
+            </div>
+            <div class="leads-lists-panel-foot">
+              <button type="button" class="cms-btn leads-lists-new-btn" id="leads-lists-new-btn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                <span>New List</span>
+              </button>
+            </div>
+          </aside>
+
+          <button
+            type="button"
+            class="leads-lists-edge-handle"
+            id="leads-lists-edge-handle"
+            aria-expanded="false"
+            aria-controls="leads-lists-panel"
+            title="Show Lists panel"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="8" y1="6" x2="21" y2="6" />
+              <line x1="8" y1="12" x2="21" y2="12" />
+              <line x1="8" y1="18" x2="21" y2="18" />
+              <line x1="3" y1="6" x2="3.01" y2="6" />
+              <line x1="3" y1="12" x2="3.01" y2="12" />
+              <line x1="3" y1="18" x2="3.01" y2="18" />
+            </svg>
+            <span>Lists</span>
+          </button>
+
+          <div class="leads-stage-table">
         <!-- People Table -->
         <div class="adaptif-table-card adaptif-acc-card leads-table-card" id="people-table-wrap">
           <div class="adaptif-table-scroll leads-table-scroll">
@@ -781,6 +835,7 @@ function getPipelineStatusLabel(status?: string): string {
               <span class="leads-bulk-sep" aria-hidden="true"></span>
               <button type="button" class="cms-btn cms-btn--save" id="bulk-scan-btn" style="white-space: nowrap;">Scan Selected</button>
               <button type="button" class="cms-btn" id="bulk-add-list-btn" style="white-space: nowrap;">Add to List</button>
+              <button type="button" class="cms-btn cms-btn--danger" id="bulk-remove-list-btn" style="white-space: nowrap;" hidden>Remove from List</button>
               <button type="button" class="cms-btn" id="bulk-klaviyo-btn" style="white-space: nowrap;">Sync to Klaviyo</button>
               <button type="button" class="cms-btn" id="bulk-clickup-btn" style="white-space: nowrap;">Sync to ClickUp</button>
               <button type="button" class="cms-btn" id="bulk-export-btn" style="white-space: nowrap;">Export CSV</button>
@@ -1038,6 +1093,8 @@ function getPipelineStatusLabel(status?: string): string {
             </div>
           </div>
 
+        </div>
+          </div>
         </div>
       </section>
 
@@ -4184,6 +4241,468 @@ function getPipelineStatusLabel(status?: string): string {
           if (typeof closeSmartFilterMenus === "function") closeSmartFilterMenus();
         }
 
+        // Sliding left-side Lists panel (slides table right smoothly to reveal saved lists)
+        (() => {
+          const viewport = document.getElementById("leads-stage-viewport");
+          const handle = document.getElementById("leads-lists-edge-handle");
+          const panel = document.getElementById("leads-lists-panel");
+          const closeBtn = document.getElementById("leads-lists-panel-close");
+          const bodyEl = document.getElementById("leads-lists-panel-body");
+          const newBtn = document.getElementById("leads-lists-new-btn");
+          if (!viewport || !handle || !panel || !bodyEl) return;
+
+          const PANEL_KEY = "adaptif_leads_lists_panel_open";
+
+          const setListsPanelOpen = (open) => {
+            viewport.classList.toggle("is-lists-open", open);
+            handle.setAttribute("aria-expanded", open ? "true" : "false");
+            panel.setAttribute("aria-hidden", open ? "false" : "true");
+            try {
+              localStorage.setItem(PANEL_KEY, open ? "1" : "0");
+            } catch {}
+          };
+
+          const syncActivePanelList = () => {
+            const activeId = document.getElementById("filter-list-id")?.value || "all";
+            bodyEl.querySelectorAll("[data-panel-list-id]").forEach((btn) => {
+              const isActive = btn.getAttribute("data-panel-list-id") === activeId;
+              btn.classList.toggle("is-active", isActive);
+              btn.setAttribute("aria-selected", isActive ? "true" : "false");
+            });
+          };
+
+          const createSvgIcon = (kind) => {
+            const ns = "http://www.w3.org/2000/svg";
+            const svg = document.createElementNS(ns, "svg");
+            svg.setAttribute("width", "12");
+            svg.setAttribute("height", "12");
+            svg.setAttribute("viewBox", "0 0 24 24");
+            svg.setAttribute("fill", "none");
+            svg.setAttribute("stroke", "currentColor");
+            svg.setAttribute("stroke-width", "2");
+            svg.setAttribute("stroke-linecap", "round");
+            svg.setAttribute("stroke-linejoin", "round");
+            svg.setAttribute("aria-hidden", "true");
+            if (kind === "edit") {
+              const p1 = document.createElementNS(ns, "path");
+              p1.setAttribute("d", "M12 20h9");
+              const p2 = document.createElementNS(ns, "path");
+              p2.setAttribute("d", "M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z");
+              svg.append(p1, p2);
+            } else {
+              const p1 = document.createElementNS(ns, "polyline");
+              p1.setAttribute("points", "3 6 5 6 21 6");
+              const p2 = document.createElementNS(ns, "path");
+              p2.setAttribute("d", "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6");
+              const p3 = document.createElementNS(ns, "path");
+              p3.setAttribute("d", "M10 11v6");
+              const p4 = document.createElementNS(ns, "path");
+              p4.setAttribute("d", "M14 11v6");
+              svg.append(p1, p2, p3, p4);
+            }
+            return svg;
+          };
+
+          const buildListButton = (id, name, count, isCustom) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "leads-lists-item";
+            btn.setAttribute("data-panel-list-id", id);
+            btn.setAttribute("role", "option");
+            btn.setAttribute("aria-selected", "false");
+
+            const nameSpan = document.createElement("span");
+            nameSpan.className = "leads-lists-item-name";
+            nameSpan.textContent = name;
+            btn.appendChild(nameSpan);
+
+            const right = document.createElement("span");
+            right.className = "leads-lists-item-right";
+
+            if (isCustom) {
+              const actions = document.createElement("span");
+              actions.className = "leads-lists-row-actions";
+
+              const editBtn = document.createElement("span");
+              editBtn.className = "leads-lists-action-btn";
+              editBtn.setAttribute("role", "button");
+              editBtn.setAttribute("tabindex", "0");
+              editBtn.setAttribute("data-list-action", "rename");
+              editBtn.setAttribute("title", "Rename list");
+              editBtn.setAttribute("aria-label", `Rename ${name}`);
+              editBtn.appendChild(createSvgIcon("edit"));
+
+              const delBtn = document.createElement("span");
+              delBtn.className = "leads-lists-action-btn leads-lists-action-btn--delete";
+              delBtn.setAttribute("role", "button");
+              delBtn.setAttribute("tabindex", "0");
+              delBtn.setAttribute("data-list-action", "delete");
+              delBtn.setAttribute("title", "Delete list");
+              delBtn.setAttribute("aria-label", `Delete ${name}`);
+              delBtn.appendChild(createSvgIcon("delete"));
+
+              actions.append(editBtn, delBtn);
+              right.appendChild(actions);
+            }
+
+            const countSpan = document.createElement("span");
+            countSpan.className = "leads-lists-item-count";
+            countSpan.textContent = String(count);
+            right.appendChild(countSpan);
+
+            btn.appendChild(right);
+            return btn;
+          };
+
+          const syncSmartDropdownOptions = (lists) => {
+            const menu = document.getElementById("smart-list-menu");
+            if (!menu) return;
+            const createOpt = menu.querySelector("[data-create-list-trigger]");
+            menu.querySelectorAll('[data-smart-filter="list"]:not([data-val="all"])').forEach((el) => el.remove());
+            lists.forEach((lst) => {
+              const opt = document.createElement("button");
+              opt.type = "button";
+              opt.className = "outreach-dropdown-option";
+              opt.setAttribute("data-smart-filter", "list");
+              opt.setAttribute("data-val", lst.id);
+              opt.setAttribute("role", "option");
+              opt.textContent = `${lst.name} (${(lst.leadIds || []).length})`;
+              menu.insertBefore(opt, createOpt || null);
+            });
+            const activeId = document.getElementById("filter-list-id")?.value || "all";
+            const labelEl = document.getElementById("smart-list-label");
+            if (labelEl) {
+              const found = lists.find((l) => l.id === activeId);
+              labelEl.textContent = found ? `List: ${found.name}` : "List: All Leads";
+            }
+          };
+
+          const refreshListsPanel = () => {
+            const lists = Array.isArray(window.__leadLists) ? window.__leadLists : (initialLeadLists || []);
+            const totalLeads = document.querySelectorAll("#people-tbody .leads-row").length;
+            bodyEl.innerHTML = "";
+            bodyEl.appendChild(buildListButton("all", "All Leads", totalLeads, false));
+            lists.forEach((lst) => {
+              bodyEl.appendChild(buildListButton(lst.id, lst.name, (lst.leadIds || []).length, true));
+            });
+            syncSmartDropdownOptions(lists);
+            syncActivePanelList();
+            const rmBtn = document.getElementById("bulk-remove-list-btn");
+            if (rmBtn) {
+              const activeId = document.getElementById("filter-list-id")?.value || "all";
+              rmBtn.hidden = activeId === "all";
+            }
+          };
+          window.__refreshListsPanel = refreshListsPanel;
+
+          const startInlineRename = (listId) => {
+            const btn = bodyEl.querySelector(`[data-panel-list-id="${CSS.escape(listId)}"]`);
+            if (!(btn instanceof HTMLElement)) return;
+            const lists = Array.isArray(window.__leadLists) ? window.__leadLists : [];
+            const current = lists.find((l) => l.id === listId);
+            const oldName = current?.name || btn.querySelector(".leads-lists-item-name")?.textContent || "";
+
+            const row = document.createElement("div");
+            row.className = "leads-lists-inline-row";
+            const input = document.createElement("input");
+            input.type = "text";
+            input.className = "adaptif-input leads-lists-inline-input";
+            input.value = oldName;
+            input.maxLength = 80;
+            input.setAttribute("aria-label", "Rename list");
+            row.appendChild(input);
+            btn.replaceWith(row);
+            input.focus();
+            input.select();
+
+            let done = false;
+            const finish = async (save) => {
+              if (done) return;
+              done = true;
+              const nextName = input.value.trim();
+              if (!save || !nextName || nextName === oldName) {
+                refreshListsPanel();
+                return;
+              }
+              input.disabled = true;
+              try {
+                const res = await fetch("/api/leads/lists", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ action: "rename", listId, name: nextName }),
+                });
+                const data = await res.json();
+                if (res.ok && data?.ok && Array.isArray(data.lists)) {
+                  window.__leadLists = data.lists;
+                }
+              } catch {}
+              refreshListsPanel();
+            };
+
+            input.addEventListener("keydown", (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                finish(true);
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                finish(false);
+              }
+            });
+            input.addEventListener("blur", () => finish(true));
+          };
+
+          const handleDeleteList = async (listId, btnEl) => {
+            if (!btnEl.classList.contains("is-delete-armed")) {
+              btnEl.classList.add("is-delete-armed");
+              window.setTimeout(() => btnEl.classList.remove("is-delete-armed"), 2800);
+              return;
+            }
+            btnEl.classList.remove("is-delete-armed");
+            try {
+              const res = await fetch("/api/leads/lists", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "delete", listId }),
+              });
+              const data = await res.json();
+              if (res.ok && data?.ok && Array.isArray(data.lists)) {
+                window.__leadLists = data.lists;
+                const activeId = document.getElementById("filter-list-id")?.value || "all";
+                refreshListsPanel();
+                if (activeId === listId) {
+                  selectPanelList("all");
+                }
+                if (typeof showToast === "function") showToast("List deleted");
+              }
+            } catch {}
+          };
+
+          // Enable drag-and-drop from People table rows onto any custom list in the left panel
+          const bindDraggableRows = () => {
+            document.querySelectorAll("#people-tbody .leads-row").forEach((tr) => {
+              if (tr.getAttribute("draggable") === "true") return;
+              tr.setAttribute("draggable", "true");
+              tr.addEventListener("dragstart", (e) => {
+                const leadId = tr.getAttribute("data-lead-id") || "";
+                if (!leadId) return;
+                const checked = Array.from(document.querySelectorAll("#people-tbody .row-check:checked"))
+                  .map((cb) => cb.closest(".leads-row")?.getAttribute("data-lead-id"))
+                  .filter(Boolean);
+                const ids = checked.includes(leadId) && checked.length > 0 ? checked : [leadId];
+                e.dataTransfer?.setData("application/x-adaptif-leads", JSON.stringify(ids));
+                if (e.dataTransfer) {
+                  e.dataTransfer.effectAllowed = "copy";
+                  const ghost = document.createElement("div");
+                  ghost.className = "leads-drag-ghost";
+                  ghost.textContent = `${ids.length} lead${ids.length === 1 ? "" : "s"}`;
+                  document.body.appendChild(ghost);
+                  e.dataTransfer.setDragImage(ghost, -12, -12);
+                  window.setTimeout(() => ghost.remove(), 0);
+                }
+              });
+            });
+          };
+          bindDraggableRows();
+
+          bodyEl.addEventListener("dragover", (e) => {
+            const btn = e.target instanceof Element ? e.target.closest("[data-panel-list-id]") : null;
+            if (!(btn instanceof HTMLElement)) return;
+            const listId = btn.getAttribute("data-panel-list-id") || "all";
+            if (listId === "all") return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+            bodyEl.querySelectorAll(".is-drop-target").forEach((el) => {
+              if (el !== btn) el.classList.remove("is-drop-target");
+            });
+            btn.classList.add("is-drop-target");
+          });
+
+          bodyEl.addEventListener("dragleave", (e) => {
+            const btn = e.target instanceof Element ? e.target.closest("[data-panel-list-id]") : null;
+            if (btn instanceof HTMLElement && !btn.contains(e.relatedTarget)) {
+              btn.classList.remove("is-drop-target");
+            }
+          });
+
+          bodyEl.addEventListener("drop", async (e) => {
+            const btn = e.target instanceof Element ? e.target.closest("[data-panel-list-id]") : null;
+            bodyEl.querySelectorAll(".is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
+            if (!(btn instanceof HTMLElement)) return;
+            const listId = btn.getAttribute("data-panel-list-id") || "all";
+            if (listId === "all") return;
+            e.preventDefault();
+            let leadIds = [];
+            try {
+              const raw = e.dataTransfer?.getData("application/x-adaptif-leads") || "";
+              leadIds = JSON.parse(raw);
+            } catch {}
+            if (!Array.isArray(leadIds) || !leadIds.length) return;
+            try {
+              const res = await fetch("/api/leads/lists", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "add-leads", listId, leadIds }),
+              });
+              const data = await res.json();
+              if (res.ok && data?.ok && Array.isArray(data.lists)) {
+                window.__leadLists = data.lists;
+                refreshListsPanel();
+                const name = data.list?.name || "list";
+                if (typeof showToast === "function") {
+                  showToast(`Added ${leadIds.length} lead${leadIds.length === 1 ? "" : "s"} to ${name}`);
+                }
+              }
+            } catch {}
+          });
+
+          const selectPanelList = (listId) => {
+            const opt = document.querySelector(`#smart-list-menu [data-smart-filter="list"][data-val="${CSS.escape(listId)}"]`);
+            if (opt instanceof HTMLElement) {
+              opt.click();
+            } else {
+              const input = document.getElementById("filter-list-id");
+              if (input instanceof HTMLInputElement) {
+                input.value = listId;
+                input.dispatchEvent(new Event("change", { bubbles: true }));
+              }
+            }
+            syncActivePanelList();
+          };
+
+          const startInlineListCreation = () => {
+            setListsPanelOpen(true);
+            const existingInput = bodyEl.querySelector(".leads-lists-inline-input");
+            if (existingInput instanceof HTMLInputElement) {
+              existingInput.focus();
+              existingInput.select();
+              return;
+            }
+            const row = document.createElement("div");
+            row.className = "leads-lists-inline-row";
+            const input = document.createElement("input");
+            input.type = "text";
+            input.className = "adaptif-input leads-lists-inline-input";
+            input.value = "New List";
+            input.maxLength = 80;
+            input.setAttribute("aria-label", "New list name");
+            row.appendChild(input);
+            bodyEl.appendChild(row);
+            row.scrollIntoView({ block: "nearest" });
+            input.focus();
+            input.select();
+
+            let committed = false;
+            let dirty = false;
+            input.addEventListener("input", () => {
+              dirty = true;
+            });
+            const cancel = () => {
+              if (committed) return;
+              committed = true;
+              row.remove();
+            };
+
+            const commit = async (fromBlur = false) => {
+              if (committed) return;
+              const name = input.value.trim();
+              if (!name || (fromBlur && !dirty && name === "New List")) {
+                cancel();
+                return;
+              }
+              committed = true;
+              input.disabled = true;
+              try {
+                const res = await fetch("/api/leads/lists", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ action: "create", name, description: "", leadIds: [] }),
+                });
+                const data = await res.json();
+                if (res.ok && data?.ok && data?.list) {
+                  const created = data.list;
+                  if (Array.isArray(data.lists)) {
+                    window.__leadLists = data.lists;
+                  } else if (Array.isArray(window.__leadLists)) {
+                    window.__leadLists.push(created);
+                  }
+                  row.remove();
+                  refreshListsPanel();
+                  selectPanelList(created.id);
+                  return;
+                }
+              } catch {}
+              row.remove();
+            };
+
+            input.addEventListener("keydown", (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commit();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                cancel();
+              }
+            });
+            input.addEventListener("blur", () => {
+              commit(true);
+            });
+          };
+
+          bodyEl.addEventListener("click", (e) => {
+            const actionEl = e.target instanceof Element ? e.target.closest("[data-list-action]") : null;
+            const btn = e.target instanceof Element ? e.target.closest("[data-panel-list-id]") : null;
+            if (!(btn instanceof HTMLElement)) return;
+            const listId = btn.getAttribute("data-panel-list-id") || "all";
+            if (actionEl instanceof HTMLElement && listId !== "all") {
+              e.stopPropagation();
+              const action = actionEl.getAttribute("data-list-action");
+              if (action === "rename") startInlineRename(listId);
+              if (action === "delete") handleDeleteList(listId, btn);
+              return;
+            }
+            selectPanelList(listId);
+          });
+
+          document.getElementById("smart-list-menu")?.addEventListener("click", () => {
+            window.setTimeout(syncActivePanelList, 0);
+          });
+
+          newBtn?.addEventListener("click", startInlineListCreation);
+          closeBtn?.addEventListener("click", () => setListsPanelOpen(false));
+
+          // Support both click toggle and natural horizontal drag on the left edge handle
+          let dragStartX = null;
+          let dragged = false;
+          handle.addEventListener("pointerdown", (e) => {
+            dragStartX = e.clientX;
+            dragged = false;
+          });
+          window.addEventListener("pointermove", (e) => {
+            if (dragStartX === null) return;
+            const dx = e.clientX - dragStartX;
+            if (Math.abs(dx) > 36) {
+              dragged = true;
+              setListsPanelOpen(dx > 0);
+              dragStartX = null;
+            }
+          });
+          window.addEventListener("pointerup", () => {
+            dragStartX = null;
+          });
+          handle.addEventListener("click", () => {
+            if (dragged) {
+              dragged = false;
+              return;
+            }
+            setListsPanelOpen(true);
+          });
+
+          try {
+            if (localStorage.getItem(PANEL_KEY) === "1") setListsPanelOpen(true);
+          } catch {}
+          refreshListsPanel();
+        })();
+
         const STATUS_LABELS = Object.fromEntries(
           (Array.isArray(initialSettings?.pipelineStatuses) && initialSettings.pipelineStatuses.length > 0
             ? initialSettings.pipelineStatuses
@@ -6490,7 +7009,10 @@ function getPipelineStatusLabel(status?: string): string {
         window.__leadLists = Array.isArray(initialLeadLists) ? [...initialLeadLists] : [];
         const leadListsCtrl = initLeadListsController?.(
           () => window.__leadLists || [],
-          (next) => { window.__leadLists = next; },
+          (next) => {
+            window.__leadLists = next;
+            window.__refreshListsPanel?.();
+          },
           {
             openDeleteConfirm: (opts) => openDeleteConfirmModal(opts),
             onListDeleted: () => applyFilters(true),
@@ -6645,6 +7167,37 @@ function getPipelineStatusLabel(status?: string): string {
         function openDeleteConfirmModal(opts) {
           deleteConfirmController?.open(opts);
         }
+
+        document.getElementById("bulk-remove-list-btn")?.addEventListener("click", async () => {
+          const activeListId = document.getElementById("filter-list-id")?.value || "all";
+          if (activeListId === "all") return;
+          const selectedIds = rowCheckboxes.filter((cb) => cb.checked).map((cb) => cb.value).filter(Boolean);
+          if (!selectedIds.length) return;
+          try {
+            let lastLists = null;
+            for (const leadId of selectedIds) {
+              const res = await fetch("/api/leads/lists", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "remove-lead", listId: activeListId, leadId }),
+              });
+              const data = await res.json();
+              if (res.ok && data?.ok && Array.isArray(data.lists)) {
+                lastLists = data.lists;
+              }
+            }
+            if (lastLists) {
+              window.__leadLists = lastLists;
+              window.__refreshListsPanel?.();
+            }
+            rowCheckboxes.forEach((cb) => { cb.checked = false; });
+            if (typeof syncBulkSelectionUI === "function") syncBulkSelectionUI();
+            if (typeof applyFilters === "function") applyFilters();
+            if (typeof showToast === "function") {
+              showToast(`Removed ${selectedIds.length} lead${selectedIds.length === 1 ? "" : "s"} from list`);
+            }
+          } catch {}
+        });
 
         document.getElementById("bulk-add-list-btn")?.addEventListener("click", () => {
           const selectedIds = rowCheckboxes.filter((cb) => cb.checked).map((cb) => cb.value).filter(Boolean);
@@ -8095,6 +8648,12 @@ function getPipelineStatusLabel(status?: string): string {
     gap: 1rem;
   }
 
+  @media (min-width: 1100px) {
+    .leads-shell {
+      padding-inline: 52px;
+    }
+  }
+
   @media (min-width: 901px) {
     .leads-shell {
       height: 100dvh;
@@ -8966,6 +9525,317 @@ function getPipelineStatusLabel(status?: string): string {
     background: rgba(72, 200, 255, 0.08);
   }
 
+  /* Sliding Left-Side Lists Panel (table stays flush with toolbar & stats; handle sits outside in left gutter) */
+  .leads-stage-viewport {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    align-items: stretch;
+    gap: 0;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .leads-stage-table {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .leads-lists-edge-handle {
+    appearance: none;
+    position: absolute;
+    left: -43.5px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 6;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 24px;
+    padding: 13px 0;
+    margin: 0;
+    border: none;
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
+    box-shadow: 0px 4px 10px rgba(0, 0, 0, 0.25), inset 0px 0px 5px rgba(255, 255, 255, 0.16);
+    backdrop-filter: var(--glass-blur-sm);
+    -webkit-backdrop-filter: var(--glass-blur-sm);
+    color: rgba(255, 255, 255, 0.78);
+    font-family: inherit;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: ew-resize;
+    transition:
+      opacity 160ms var(--field-glow-ease),
+      transform 200ms var(--field-glow-ease),
+      color 180ms var(--field-glow-ease),
+      background 180ms var(--field-glow-ease),
+      box-shadow 180ms var(--field-glow-ease);
+  }
+
+  .leads-lists-edge-handle span {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+
+  .leads-lists-edge-handle:hover {
+    color: var(--field-glow-cyan);
+    background: linear-gradient(180deg, var(--field-glow-focus-bg-start) 0%, var(--field-glow-focus-bg-end) 100%);
+    box-shadow: 0px 4px 10px rgba(0, 0, 0, 0.25), inset 0px 0px 6px var(--field-glow-focus-inset);
+  }
+
+  .leads-stage-viewport.is-lists-open .leads-lists-edge-handle {
+    opacity: 0;
+    transform: translateY(-50%) translateX(-8px);
+    pointer-events: none;
+  }
+
+  @media (max-width: 1100px) {
+    .leads-lists-edge-handle {
+      left: 4px;
+    }
+  }
+
+  .leads-lists-panel {
+    flex: 0 0 0px;
+    width: 0;
+    min-width: 0;
+    margin-right: 0;
+    padding: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    opacity: 0;
+    transform: translateX(-18px);
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    transition:
+      flex-basis 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      margin-right 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .leads-stage-viewport.is-lists-open .leads-lists-panel {
+    flex: 0 0 228px;
+    width: 228px;
+    margin-right: 10px;
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+
+  .leads-stage-viewport.is-lists-open .leads-table {
+    min-width: 1180px;
+  }
+
+  .leads-lists-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 38px;
+    min-height: 38px;
+    box-sizing: border-box;
+    padding: 0 0.5rem 0 0.9rem;
+    border-bottom: var(--border-hairline);
+    white-space: nowrap;
+  }
+
+  .leads-lists-panel-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--field-glow-cyan);
+  }
+
+  .leads-lists-panel-close {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+
+  :global(.leads-drag-ghost) {
+    position: fixed;
+    top: -100px;
+    left: -100px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: #0e162b;
+    background: linear-gradient(96.37deg, #89dfff 0%, #22adff 100.46%);
+    box-shadow: 0 0 14px rgba(74, 200, 253, 0.55);
+    pointer-events: none;
+    z-index: 99999;
+  }
+
+  :global(.leads-lists-inline-row) {
+    width: 100%;
+  }
+
+  :global(.leads-lists-inline-input) {
+    width: 100%;
+    height: 33px;
+    box-sizing: border-box;
+    padding: 0 0.85rem;
+    border: none;
+    border-radius: 30px;
+    font-size: 0.8rem;
+    color: #ffffff;
+    background: linear-gradient(96.37deg, var(--field-glow-focus-bg-start) 0%, var(--field-glow-focus-bg-end) 100.46%);
+    box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 6px var(--field-glow-focus-inset);
+  }
+
+  .leads-lists-panel-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0.75rem;
+  }
+
+  :global(.leads-lists-item) {
+    appearance: none;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0.55rem 0.8rem;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.78);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background 160ms var(--field-glow-ease),
+      color 160ms var(--field-glow-ease),
+      box-shadow 160ms var(--field-glow-ease);
+  }
+
+  :global(.leads-lists-item:hover) {
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+  }
+
+  :global(.leads-lists-item.is-active) {
+    background: linear-gradient(96.37deg, var(--field-glow-focus-bg-start) 0%, var(--field-glow-focus-bg-end) 100.46%);
+    box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 6px var(--field-glow-focus-inset);
+    color: #ffffff;
+  }
+
+  :global(.leads-lists-item-name) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  :global(.leads-lists-item-count) {
+    flex-shrink: 0;
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  :global(.leads-lists-item.is-active .leads-lists-item-count) {
+    background: rgba(74, 200, 253, 0.18);
+    color: var(--field-glow-cyan);
+  }
+
+  :global(.leads-lists-item.is-drop-target) {
+    background: linear-gradient(96.37deg, rgba(74, 161, 253, 0.28) 0%, rgba(74, 200, 253, 0.18) 100.46%);
+    box-shadow: 0 0 12px rgba(74, 200, 253, 0.35), inset 0 0 0 1px rgba(74, 200, 253, 0.8);
+    color: #ffffff;
+  }
+
+  :global(.leads-lists-item-right) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  :global(.leads-lists-row-actions) {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms var(--field-glow-ease);
+  }
+
+  :global(.leads-lists-item:hover .leads-lists-row-actions),
+  :global(.leads-lists-item.is-delete-armed .leads-lists-row-actions) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  :global(.leads-lists-action-btn) {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.62);
+    cursor: pointer;
+    transition: background 150ms var(--field-glow-ease), color 150ms var(--field-glow-ease);
+  }
+
+  :global(.leads-lists-action-btn:hover) {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+  }
+
+  :global(.leads-lists-action-btn--delete:hover),
+  :global(.leads-lists-item.is-delete-armed .leads-lists-action-btn--delete) {
+    background: rgba(248, 113, 113, 0.22);
+    color: #fca5a5;
+  }
+
+  .leads-lists-panel-foot {
+    padding: 0.75rem;
+    border-top: var(--border-hairline);
+  }
+
+  .leads-lists-new-btn {
+    width: 100%;
+    height: 33px;
+    white-space: nowrap;
+  }
+
   #leads-smart-filter-bar.leads-smart-filter-group {
     display: flex;
     flex-direction: row;
@@ -8985,10 +9855,7 @@ function getPipelineStatusLabel(status?: string): string {
   }
 
   .stats-period-dropdown.is-open .stats-period-trigger::after {
-    opacity: 1;
-    background: linear-gradient(96.37deg, rgba(74, 161, 253, 0.3) 0%, rgba(74, 200, 253, 0.2) 100.46%);
-    box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(74, 200, 253, 0.8);
-    transition: opacity 0ms;
+    opacity: 0;
   }
 
   .drawer-edit-field .leads-select,
@@ -12397,26 +13264,31 @@ function getPipelineStatusLabel(status?: string): string {
     width: 100%;
   }
 
-  .outreach-dropdown-trigger {
+  .outreach-dropdown-trigger:not(.adaptif-glass-dd-trigger) {
     width: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.6rem;
-    padding: 0.48rem 0.8rem;
-    border-radius: 10px;
-    border: var(--border-hairline);
-    background: rgba(8, 15, 34, 0.9);
+    padding: 0.48rem 0.9rem;
+    border-radius: 30px;
+    border: none;
+    background: linear-gradient(96.37deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.03) 100.46%);
+    box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(255, 255, 255, 0.16);
     color: var(--color-text-primary);
     font-size: 0.8rem;
     cursor: pointer;
-    transition: border-color 170ms cubic-bezier(0.22, 1, 0.36, 1), background-color 170ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: background 170ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 170ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .outreach-dropdown-trigger:hover,
-  .outreach-dropdown.is-open .outreach-dropdown-trigger {
-    border-color: rgba(72, 200, 255, 0.45);
-    background: rgba(12, 22, 46, 0.95);
+  .outreach-dropdown-trigger:not(.adaptif-glass-dd-trigger):hover {
+    background: linear-gradient(96.37deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.08) 100.46%);
+    box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(255, 255, 255, 0.25);
+  }
+
+  .outreach-dropdown.is-open .outreach-dropdown-trigger:not(.adaptif-glass-dd-trigger) {
+    background: linear-gradient(96.37deg, var(--field-glow-focus-bg-start) 0%, var(--field-glow-focus-bg-end) 100.46%);
+    box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 6px var(--field-glow-focus-inset);
   }
 
   .outreach-dropdown-label {

@@ -5,6 +5,7 @@ import {
   deleteLeadList,
   listLeadLists,
   removeLeadFromList,
+  renameLeadList,
 } from "../../../lib/leadsDb";
 
 export const prerender = false;
@@ -74,6 +75,23 @@ export const POST: APIRoute = async ({ request }) => {
         );
       }
       await removeLeadFromList(listId, leadId);
+      const lists = await listLeadLists();
+      return new Response(JSON.stringify({ ok: true, lists }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "rename") {
+      const listId = String(body?.listId || "").trim();
+      const name = String(body?.name || "").trim();
+      if (!listId || !name) {
+        return new Response(JSON.stringify({ ok: false, error: "listId and name are required." }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      await renameLeadList(listId, name);
       const lists = await listLeadLists();
       return new Response(JSON.stringify({ ok: true, lists }), {
         status: 200,

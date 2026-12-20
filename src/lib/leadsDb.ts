@@ -1734,6 +1734,14 @@ export async function removeLeadFromList(listId: string, leadId: string): Promis
   await sql`DELETE FROM adaptif_lead_list_members WHERE list_id = ${listId} AND lead_id = ${leadId}`;
 }
 
+export async function renameLeadList(listId: string, name: string): Promise<void> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const clean = name.trim().slice(0, 80);
+  if (!clean) return;
+  await sql`UPDATE adaptif_lead_lists SET name = ${clean} WHERE id = ${listId}`;
+}
+
 export async function deleteLeadList(listId: string): Promise<void> {
   await ensureLeadsSchema();
   const sql = getSql();

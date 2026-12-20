@@ -25,6 +25,17 @@ export function initFieldGlowAndCaret(): void {
       }
       return { el: searchWrap, native: true };
     }
+    const tabBtn = target.closest(".cms-tab-btn:not(.is-active), .adaptif-segmented button:not(.is-active)");
+    if (tabBtn instanceof HTMLElement) {
+      if (
+        (tabBtn instanceof HTMLButtonElement && tabBtn.disabled) ||
+        tabBtn.classList.contains("is-disabled") ||
+        tabBtn.getAttribute("aria-disabled") === "true"
+      ) {
+        return null;
+      }
+      return { el: tabBtn, native: false, isButton: true };
+    }
     const glassBtn = target.closest(".cms-btn, .adaptif-btn--dark, .adaptif-glass-dd-trigger, .icon-mini-btn");
     if (glassBtn instanceof HTMLElement) {
       if (
@@ -142,19 +153,6 @@ export function initFieldGlowAndCaret(): void {
       const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
       const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
       hideFieldHover();
-      if (native) {
-        el.style.setProperty("--glow-x", `${x.toFixed(2)}%`);
-        el.style.setProperty("--glow-y", `${y.toFixed(2)}%`);
-        el.classList.remove("is-rippling");
-        void el.offsetWidth;
-        el.classList.add("is-rippling");
-        const rec = el as HTMLElement & { _rippleTimer?: number };
-        window.clearTimeout(rec._rippleTimer);
-        rec._rippleTimer = window.setTimeout(() => {
-          el.classList.remove("is-rippling");
-        }, 760);
-        return;
-      }
       const cs = getComputedStyle(el);
       const host = document.createElement("div");
       host.className = "adaptif-field-glow-ring-host";
@@ -163,7 +161,7 @@ export function initFieldGlowAndCaret(): void {
       host.style.top = `${rect.top}px`;
       host.style.width = `${rect.width}px`;
       host.style.height = `${rect.height}px`;
-      host.style.borderRadius = cs.borderRadius || "12px";
+      host.style.borderRadius = native ? "30px" : cs.borderRadius || "12px";
       const ring = document.createElement("div");
       ring.className = "adaptif-field-glow-ring";
       ring.style.setProperty("--glow-x", `${x.toFixed(2)}%`);

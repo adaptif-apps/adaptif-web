@@ -3235,6 +3235,7 @@ const bootLeads = () => {
   function openDeleteConfirmModal(opts) {
     deleteConfirmController?.open(opts);
   }
+  window.__openDeleteConfirmModal = openDeleteConfirmModal;
 
   document.getElementById("bulk-remove-list-btn")?.addEventListener("click", async () => {
     const activeListId = document.getElementById("filter-list-id")?.value || "all";

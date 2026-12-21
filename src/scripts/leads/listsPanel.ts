@@ -222,13 +222,8 @@ export function initListsPanel(initialLeadLists: LeadListRecord[] = []): void {
             input.addEventListener("blur", () => finish(true));
           };
 
-          const handleDeleteList = async (listId, btnEl) => {
-            if (!btnEl.classList.contains("is-delete-armed")) {
-              btnEl.classList.add("is-delete-armed");
-              window.setTimeout(() => btnEl.classList.remove("is-delete-armed"), 2800);
-              return;
-            }
-            btnEl.classList.remove("is-delete-armed");
+          const executeDeleteList = async (listId: string, btnEl: HTMLElement) => {
+            btnEl.classList.add("is-deleting");
             try {
               const res = await fetch("/api/leads/lists", {
                 method: "POST",
@@ -238,14 +233,39 @@ export function initListsPanel(initialLeadLists: LeadListRecord[] = []): void {
               const data = await res.json();
               if (res.ok && data?.ok && Array.isArray(data.lists)) {
                 w.__leadLists = data.lists;
-                const activeId = document.getElementById("filter-list-id")?.value || "all";
+                const activeId = (document.getElementById("filter-list-id") as HTMLInputElement | null)?.value || "all";
                 refreshListsPanel();
                 if (activeId === listId) {
                   selectPanelList("all");
                 }
                 w.showToast?.("List deleted");
+              } else {
+                btnEl.classList.remove("is-deleting");
+                w.showToast?.(data?.error || "Could not delete list.");
               }
-            } catch {}
+            } catch {
+              btnEl.classList.remove("is-deleting");
+              w.showToast?.("Network error while deleting list.");
+            }
+          };
+
+          const handleDeleteList = async (listId: string, btnEl: HTMLElement) => {
+            if (btnEl.classList.contains("is-deleting")) return;
+            const lists: LeadListRecord[] = Array.isArray(w.__leadLists) ? w.__leadLists : [];
+            const target = lists.find((l) => l.id === listId);
+            const count = Array.isArray(target?.leadIds) ? target.leadIds.length : 0;
+            const listName = target?.name || "this list";
+
+            if (count > 0 && typeof w.__openDeleteConfirmModal === "function") {
+              w.__openDeleteConfirmModal({
+                title: "Delete List",
+                description: `Delete "${listName}" (${count} lead${count === 1 ? "" : "s"})? Your leads will remain in All Leads.`,
+                confirmLabel: "Delete List",
+                onConfirm: () => executeDeleteList(listId, btnEl),
+              });
+              return;
+            }
+            await executeDeleteList(listId, btnEl);
           };
 
           // Enable drag-and-drop from People table rows onto any custom list in the left panel

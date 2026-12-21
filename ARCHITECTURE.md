@@ -12,7 +12,7 @@ Quick orientation map for developers and AI agents (**CleanCut** = our 5-point a
 - `src/styles/` — Global design system and module stylesheets:
   - `global.css` — Single source of truth for shared tokens (`--field-glow-*`), buttons (`.cms-btn`), dropdowns (`.adaptif-glass-dd`), toggles (`.cms-tabs-bar`), search icons, and status pills.
   - `src/styles/leads/` — Module stylesheets for Adaptif Leads (`leadsLayout.css`, `listsPanel.css`, `tableFooter.css`, `emailStats.css`, `activityHistory.css`, `drawerAndModals.css`, `settingsWorkspace.css`, `mailboxesAndEngine.css`).
-- `src/lib/` — Pure TypeScript utilities, DB access (`leadsDb.ts`), and API helpers (`leadsOutreachUtils.ts`, `leadsActivityUtils.ts`, `leadsSmartFilterUtils.ts`, etc.).
+- `src/lib/` — Pure TypeScript utilities, DB access (`leadsDb.ts`), email classifier (`emailClassifier.ts`), scraper orchestrator (`leadsScraper.ts` + `src/lib/scraper/{engineDefaults.ts,emailAndSignals.ts,auxSignals.ts,discovery.ts,reclassifyEmails.ts}`), and API helpers (`leadsOutreachUtils.ts`, `leadsActivityUtils.ts`, `leadsSmartFilterUtils.ts`, etc.).
 - `src/pages/api/leads/` — Backend API routes (`lists.ts`, `outreach.ts`, `manage.ts`, `scrape.ts`, etc.).
 - `.gemini/rules/` — Adaptif-specific agent rules (UX, visual QA with Playwright, Brand Style sync, circular buttons, dropdowns, toggles).
 

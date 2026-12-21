@@ -12,6 +12,7 @@ import {
 } from "../lib/leadsDb";
 import { fetchKlaviyoAccountInfo, getKlaviyoConfig, saveKlaviyoConfig } from "../lib/klaviyoDb";
 import { fetchClickUpLists, getClickUpConfig } from "../lib/clickupDb";
+import { isGenericEmail } from "../lib/emailClassifier";
 import "../styles/global.css";
 import "../styles/leads/listsPanel.css";
 import ListsPanel from "../components/leads/ListsPanel.astro";
@@ -286,6 +287,7 @@ function getPipelineStatusLabel(status?: string): string {
                   </button>
                   <div class="outreach-dropdown-menu" role="listbox" hidden>
                     <button type="button" class="outreach-dropdown-option is-selected" data-smart-filter="reach" data-val="all" role="option">Contact: Any</button>
+                    <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="personal-email" role="option">Personal Email Only</button>
                     <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="verified-email" role="option">Verified Email</button>
                     <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="has-email" role="option">Has Email</button>
                     <button type="button" class="outreach-dropdown-option" data-smart-filter="reach" data-val="has-phone" role="option">Has Phone / WhatsApp</button>
@@ -310,6 +312,14 @@ function getPipelineStatusLabel(status?: string): string {
                   </div>
                 </div>
 
+                <button type="button" class="cms-btn lead-dup-filter-btn" id="duplicates-filter-btn" style="white-space: nowrap;" hidden aria-pressed="false" title="Show only duplicate leads">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:13px;height:13px;">
+                    <rect x="9" y="9" width="11" height="11" rx="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  <span id="duplicates-filter-label">Duplicates</span>
+                </button>
+                <button type="button" class="cms-btn cms-btn--danger" id="remove-duplicates-btn" style="white-space: nowrap;" hidden title="Delete redundant duplicate copies, keeping the most complete lead in each group">Remove Copies</button>
                 <button type="button" class="cms-btn" id="clear-all-filters-btn" style="white-space: nowrap;" hidden>Clear Filters</button>
               </div>
             </div>
@@ -437,6 +447,12 @@ function getPipelineStatusLabel(status?: string): string {
                         <button type="button" class="outreach-dropdown-option" data-filter-val="verified" data-filter-short="Verified" role="option">Verified</button>
                         <button type="button" class="outreach-dropdown-option" data-filter-val="inferred" data-filter-short="Inferred" role="option">Inferred</button>
                         <button type="button" class="outreach-dropdown-option" data-filter-val="pending" data-filter-short="Pending" role="option">Pending MX</button>
+                        <div class="email-dot-legend" aria-label="Email indicator legend">
+                          <div class="email-dot-legend-item"><span class="email-dot email-dot--verified"></span><span>Personal verified</span></div>
+                          <div class="email-dot-legend-item"><span class="email-dot email-dot--role"></span><span>Generic inbox</span></div>
+                          <div class="email-dot-legend-item"><span class="email-dot email-dot--inferred"></span><span>Inferred pattern</span></div>
+                          <div class="email-dot-legend-item"><span class="email-dot email-dot--missing"></span><span>No email yet</span></div>
+                        </div>
                       </div>
                     </div>
                   </th>
@@ -489,12 +505,26 @@ function getPipelineStatusLabel(status?: string): string {
               <tbody id="people-tbody">
                 {leads.map((lead) => {
                   const tier = getScoreTier(lead.fitScore);
-                  const emailTip =
-                    lead.emailStatus === "verified"
-                      ? "Verified email: MX & SMTP deliverable"
-                      : lead.emailStatus === "inferred"
-                        ? "Inferred email: Pattern-matched from domain"
-                        : "Pending MX: Domain verification in progress";
+                  const hasEmail = Boolean(lead.email && lead.email.includes("@"));
+                  const isRoleEmail = hasEmail && isGenericEmail(lead.email);
+                  const emailDotClass = !hasEmail
+                    ? "email-dot--missing"
+                    : isRoleEmail
+                    ? "email-dot--role"
+                    : lead.emailStatus === "verified"
+                    ? "email-dot--verified"
+                    : lead.emailStatus === "inferred"
+                    ? "email-dot--inferred"
+                    : "email-dot--pending";
+                  const emailTip = !hasEmail
+                    ? "No email found yet"
+                    : isRoleEmail
+                    ? "Generic company inbox (higher bounce / lower reply rate)"
+                    : lead.emailStatus === "verified"
+                    ? "Personal email found on site (MX valid)"
+                    : lead.emailStatus === "inferred"
+                    ? "Inferred email: pattern-matched from domain (unverified)"
+                    : "Pending MX: domain verification in progress";
                   const firstName = lead.name.split(" ")[0] || lead.name;
                   const waDigits = (lead.phone || "").replace(/\D/g, "");
                   const waMessage = `Hi ${firstName}, I checked out ${lead.company} (${lead.domain}) and noticed: ${lead.webSignalNote} At Adaptif we help teams fix this fast without hiring full-time overhead. Open to a quick 10-min chat?`;
@@ -593,7 +623,7 @@ function getPipelineStatusLabel(status?: string): string {
                         <div class="lead-email-cell" data-email-cell={lead.id}>
                           <div class="lead-email-revealed">
                             <span class="email-dot-trigger" tabindex="0" data-dot-tooltip={emailTip} aria-label={emailTip}>
-                              <span class={`email-dot email-dot--${lead.emailStatus}`}></span>
+                              <span class={`email-dot ${emailDotClass}`}></span>
                             </span>
                             <span class="lead-email-text">{lead.email}</span>
                             <button
@@ -972,7 +1002,9 @@ function getPipelineStatusLabel(status?: string): string {
                         <span class="lead-size-pill">{co.employees}</span>
                       </td>
                       <td data-col-key="co-contacts">
-                        <span class="lead-muted-cell">{co.decisionMakersCount} decision makers</span>
+                        <span class="lead-muted-cell" title={`${co.decisionMakersCount} decision ${co.decisionMakersCount === 1 ? "maker" : "makers"}`}>
+                          {co.decisionMakersCount} {co.decisionMakersCount === 1 ? "contact" : "contacts"}
+                        </span>
                       </td>
                       <td class="col-actions">
                         {co.primaryLeadId && co.domain ? (
@@ -1003,11 +1035,10 @@ function getPipelineStatusLabel(status?: string): string {
                 <span class="leads-page-prefix">Page 1 of 1 shows</span>
                 <input
                   id="companies-per-page-input"
-                  type="number"
-                  min="1"
-                  max="200"
-                  step="1"
+                  type="text"
                   inputmode="numeric"
+                  pattern="[0-9]*"
+                  maxlength="3"
                   class="leads-per-page-input leads-per-page-input--inline"
                   placeholder="5"
                   aria-label="Companies per page"

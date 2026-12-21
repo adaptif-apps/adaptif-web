@@ -378,6 +378,8 @@ export function initActivityHistoryController(params: ActivityControllerParams):
     }
     if (expanded && focusInput && searchInput) {
       setTimeout(() => searchInput.focus(), 40);
+    } else if (!expanded && searchInput && document.activeElement === searchInput) {
+      searchInput.blur();
     }
   };
 

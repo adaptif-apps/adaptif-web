@@ -28,7 +28,14 @@ export const GET: APIRoute = async ({ request }) => {
     const technique: ScrapeTechnique = settings.sources.includes("Job Board Signal")
       ? "jobs"
       : "dorks";
-    const query = settings.industries[0] || "design";
+    // Rotate across all configured industries & keywords by day-of-year
+    const rotationPool = Array.from(
+      new Set([...(settings.industries || []), ...(settings.includeKeywords || [])].map((s) => String(s || "").trim()).filter(Boolean))
+    );
+    const now = new Date();
+    const startOfYear = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
+    const dayOfYear = Math.floor((now.getTime() - startOfYear.getTime()) / 86_400_000);
+    const query = rotationPool.length > 0 ? rotationPool[dayOfYear % rotationPool.length] : "design";
 
     const run = await createScrapeRun(technique, query);
     const result = await runLiveScrape({ technique, query });

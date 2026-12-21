@@ -605,7 +605,7 @@
     table-layout: fixed;
   }
 
-  #people-table-wrap .leads-table th.col-check { width: 38px; }
+  #people-table-wrap .leads-table th.col-check { width: 42px; }
   #people-table-wrap .leads-table th[data-col-key="size"] { width: 54px; }
   #people-table-wrap .leads-table th[data-col-key="pipeline"] { width: 104px; }
   #people-table-wrap .leads-table th[data-col-key="sync"] { width: 112px; }
@@ -634,9 +634,13 @@
     outline-offset: 2px;
   }
 
-  #companies-table-wrap .leads-table th[data-col-key="co-size"] { width: 56px; }
-  #companies-table-wrap .leads-table th[data-col-key="co-contacts"] { width: 108px; }
+  #companies-table-wrap .leads-table th[data-col-key="co-size"] { width: 56px; text-align: center; }
+  #companies-table-wrap .leads-table td[data-col-key="co-size"] { text-align: center; text-overflow: clip; }
+  #companies-table-wrap .leads-table th[data-col-key="co-contacts"] { width: 108px; text-align: center; }
+  #companies-table-wrap .leads-table td[data-col-key="co-contacts"] { text-align: center; white-space: nowrap; text-overflow: clip; }
   #companies-table-wrap .leads-table th.col-actions { width: 126px; }
+  #people-table-wrap .leads-table th[data-col-key="size"],
+  #people-table-wrap .leads-table td[data-col-key="size"] { text-align: center; }
 
   .leads-table tbody td {
     padding-top: 0.48rem;
@@ -768,9 +772,47 @@
     padding-right: 1.15rem;
   }
 
-  .col-check {
-    width: 42px;
-    text-align: center;
+  /* Duplicate lead pill badge & active filter pill */
+  .lead-dup-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.4rem;
+    height: 16px;
+    border-radius: 999px;
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    flex-shrink: 0;
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.14);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    margin-right: 0.35rem;
+    vertical-align: middle;
+  }
+
+  .lead-role-row {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .lead-role-row .lead-role-line {
+    min-width: 0;
+  }
+
+  .lead-dup-filter-btn.is-active {
+    background: linear-gradient(
+      96.37deg,
+      var(--field-glow-focus-bg-start) 0%,
+      var(--field-glow-focus-bg-end) 100.46%
+    );
+    box-shadow:
+      0px 4px 6px rgba(0, 0, 0, 0.2),
+      inset 0px 0px 6px var(--field-glow-focus-inset);
+    color: var(--field-glow-cyan);
   }
 
   .lead-identity {
@@ -1328,12 +1370,73 @@
     box-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
   }
 
+  .email-dot--role {
+    background: #fbbf24;
+    box-shadow: 0 0 6px rgba(251, 191, 36, 0.4);
+  }
+
   .email-dot--inferred {
     background: var(--color-brand-cyan);
   }
 
   .email-dot--pending {
-    background: #fbbf24;
+    background: #94a3b8;
+  }
+
+  .email-dot--missing {
+    background: transparent;
+    border: 1.5px dashed rgba(148, 163, 184, 0.55);
+  }
+
+  .email-dot-legend {
+    margin-top: 0.35rem;
+    padding: 0.45rem 0.65rem 0.25rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+  }
+
+  .email-dot-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.68rem;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .icp-criteria-count {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 0.46rem;
+    border-radius: 999px;
+    font-size: 0.64rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: lowercase;
+    white-space: nowrap;
+    color: var(--field-glow-cyan);
+    background: rgba(74, 200, 253, 0.12);
+    border: 1px solid rgba(74, 200, 253, 0.25);
+  }
+
+  .lead-email-role-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    padding: 0 0.34rem;
+    border-radius: 999px;
+    font-size: 0.56rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    flex-shrink: 0;
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.12);
+    border: 1px solid rgba(251, 191, 36, 0.3);
   }
 
   .lead-email-text {
@@ -1555,7 +1658,7 @@
     text-decoration: none;
   }
 
-  .icon-mini-btn {
+  .icon-mini-btn:not(.cms-btn) {
     appearance: none;
     border: 1px solid rgba(255, 255, 255, 0.1);
     background: rgba(255, 255, 255, 0.03);

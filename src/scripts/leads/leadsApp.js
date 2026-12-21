@@ -10,6 +10,12 @@ import {
 } from "./leadFormatHelpers.js";
 import { initSmartCellPopover } from "./smartCellPopover.js";
 import { initEmailStats } from "./emailStats.js";
+import { detectDuplicateLeads, renderDuplicateBadges } from "./duplicateDetector.js";
+import { isGenericEmail, isPersonalEmail } from "../../lib/emailClassifier";
+import {
+  DEFAULT_REMOTIVE_CATEGORIES,
+  DEFAULT_TARGET_ROLE_KEYWORDS,
+} from "../../lib/scraper/engineDefaults";
 
 export function initLeadsApp(bootstrap) {
   const {
@@ -311,6 +317,56 @@ const bootLeads = () => {
 
   let activeStatCardFilter = null;
   let clearEmailStatFilter = () => {};
+  let showDuplicatesOnly = false;
+  let dupState = { duplicateIds: new Set(), extraIds: [], groupCount: 0 };
+  const dupFilterBtn = document.getElementById("duplicates-filter-btn");
+  const dupFilterLabel = document.getElementById("duplicates-filter-label");
+  const removeDupsBtn = document.getElementById("remove-duplicates-btn");
+
+  function refreshDuplicatesState() {
+    dupState = detectDuplicateLeads(leadsData);
+    renderDuplicateBadges(dupState.duplicateIds);
+    const hasDups = dupState.duplicateIds.size > 0;
+    if (dupFilterBtn) {
+      dupFilterBtn.hidden = !hasDups;
+      dupFilterBtn.classList.toggle("is-active", showDuplicatesOnly && hasDups);
+      dupFilterBtn.setAttribute("aria-pressed", showDuplicatesOnly && hasDups ? "true" : "false");
+    }
+    if (dupFilterLabel) {
+      dupFilterLabel.textContent = `${dupState.duplicateIds.size} Duplicates`;
+    }
+    if (!hasDups) showDuplicatesOnly = false;
+    if (removeDupsBtn) {
+      removeDupsBtn.hidden = !(showDuplicatesOnly && dupState.extraIds.length > 0);
+      removeDupsBtn.textContent = `Remove ${dupState.extraIds.length} ${dupState.extraIds.length === 1 ? "Copy" : "Copies"}`;
+    }
+  }
+
+  dupFilterBtn?.addEventListener("click", () => {
+    showDuplicatesOnly = !showDuplicatesOnly;
+    if (showDuplicatesOnly && currentView !== "people") {
+      viewTabs.find((t) => t.getAttribute("data-view") === "people")?.click();
+    }
+    refreshDuplicatesState();
+    applyFilters(true);
+  });
+
+  removeDupsBtn?.addEventListener("click", () => {
+    if (!dupState.extraIds.length) return;
+    const count = dupState.extraIds.length;
+    openDeleteConfirmModal({
+      title: `Remove ${count} duplicate ${count === 1 ? "copy" : "copies"}?`,
+      body: `This keeps the most complete record in each of the ${dupState.groupCount} duplicate ${dupState.groupCount === 1 ? "group" : "groups"} and deletes only the redundant ${count === 1 ? "copy" : "copies"}.`,
+      confirmLabel: `Remove ${count} ${count === 1 ? "Copy" : "Copies"}`,
+      onConfirm: async () => {
+        await executeDeleteLeads([...dupState.extraIds]);
+        refreshDuplicatesState();
+        applyFilters(true);
+      },
+    });
+  });
+
+  refreshDuplicatesState();
 
   function applyFilters(resetPage = true) {
     if (resetPage) {
@@ -372,7 +428,9 @@ const bootLeads = () => {
       const matchesList = !activeListSet || (leadObj && activeListSet.has(leadObj.id));
       const matchesReach =
         reachFilter === "all" ||
-        (reachFilter === "verified-email"
+        (reachFilter === "personal-email"
+          ? isPersonalEmail(leadObj?.email || "")
+          : reachFilter === "verified-email"
           ? rowEmailStatus === "verified" && Boolean(leadObj?.email)
           : reachFilter === "has-email"
           ? Boolean(leadObj?.email && leadObj.email.includes("@"))
@@ -410,6 +468,8 @@ const bootLeads = () => {
           ? rowPipelineStatus === "bounced"
           : true);
 
+      const matchesDuplicate = !showDuplicatesOnly || dupState.duplicateIds.has(leadObj?.id || "");
+
       const match =
         (!q || hay.includes(q)) &&
         fit >= minFit &&
@@ -420,7 +480,8 @@ const bootLeads = () => {
         matchesList &&
         matchesReach &&
         matchesSize &&
-        matchesStatCard;
+        matchesStatCard &&
+        matchesDuplicate;
 
       row.setAttribute("data-match", match ? "1" : "0");
     });
@@ -439,7 +500,8 @@ const bootLeads = () => {
         activeListId !== "all" ||
         reachFilter !== "all" ||
         sizeFilter !== "all" ||
-        Boolean(activeStatCardFilter);
+        Boolean(activeStatCardFilter) ||
+        showDuplicatesOnly;
       clearBtn.hidden = !anyActive;
     }
 
@@ -1859,32 +1921,43 @@ const bootLeads = () => {
     if (activeChannel === "email") {
       if (!hasConfiguredMailbox) {
         showWarning(
-          "No sending mailbox is configured yet. Add a Gmail or Resend mailbox to send emails.",
+          "No sending mailbox configured yet.",
           "Add Mailbox",
           () => document.getElementById("mailbox-modal-backdrop")?.removeAttribute("hidden")
         );
         return;
       }
       if (!leadEmail || !leadEmail.includes("@")) {
-        showWarning("This lead has no email address yet. Enter a recipient email or run Scan Site.");
+        showWarning("No email yet. Add one or scan the site.");
+        return;
+      }
+      if (isGenericEmail(leadEmail)) {
+        showWarning(
+          "Generic inbox. Direct emails get higher replies.",
+          "Scan Site",
+          () => {
+            const scanBtn = document.querySelector(`[data-scan-lead="${activeLead?.id || ""}"], #drawer-scan-btn`);
+            if (scanBtn instanceof HTMLElement) scanBtn.click();
+          }
+        );
         return;
       }
     } else if (activeChannel === "whatsapp") {
       if (!leadPhone && !senderPhone) {
         showWarning(
-          "This lead has no phone number, and your WhatsApp sender number is not configured in Settings.",
+          "No lead phone or WhatsApp sender configured.",
           "Configure WhatsApp",
           openWhatsAppSettings
         );
         return;
       }
       if (!leadPhone) {
-        showWarning("This lead does not have a phone number yet, so WhatsApp cannot be opened.");
+        showWarning("No phone number on this lead for WhatsApp.");
         return;
       }
       if (!senderPhone) {
         showWarning(
-          "Your WhatsApp sender phone number is not configured in Settings yet.",
+          "WhatsApp sender number is not configured.",
           "Configure WhatsApp",
           openWhatsAppSettings
         );
@@ -1892,12 +1965,12 @@ const bootLeads = () => {
       }
     } else if (activeChannel === "sms") {
       if (!leadPhone) {
-        showWarning("This lead does not have a phone number yet, so SMS cannot be launched.");
+        showWarning("No phone number on this lead for SMS.");
         return;
       }
       if (!senderPhone) {
         showWarning(
-          "No sender phone number is configured in Settings. Sending will open your device's default Messages app.",
+          "No sender number. Opens your default Messages app.",
           "Configure Phone",
           openWhatsAppSettings
         );
@@ -1908,6 +1981,25 @@ const bootLeads = () => {
     pendingWarningAction = null;
     box.hidden = true;
   }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    if (!drawerBackdrop?.classList.contains("is-open")) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement ||
+      active instanceof HTMLSelectElement ||
+      (active instanceof HTMLElement && active.isContentEditable)
+    ) {
+      return;
+    }
+    e.preventDefault();
+    if (typeof stepDrawerLead === "function") {
+      stepDrawerLead(e.key === "ArrowLeft" ? -1 : 1);
+    }
+  });
 
   document.getElementById("outreach-config-warning-action")?.addEventListener("click", () => {
     if (typeof pendingWarningAction === "function") pendingWarningAction();
@@ -2358,6 +2450,24 @@ const bootLeads = () => {
     document.getElementById("meter-reach-val").textContent = `${lead.fitBreakdown.reachability}%`;
 
     document.getElementById("drawer-source-line").textContent = lead.source;
+    const emailOriginEl = document.getElementById("drawer-email-origin-line");
+    if (emailOriginEl) {
+      const note = String(lead.webSignalNote || "");
+      const em = String(lead.email || "").trim();
+      if (!em || !em.includes("@")) {
+        emailOriginEl.textContent = "No email found yet";
+      } else if (/inferred from domain pattern/i.test(note)) {
+        emailOriginEl.textContent = "Domain pattern (inferred)";
+      } else if (isGenericEmail(em)) {
+        emailOriginEl.textContent = "Generic company inbox";
+      } else if (lead.emailStatus === "verified") {
+        emailOriginEl.textContent = "Personal email on site";
+      } else if (lead.emailStatus === "inferred") {
+        emailOriginEl.textContent = "Inferred (unverified)";
+      } else {
+        emailOriginEl.textContent = "Pending verification";
+      }
+    }
     const lastContactEl = document.getElementById("drawer-last-contacted-line");
     if (lastContactEl) {
       lastContactEl.textContent = lead.lastContactedAt
@@ -3079,6 +3189,8 @@ const bootLeads = () => {
   document.getElementById("clear-all-filters-btn")?.addEventListener("click", () => {
     activeStatCardFilter = null;
     clearEmailStatFilter({ notify: false });
+    showDuplicatesOnly = false;
+    refreshDuplicatesState();
     if (searchInput instanceof HTMLInputElement) searchInput.value = "";
     ["filter-min-fit", "filter-source", "filter-email-status", "filter-pipeline-status", "filter-sync-status", "filter-list-id", "filter-reachability", "filter-company-size"].forEach((id) => {
       const el = document.getElementById(id);
@@ -3930,17 +4042,43 @@ const bootLeads = () => {
     fitWeightReachability: 25,
   };
 
-  function renderNoiseDomainsList(domains) {
-    if (!engineNoiseListEl) return;
-    const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-    engineNoiseListEl.innerHTML = (domains || [])
+  const engineTargetRolesListEl = document.getElementById("engine-target-roles-list");
+  const engineTargetRoleInputEl = document.getElementById("eng-add-target-role-input");
+  const engineTargetRolesCountEl = document.getElementById("eng-target-roles-count");
+  const engineNoiseDomainsCountEl = document.getElementById("eng-noise-domains-count");
+
+  function escapeChipHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  }
+
+  function renderEngineChipList(listEl, items, attrName, countEl, unitLabel) {
+    if (!listEl) return;
+    const clean = Array.from(new Set((items || []).filter(Boolean)));
+    listEl.innerHTML = clean
       .map(
-        (d) => `<div class="engine-noise-item" data-noise-domain="${esc(d)}">
-          <span>${esc(d)}</span>
-          <button type="button" class="engine-noise-remove" aria-label="Remove ${esc(d)}" title="Remove ${esc(d)}">×</button>
+        (val) => `<div class="engine-noise-item" ${attrName}="${escapeChipHtml(val)}">
+          <span>${escapeChipHtml(val)}</span>
+          <button type="button" class="engine-noise-remove" aria-label="Remove ${escapeChipHtml(val)}" title="Remove ${escapeChipHtml(val)}">×</button>
         </div>`
       )
       .join("");
+    if (countEl) {
+      countEl.textContent = `${clean.length} ${unitLabel}`;
+    }
+  }
+
+  function syncEngineChipCount(listEl, attrName, countEl, unitLabel) {
+    if (!listEl || !countEl) return;
+    const n = listEl.querySelectorAll(`[${attrName}]`).length;
+    countEl.textContent = `${n} ${unitLabel}`;
+  }
+
+  function renderTargetRolesList(roles) {
+    renderEngineChipList(engineTargetRolesListEl, roles, "data-target-role", engineTargetRolesCountEl, "active");
+  }
+
+  function renderNoiseDomainsList(domains) {
+    renderEngineChipList(engineNoiseListEl, domains, "data-noise-domain", engineNoiseDomainsCountEl, "blocked");
   }
 
   function updateEngineWeightsSum() {
@@ -3967,7 +4105,15 @@ const bootLeads = () => {
     setVal("eng-crawl-paths", Array.isArray(e.crawlPaths) ? e.crawlPaths.join(", ") : "/about, /team, /contact");
     syncCustomDropdownValue("eng-remotive", e.enableRemotive ? "true" : "false");
     syncCustomDropdownValue("eng-arbeitnow", e.enableArbeitnow ? "true" : "false");
-    setVal("eng-remotive-cat", e.remotiveCategory || "design");
+    const remCats = Array.isArray(e.remotiveCategories) && e.remotiveCategories.length > 0
+      ? e.remotiveCategories.join(", ")
+      : e.remotiveCategory || DEFAULT_REMOTIVE_CATEGORIES.join(", ");
+    setVal("eng-remotive-cat", remCats);
+    renderTargetRolesList(
+      Array.isArray(e.targetRoleKeywords) && e.targetRoleKeywords.length > 0
+        ? e.targetRoleKeywords
+        : DEFAULT_TARGET_ROLE_KEYWORDS
+    );
     syncCustomDropdownValue("eng-serper", e.enableSerperDorks ? "true" : "false");
     syncCustomDropdownValue("eng-hn", e.enableHnFallback ? "true" : "false");
     setVal("eng-w-company", e.fitWeightCompany);
@@ -3984,6 +4130,15 @@ const bootLeads = () => {
       .split(",")
       .map((p) => p.trim())
       .filter(Boolean);
+    const remotiveCategories = String(document.getElementById("eng-remotive-cat")?.value || "")
+      .split(",")
+      .map((c) => c.trim().toLowerCase())
+      .filter(Boolean);
+    const targetRoleKeywords = Array.from(
+      engineTargetRolesListEl?.querySelectorAll("[data-target-role]") || []
+    )
+      .map((el) => (el.getAttribute("data-target-role") || "").trim().toLowerCase())
+      .filter(Boolean);
     return {
       blockedNoiseDomains: domains,
       humanDelayMinMs: Number(document.getElementById("eng-human-min")?.value || 800),
@@ -3991,11 +4146,13 @@ const bootLeads = () => {
       safeDelayMinMs: Number(document.getElementById("eng-safe-min")?.value || 1800),
       safeDelayMaxMs: Number(document.getElementById("eng-safe-max")?.value || 3200),
       crawlTimeoutMs: Number(document.getElementById("eng-crawl-timeout")?.value || 3500),
+      remotiveCategory: remotiveCategories[0] || "design",
+      remotiveCategories: remotiveCategories.length ? remotiveCategories : ["design", "marketing", "product"],
+      targetRoleKeywords,
       enableDnsMxCheck: document.getElementById("eng-dns-mx")?.value !== "false",
       crawlPaths: paths.length > 0 ? paths : ["/about", "/team", "/contact"],
       enableRemotive: document.getElementById("eng-remotive")?.value !== "false",
       enableArbeitnow: document.getElementById("eng-arbeitnow")?.value !== "false",
-      remotiveCategory: document.getElementById("eng-remotive-cat")?.value?.trim() || "design",
       enableSerperDorks: document.getElementById("eng-serper")?.value !== "false",
       enableHnFallback: document.getElementById("eng-hn")?.value !== "false",
       fitWeightCompany: Number(document.getElementById("eng-w-company")?.value ?? 35),
@@ -4021,26 +4178,111 @@ const bootLeads = () => {
     if (!(target instanceof Element)) return;
     if (target.closest(".engine-noise-remove")) {
       target.closest(".engine-noise-item")?.remove();
+      syncEngineChipCount(engineNoiseListEl, "data-noise-domain", engineNoiseDomainsCountEl, "blocked");
     }
   });
 
   function addNoiseDomainFromInput() {
     if (!(engineNoiseInputEl instanceof HTMLInputElement) || !engineNoiseListEl) return;
-    const clean = engineNoiseInputEl.value
-      .trim()
-      .toLowerCase()
-      .replace(/^https?:\/\//, "")
-      .replace(/^www\./, "")
-      .split("/")[0];
-    if (!clean || !clean.includes(".")) return;
+    const rawParts = engineNoiseInputEl.value
+      .split(/[,\n;]+/)
+      .map((p) =>
+        p
+          .trim()
+          .toLowerCase()
+          .replace(/^https?:\/\//, "")
+          .replace(/^www\./, "")
+          .split("/")[0]
+      )
+      .filter((d) => d && d.includes("."));
+    if (!rawParts.length) return;
     const existing = Array.from(engineNoiseListEl.querySelectorAll("[data-noise-domain]")).map((el) =>
       el.getAttribute("data-noise-domain")
     );
-    if (!existing.includes(clean)) {
-      renderNoiseDomainsList([clean, ...existing]);
-    }
+    const merged = [...rawParts.filter((d) => !existing.includes(d)), ...existing];
+    renderNoiseDomainsList(Array.from(new Set(merged)));
     engineNoiseInputEl.value = "";
   }
+
+  engineTargetRolesListEl?.addEventListener("click", (e) => {
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest(".engine-noise-remove")) {
+      target.closest(".engine-noise-item")?.remove();
+      syncEngineChipCount(engineTargetRolesListEl, "data-target-role", engineTargetRolesCountEl, "active");
+    }
+  });
+
+  function addTargetRoleFromInput() {
+    if (!(engineTargetRoleInputEl instanceof HTMLInputElement) || !engineTargetRolesListEl) return;
+    const rawParts = engineTargetRoleInputEl.value
+      .split(/[,\n;]+/)
+      .map((p) => p.trim().toLowerCase())
+      .filter(Boolean);
+    if (!rawParts.length) return;
+    const existing = Array.from(engineTargetRolesListEl.querySelectorAll("[data-target-role]")).map((el) =>
+      el.getAttribute("data-target-role")
+    );
+    const merged = [...rawParts.filter((r) => !existing.includes(r)), ...existing];
+    renderTargetRolesList(Array.from(new Set(merged)));
+    engineTargetRoleInputEl.value = "";
+  }
+
+  document.getElementById("eng-add-target-role-btn")?.addEventListener("click", addTargetRoleFromInput);
+  engineTargetRoleInputEl?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addTargetRoleFromInput();
+    }
+  });
+
+  document.getElementById("reclassify-legacy-emails-btn")?.addEventListener("click", async () => {
+    const btn = document.getElementById("reclassify-legacy-emails-btn");
+    const note = document.getElementById("reclassify-legacy-emails-note");
+    if (btn instanceof HTMLButtonElement) btn.disabled = true;
+    if (note) note.textContent = "Checking leads...";
+    try {
+      const res = await fetch("/api/leads/manage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reclassify-emails" }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.ok) {
+        if (note) {
+          note.textContent = `Updated ${data.downgradedToInferred} of ${data.scanned} leads.`;
+        }
+        if (Array.isArray(data.updatedIds) && data.updatedIds.length > 0) {
+          const idSet = new Set(data.updatedIds);
+          leadsData.forEach((l) => {
+            if (idSet.has(l.id)) l.emailStatus = "inferred";
+          });
+          document.querySelectorAll("#people-tbody .leads-row").forEach((row) => {
+            if (idSet.has(row.getAttribute("data-lead-id") || "")) {
+              row.setAttribute("data-email-status", "inferred");
+              const dot = row.querySelector(".email-dot");
+              if (dot) {
+                dot.className = "email-dot email-dot--role";
+              }
+              const trig = row.querySelector(".email-dot-trigger");
+              if (trig) {
+                const msg = "Generic company inbox (higher bounce / lower reply rate)";
+                trig.setAttribute("data-dot-tooltip", msg);
+                trig.setAttribute("aria-label", msg);
+              }
+            }
+          });
+          applyFilters(false);
+        }
+      } else if (note) {
+        note.textContent = data?.error || "Could not reclassify emails.";
+      }
+    } catch {
+      if (note) note.textContent = "Network error while reclassifying emails.";
+    } finally {
+      if (btn instanceof HTMLButtonElement) btn.disabled = false;
+    }
+  });
 
   document.getElementById("eng-add-noise-domain-btn")?.addEventListener("click", addNoiseDomainFromInput);
   engineNoiseInputEl?.addEventListener("keydown", (e) => {

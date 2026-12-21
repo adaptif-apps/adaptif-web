@@ -5,6 +5,7 @@ import {
   getScrapeSettings,
   updateLeadConfirmedInfo,
 } from "../../../lib/leadsDb";
+import { reclassifyLegacyGenericEmails } from "../../../lib/scraper/reclassifyEmails";
 
 export const prerender = false;
 
@@ -12,6 +13,14 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const body = await request.json();
     const action = String(body?.action || "").trim();
+
+    if (action === "reclassify-emails") {
+      const summary = await reclassifyLegacyGenericEmails();
+      return new Response(JSON.stringify({ ok: true, ...summary }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
 
     if (action === "delete") {
       const rawIds = Array.isArray(body?.leadIds)

@@ -7,6 +7,10 @@ import {
   type LeadOutreachStatus,
   type LeadSource,
 } from "../data/leadsSample";
+import {
+  DEFAULT_REMOTIVE_CATEGORIES,
+  DEFAULT_TARGET_ROLE_KEYWORDS,
+} from "./scraper/engineDefaults";
 
 export interface KlaviyoSyncSettings {
   autoSyncEnabled: boolean;
@@ -46,6 +50,8 @@ export interface ScrapeEngineConfig {
   enableRemotive: boolean;
   enableArbeitnow: boolean;
   remotiveCategory: string;
+  remotiveCategories: string[];
+  targetRoleKeywords: string[];
   enableSerperDorks: boolean;
   enableHnFallback: boolean;
   crawlPaths: string[];
@@ -89,6 +95,8 @@ export const DEFAULT_ENGINE_CONFIG: ScrapeEngineConfig = {
   enableRemotive: true,
   enableArbeitnow: true,
   remotiveCategory: "design",
+  remotiveCategories: [...DEFAULT_REMOTIVE_CATEGORIES],
+  targetRoleKeywords: [...DEFAULT_TARGET_ROLE_KEYWORDS],
   enableSerperDorks: true,
   enableHnFallback: true,
   crawlPaths: ["/about", "/team", "/contact"],

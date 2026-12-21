@@ -1778,16 +1778,41 @@ body.tg-lb-active .adaptif-tool-topbar {
   position: relative;
 }
 
+/* Global circular glass button modifier for modal close & icon actions */
+.cms-btn-circle {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* Global Frosted Clear Glass Dropdown Tokens (Opción A — Concentric Pill Geometry) */
+:root {
+  --dd-glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
+  --dd-glass-blur: blur(20px) saturate(160%);
+  --dd-glass-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.38),
+    0 3px 8px rgba(0, 0, 0, 0.22),
+    inset 0 0 6px rgba(255, 255, 255, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  --dd-glass-radius: 23px;
+  --dd-glass-pad: 6px;
+  --dd-opt-radius: 999px;
+}
+
 .cms-dropdown-menu {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
   min-width: 190px;
-  padding: 6px;
-  border-radius: 12px;
-  background: rgba(10, 16, 28, 0.98);
-  border: 1px solid rgba(16, 179, 240, 0.22);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  padding: var(--dd-glass-pad);
+  border-radius: var(--dd-glass-radius);
+  background: var(--dd-glass-bg);
+  backdrop-filter: var(--dd-glass-blur);
+  -webkit-backdrop-filter: var(--dd-glass-blur);
+  border: none;
+  box-shadow: var(--dd-glass-shadow);
   z-index: 50;
 }
 
@@ -1799,18 +1824,35 @@ body.tg-lb-active .adaptif-tool-topbar {
   display: block;
   width: 100%;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--dd-opt-radius);
   color: #e2e8f0;
   font-size: 12.5px;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
-  transition: background 160ms ease, color 160ms ease;
+  transition:
+    background 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.cms-dropdown-item:hover {
-  background: rgba(16, 179, 240, 0.14);
-  color: #7dd3fc;
+.cms-dropdown-item:hover,
+.cms-dropdown-item:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  outline: none;
+}
+
+.cms-dropdown-item.is-selected,
+.cms-dropdown-item.is-active {
+  background: linear-gradient(
+    96.37deg,
+    var(--field-glow-focus-bg-start) 0%,
+    var(--field-glow-focus-bg-end) 100.46%
+  );
+  box-shadow: inset 0 0 6px var(--field-glow-focus-inset);
+  color: #fff;
+  font-weight: 500;
 }
 
 
@@ -2373,6 +2415,22 @@ body.tg-lb-active .adaptif-tool-topbar {
   padding: 12px 16px;
   color: var(--color-text-primary);
   vertical-align: middle;
+}
+
+/* Global centered checkbox column (prevents th/td padding drift across all tables) */
+.adaptif-table thead th.col-check,
+.adaptif-table tbody td.col-check {
+  width: 42px;
+  padding-left: 0;
+  padding-right: 0;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.adaptif-table th.col-check input[type="checkbox"],
+.adaptif-table td.col-check input[type="checkbox"] {
+  display: block;
+  margin: 0 auto;
 }
 
 .adaptif-dropzone {
@@ -7577,7 +7635,7 @@ textarea,
   caret-color: var(--field-glow-cyan);
 }
 
-html.has-custom-caret input:focus,
+html.has-custom-caret input:not([type="number"]):not([type="date"]):not([type="time"]):not([type="datetime-local"]):focus,
 html.has-custom-caret textarea:focus,
 html.has-custom-caret [contenteditable="true"]:focus {
   caret-color: transparent !important;

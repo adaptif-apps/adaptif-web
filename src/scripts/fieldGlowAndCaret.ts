@@ -224,6 +224,7 @@ export function initFieldGlowAndCaret(): void {
     "wordSpacing",
     "textTransform",
     "textIndent",
+    "textAlign",
     "lineHeight",
     "paddingTop",
     "paddingRight",
@@ -272,6 +273,15 @@ export function initFieldGlowAndCaret(): void {
     if (!rect.width || !rect.height) return null;
 
     const cs = getComputedStyle(el);
+    if (
+      rect.width < 12 ||
+      rect.height < 12 ||
+      cs.visibility === "hidden" ||
+      cs.opacity === "0" ||
+      cs.pointerEvents === "none"
+    ) {
+      return null;
+    }
     const isSingle = el instanceof HTMLInputElement;
     const fontSize = parseFloat(cs.fontSize) || 14;
     const caretH = Math.round(Math.min(rect.height - 8, Math.max(fontSize * 1.18, 14)));
@@ -291,7 +301,10 @@ export function initFieldGlowAndCaret(): void {
     const mRect = mirror.getBoundingClientRect();
     const mkRect = marker.getBoundingClientRect();
 
-    const rawX = rect.left + (mkRect.left - mRect.left) - el.scrollLeft;
+    let rawX = rect.left + (mkRect.left - mRect.left) - el.scrollLeft;
+    if (isSingle && !el.value && cs.textAlign === "center") {
+      rawX = rect.left + rect.width / 2;
+    }
     const padLeft = parseFloat(cs.paddingLeft) || 0;
     const padRight = parseFloat(cs.paddingRight) || 0;
     const minX = rect.left + padLeft - 1;
@@ -319,6 +332,15 @@ export function initFieldGlowAndCaret(): void {
     const hostRect = el.getBoundingClientRect();
     if (!hostRect.width || !hostRect.height) return null;
     const cs = getComputedStyle(el);
+    if (
+      hostRect.width < 12 ||
+      hostRect.height < 12 ||
+      cs.visibility === "hidden" ||
+      cs.opacity === "0" ||
+      cs.pointerEvents === "none"
+    ) {
+      return null;
+    }
     const fontSize = parseFloat(cs.fontSize) || 14;
     const defaultH = Math.round(Math.max(fontSize * 1.18, 14));
 
@@ -363,7 +385,50 @@ export function initFieldGlowAndCaret(): void {
     });
   };
 
-  document.addEventListener("focusin", () => updateCaret(true), true);
+  let trackUntil = 0;
+  let trackRaf = 0;
+  const trackCaretDuringTransition = (ms = 320): void => {
+    trackUntil = Math.max(trackUntil, performance.now() + ms);
+    if (trackRaf) return;
+    const step = () => {
+      trackRaf = 0;
+      const active = document.activeElement;
+      if (!isCaretField(active)) {
+        hideCaret();
+        return;
+      }
+      updateCaret(false);
+      if (performance.now() < trackUntil) {
+        trackRaf = requestAnimationFrame(step);
+      }
+    };
+    trackRaf = requestAnimationFrame(step);
+  };
+
+  document.addEventListener("focusin", () => {
+    updateCaret(true);
+    trackCaretDuringTransition(340);
+  }, true);
+  document.addEventListener(
+    "transitionrun",
+    (e) => {
+      const active = document.activeElement;
+      if (isCaretField(active) && e.target instanceof Node && (e.target === active || e.target.contains(active))) {
+        trackCaretDuringTransition(340);
+      }
+    },
+    true
+  );
+  document.addEventListener(
+    "transitionend",
+    (e) => {
+      const active = document.activeElement;
+      if (isCaretField(active) && e.target instanceof Node && (e.target === active || e.target.contains(active))) {
+        updateCaret(false);
+      }
+    },
+    true
+  );
   document.addEventListener(
     "focusout",
     () => {

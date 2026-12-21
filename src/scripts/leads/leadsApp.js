@@ -487,8 +487,6 @@ const bootLeads = () => {
     });
 
     const clearBtn = document.getElementById("clear-all-filters-btn");
-    const delListBtn = document.getElementById("delete-active-list-btn");
-    if (delListBtn) delListBtn.hidden = activeListId === "all";
     if (clearBtn) {
       const anyActive =
         Boolean(q) ||
@@ -3242,8 +3240,29 @@ const bootLeads = () => {
     if (activeListId === "all") return;
     const selectedIds = rowCheckboxes.filter((cb) => cb.checked).map((cb) => cb.value).filter(Boolean);
     if (!selectedIds.length) return;
+
+    const prevLists = Array.isArray(window.__leadLists)
+      ? window.__leadLists.map((l) => ({ ...l, leadIds: [...(l.leadIds || [])] }))
+      : [];
+    const removeSet = new Set(selectedIds.map(String));
+
+    // Optimistic 0ms UI update
+    window.__leadLists = prevLists.map((l) =>
+      l.id === activeListId
+        ? { ...l, leadIds: (l.leadIds || []).filter((id) => !removeSet.has(String(id))) }
+        : l
+    );
+    window.__refreshListsPanel?.();
+    rowCheckboxes.forEach((cb) => { cb.checked = false; });
+    if (typeof syncBulkSelectionUI === "function") syncBulkSelectionUI();
+    if (typeof applyFilters === "function") applyFilters();
+    if (typeof showToast === "function") {
+      showToast(`Removed ${selectedIds.length} lead${selectedIds.length === 1 ? "" : "s"} from list`);
+    }
+
     try {
       let lastLists = null;
+      let anyFailed = false;
       for (const leadId of selectedIds) {
         const res = await fetch("/api/leads/lists", {
           method: "POST",
@@ -3253,19 +3272,25 @@ const bootLeads = () => {
         const data = await res.json();
         if (res.ok && data?.ok && Array.isArray(data.lists)) {
           lastLists = data.lists;
+        } else {
+          anyFailed = true;
         }
       }
-      if (lastLists) {
+      if (anyFailed) {
+        window.__leadLists = prevLists;
+        window.__refreshListsPanel?.();
+        if (typeof applyFilters === "function") applyFilters();
+        if (typeof showToast === "function") showToast("Could not remove some leads from list.");
+      } else if (lastLists) {
         window.__leadLists = lastLists;
         window.__refreshListsPanel?.();
       }
-      rowCheckboxes.forEach((cb) => { cb.checked = false; });
-      if (typeof syncBulkSelectionUI === "function") syncBulkSelectionUI();
+    } catch {
+      window.__leadLists = prevLists;
+      window.__refreshListsPanel?.();
       if (typeof applyFilters === "function") applyFilters();
-      if (typeof showToast === "function") {
-        showToast(`Removed ${selectedIds.length} lead${selectedIds.length === 1 ? "" : "s"} from list`);
-      }
-    } catch {}
+      if (typeof showToast === "function") showToast("Network error while removing leads from list.");
+    }
   });
 
   document.getElementById("bulk-add-list-btn")?.addEventListener("click", () => {

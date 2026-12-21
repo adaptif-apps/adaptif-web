@@ -100,34 +100,6 @@ export function initLeadListsController(
     }
   }
 
-  document.getElementById("delete-active-list-btn")?.addEventListener("click", () => {
-    const activeListId = (document.getElementById("filter-list-id") as HTMLInputElement | null)?.value || "all";
-    if (activeListId === "all") return;
-    const activeListObj = getLists().find((l) => l.id === activeListId);
-    config.openDeleteConfirm({
-      title: "Delete Database List?",
-      description: `Are you sure you want to delete the list "${activeListObj?.name || "this list"}"? The leads inside will stay in your database, only the list grouping will be removed.`,
-      onConfirm: async () => {
-        const res = await fetch("/api/leads/lists", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "delete", listId: activeListId }),
-        });
-        const data = await res.json();
-        if (res.ok && data?.ok) {
-          setLists(data.lists || []);
-          const listInput = document.getElementById("filter-list-id");
-          if (listInput instanceof HTMLInputElement) listInput.value = "all";
-          const listLbl = document.getElementById("smart-list-label");
-          if (listLbl) listLbl.textContent = "List: All Leads";
-          config.onSaveFilters?.();
-          refresh();
-          config.onListDeleted();
-        }
-      },
-    });
-  });
-
   confirmAddToListBtn?.addEventListener("click", async () => {
     const existingId = addToListSelect instanceof HTMLInputElement ? addToListSelect.value : "";
     const newName = newListNameInput instanceof HTMLInputElement ? newListNameInput.value.trim() : "";

@@ -3,11 +3,15 @@
  * Handles open/close + edge drag, live sync with #smart-list-menu,
  * inline create/rename, 2-click delete, and drag-and-drop lead assignment.
  */
-export interface LeadListRecord {
-  id: string;
-  name: string;
-  leadIds?: string[];
-}
+import {
+  addLeadsToListOptimistic,
+  createListOptimistic,
+  deleteListOptimistic,
+  renameListOptimistic,
+  type LeadListRecord,
+} from "./listsStore";
+
+export type { LeadListRecord };
 
 export function initListsPanel(initialLeadLists: LeadListRecord[] = []): void {
   const w = window as unknown as Record<string, any>;
@@ -148,20 +152,71 @@ export function initListsPanel(initialLeadLists: LeadListRecord[] = []): void {
             }
           };
 
+          let lastEnteringId: string | null = null;
+          let undoTimer: number | null = null;
+          let undoToastEl: HTMLElement | null = null;
+
+          const getActiveListId = () =>
+            (document.getElementById("filter-list-id") as HTMLInputElement | null)?.value || "all";
+
+          const showUndoDeleteToast = (deleted: LeadListRecord, wasActive: boolean) => {
+            if (!undoToastEl) {
+              undoToastEl = document.createElement("div");
+              undoToastEl.className = "leads-undo-toast";
+              undoToastEl.setAttribute("role", "status");
+              undoToastEl.setAttribute("aria-live", "polite");
+              document.body.appendChild(undoToastEl);
+            }
+            if (undoTimer) window.clearTimeout(undoTimer);
+            undoToastEl.innerHTML = "";
+
+            const msg = document.createElement("span");
+            msg.textContent = `Deleted "${deleted.name}"`;
+            const undoBtn = document.createElement("button");
+            undoBtn.type = "button";
+            undoBtn.className = "leads-undo-toast-btn";
+            undoBtn.textContent = "Undo";
+            undoBtn.addEventListener("click", async () => {
+              if (undoTimer) window.clearTimeout(undoTimer);
+              undoToastEl?.classList.remove("is-open");
+              const restored = await createListOptimistic(
+                deleted.name,
+                Array.isArray(deleted.leadIds) ? deleted.leadIds : [],
+                storeHooks
+              );
+              if (restored.ok) {
+                lastEnteringId = restored.createdId || restored.tempId;
+                if (!wasActive) {
+                  // Keep user's previous filter if they weren't viewing the deleted list
+                }
+              }
+            });
+
+            undoToastEl.append(msg, undoBtn);
+            requestAnimationFrame(() => undoToastEl?.classList.add("is-open"));
+            undoTimer = window.setTimeout(() => {
+              undoToastEl?.classList.remove("is-open");
+            }, 5200);
+          };
+
           const refreshListsPanel = () => {
             const lists = Array.isArray(w.__leadLists) ? w.__leadLists : (initialLeadLists || []);
             const totalLeads = document.querySelectorAll("#people-tbody .leads-row").length;
             bodyEl.innerHTML = "";
             bodyEl.appendChild(buildListButton("all", "All Leads", totalLeads, false));
-            lists.forEach((lst) => {
-              bodyEl.appendChild(buildListButton(lst.id, lst.name, (lst.leadIds || []).length, true));
+            lists.forEach((lst: LeadListRecord) => {
+              const btn = buildListButton(lst.id, lst.name, (lst.leadIds || []).length, true);
+              if (lastEnteringId && (lst.id === lastEnteringId || (lastEnteringId === "pending" && lst.id.startsWith("temp-")))) {
+                btn.classList.add("is-entering");
+              }
+              bodyEl.appendChild(btn);
             });
+            lastEnteringId = null;
             syncSmartDropdownOptions(lists);
             syncActivePanelList();
             const rmBtn = document.getElementById("bulk-remove-list-btn");
             if (rmBtn) {
-              const activeId = document.getElementById("filter-list-id")?.value || "all";
-              rmBtn.hidden = activeId === "all";
+              rmBtn.hidden = getActiveListId() === "all";
             }
           };
           w.__refreshListsPanel = refreshListsPanel;
@@ -187,7 +242,7 @@ export function initListsPanel(initialLeadLists: LeadListRecord[] = []): void {
             input.select();
 
             let done = false;
-            const finish = async (save) => {
+            const finish = async (save: boolean) => {
               if (done) return;
               done = true;
               const nextName = input.value.trim();
@@ -195,19 +250,7 @@ export function initListsPanel(initialLeadLists: LeadListRecord[] = []): void {
                 refreshListsPanel();
                 return;
               }
-              input.disabled = true;
-              try {
-                const res = await fetch("/api/leads/lists", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ action: "rename", listId, name: nextName }),
-                });
-                const data = await res.json();
-                if (res.ok && data?.ok && Array.isArray(data.lists)) {
-                  w.__leadLists = data.lists;
-                }
-              } catch {}
-              refreshListsPanel();
+              await renameListOptimistic(listId, nextName, storeHooks);
             };
 
             input.addEventListener("keydown", (e) => {
@@ -223,30 +266,24 @@ export function initListsPanel(initialLeadLists: LeadListRecord[] = []): void {
           };
 
           const executeDeleteList = async (listId: string, btnEl: HTMLElement) => {
-            btnEl.classList.add("is-deleting");
-            try {
-              const res = await fetch("/api/leads/lists", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action: "delete", listId }),
-              });
-              const data = await res.json();
-              if (res.ok && data?.ok && Array.isArray(data.lists)) {
-                w.__leadLists = data.lists;
-                const activeId = (document.getElementById("filter-list-id") as HTMLInputElement | null)?.value || "all";
-                refreshListsPanel();
-                if (activeId === listId) {
-                  selectPanelList("all");
-                }
-                w.showToast?.("List deleted");
-              } else {
-                btnEl.classList.remove("is-deleting");
-                w.showToast?.(data?.error || "Could not delete list.");
+            const lists: LeadListRecord[] = Array.isArray(w.__leadLists) ? w.__leadLists : [];
+            const target = lists.find((l) => l.id === listId);
+            const wasActive = getActiveListId() === listId;
+            const snapshot = target
+              ? { ...target, leadIds: Array.isArray(target.leadIds) ? [...target.leadIds] : [] }
+              : null;
+
+            btnEl.classList.add("is-leaving");
+            window.setTimeout(async () => {
+              if (snapshot) {
+                showUndoDeleteToast(snapshot, wasActive);
               }
-            } catch {
-              btnEl.classList.remove("is-deleting");
-              w.showToast?.("Network error while deleting list.");
-            }
+              const result = await deleteListOptimistic(listId, storeHooks);
+              if (!result.ok) {
+                if (undoTimer) window.clearTimeout(undoTimer);
+                undoToastEl?.classList.remove("is-open");
+              }
+            }, 150);
           };
 
           const handleDeleteList = async (listId: string, btnEl: HTMLElement) => {
@@ -328,22 +365,7 @@ export function initListsPanel(initialLeadLists: LeadListRecord[] = []): void {
               leadIds = JSON.parse(raw);
             } catch {}
             if (!Array.isArray(leadIds) || !leadIds.length) return;
-            try {
-              const res = await fetch("/api/leads/lists", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action: "add-leads", listId, leadIds }),
-              });
-              const data = await res.json();
-              if (res.ok && data?.ok && Array.isArray(data.lists)) {
-                w.__leadLists = data.lists;
-                refreshListsPanel();
-                const name = data.list?.name || "list";
-                if (typeof w.showToast === "function") {
-                  w.showToast?.(`Added ${leadIds.length} lead${leadIds.length === 1 ? "" : "s"} to ${name}`);
-                }
-              }
-            } catch {}
+            await addLeadsToListOptimistic(listId, leadIds, storeHooks);
           });
 
           const selectPanelList = (listId) => {
@@ -358,6 +380,13 @@ export function initListsPanel(initialLeadLists: LeadListRecord[] = []): void {
               }
             }
             syncActivePanelList();
+          };
+
+          const storeHooks = {
+            onChange: refreshListsPanel,
+            onSelect: selectPanelList,
+            getActiveId: getActiveListId,
+            onToast: (msg: string) => w.showToast?.(msg),
           };
 
           const startInlineListCreation = () => {
@@ -401,28 +430,9 @@ export function initListsPanel(initialLeadLists: LeadListRecord[] = []): void {
                 return;
               }
               committed = true;
-              input.disabled = true;
-              try {
-                const res = await fetch("/api/leads/lists", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ action: "create", name, description: "", leadIds: [] }),
-                });
-                const data = await res.json();
-                if (res.ok && data?.ok && data?.list) {
-                  const created = data.list;
-                  if (Array.isArray(data.lists)) {
-                    w.__leadLists = data.lists;
-                  } else if (Array.isArray(w.__leadLists)) {
-                    w.__leadLists.push(created);
-                  }
-                  row.remove();
-                  refreshListsPanel();
-                  selectPanelList(created.id);
-                  return;
-                }
-              } catch {}
               row.remove();
+              lastEnteringId = "pending";
+              await createListOptimistic(name, [], storeHooks);
             };
 
             input.addEventListener("keydown", (e) => {

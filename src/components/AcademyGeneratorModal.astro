@@ -125,20 +125,34 @@ const { initialSettings } = Astro.props;
 
     <footer class="gen-modal-foot">
       <label class="gen-target-toggle" id="gen-target-wrap" hidden>
-        <input type="checkbox" id="gen-enrich-selected" checked />
+        <input type="checkbox" id="gen-enrich-selected" class="gen-custom-check" checked />
+        <span class="gen-check-box" aria-hidden="true">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+        </span>
         <span>Complement &amp; update: <strong id="gen-target-title"></strong></span>
       </label>
-      <button type="button" class="gen-btn-cyan" id="btn-run-generate">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 3l1.9 5.8L20 10.7l-5.2 3.3L16.5 20 12 16.6 7.5 20l1.7-6-5.2-3.3 6.1-1.9L12 3z" />
-        </svg>
-        <span>Generate</span>
-      </button>
+      <div class="gen-foot-actions">
+        <div class="adaptif-segmented" role="group" aria-label="Output language">
+          <button type="button" class="adaptif-segmented-btn is-active" data-gen-lang="en">EN</button>
+          <button type="button" class="adaptif-segmented-btn" data-gen-lang="es">ES</button>
+        </div>
+        <button type="button" class="gen-btn-cyan" id="btn-run-generate">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l1.9 5.8L20 10.7l-5.2 3.3L16.5 20 12 16.6 7.5 20l1.7-6-5.2-3.3 6.1-1.9L12 3z" />
+          </svg>
+          <span>Generate</span>
+        </button>
+      </div>
     </footer>
   </div>
 </section>
 
 <script>
+  import { escapeHtml, parseUploadedFiles } from "../scripts/academy/fileParser";
+  import { initInlineTrendFinder, initInterfaceCapture } from "../scripts/academy/trendAndCapture";
+
   (() => {
     const genCard = document.getElementById("acd-gen-card");
     const runBtn = document.getElementById("btn-run-generate") as HTMLButtonElement | null;
@@ -189,8 +203,18 @@ const { initialSettings } = Astro.props;
     const chipsEl = document.getElementById("gen-file-chips");
 
     let currentKind: "course" | "guide" = "course";
+    let outputLanguage: "en" | "es" = "en";
     let attachedFiles: { name: string; mimeType: string; textContent?: string; base64Data?: string }[] = [];
     let scrapedImageFiles: File[] = [];
+
+    document.querySelectorAll<HTMLButtonElement>("[data-gen-lang]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        outputLanguage = btn.dataset.genLang === "es" ? "es" : "en";
+        document.querySelectorAll<HTMLButtonElement>("[data-gen-lang]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+      });
+    });
 
     function setKind(kind: "course" | "guide") {
       currentKind = kind;
@@ -208,7 +232,7 @@ const { initialSettings } = Astro.props;
         .map(
           (f, i) => `
           <span class="gen-chip">
-            <span>${f.name}</span>
+            <span>${escapeHtml(f.name)}</span>
             <button type="button" data-remove-file="${i}" aria-label="Remove file">×</button>
           </span>
         `
@@ -224,161 +248,11 @@ const { initialSettings } = Astro.props;
       });
     }
 
-    async function compressImageToBase64(file: File): Promise<{ mimeType: string; base64Data: string }> {
-      const readRaw = () =>
-        new Promise<{ mimeType: string; base64Data: string }>((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const res = String(reader.result || "");
-            resolve({ mimeType: file.type || "image/jpeg", base64Data: res.split(",")[1] || "" });
-          };
-          reader.readAsDataURL(file);
-        });
-
-      // Keep small images untouched; resize/compress larger photos so JSON stays well under Vercel's 4.5 MB limit
-      if (file.size <= 900 * 1024) {
-        return readRaw();
-      }
-
-      return new Promise((resolve) => {
-        const url = URL.createObjectURL(file);
-        const img = new Image();
-        img.onload = () => {
-          URL.revokeObjectURL(url);
-          const maxDim = 1600;
-          const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-          const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
-          const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
-          const canvas = document.createElement("canvas");
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
-            readRaw().then(resolve);
-            return;
-          }
-          ctx.drawImage(img, 0, 0, w, h);
-          let dataUrl = canvas.toDataURL("image/jpeg", 0.82);
-          if (dataUrl.length > 1_600_000) {
-            dataUrl = canvas.toDataURL("image/jpeg", 0.7);
-          }
-          resolve({ mimeType: "image/jpeg", base64Data: dataUrl.split(",")[1] || "" });
-        };
-        img.onerror = () => {
-          URL.revokeObjectURL(url);
-          readRaw().then(resolve);
-        };
-        img.src = url;
-      });
-    }
-
-    function extractPdfJpegs(bytes: Uint8Array, baseName: string): File[] {
-      const found: File[] = [];
-      let i = 0;
-      while (i < bytes.length - 4 && found.length < 6) {
-        if (bytes[i] === 0xff && bytes[i + 1] === 0xd8 && bytes[i + 2] === 0xff) {
-          let j = i + 3;
-          while (j < bytes.length - 1) {
-            if (bytes[j] === 0xff && bytes[j + 1] === 0xd9) {
-              const slice = bytes.slice(i, j + 2);
-              if (slice.length > 4096) {
-                found.push(new File([slice], `${baseName}-img-${found.length + 1}.jpg`, { type: "image/jpeg" }));
-              }
-              i = j + 2;
-              break;
-            }
-            j++;
-          }
-          if (j >= bytes.length - 1) break;
-        } else {
-          i++;
-        }
-      }
-      return found;
-    }
-
-    function extractPdfText(bytes: Uint8Array): string {
-      const raw = new TextDecoder("latin1").decode(bytes);
-      const chunks: string[] = [];
-      const tjRe = /\(([^()\\]{3,160})\)\s*(?:Tj|'|")/g;
-      let m: RegExpExecArray | null;
-      while ((m = tjRe.exec(raw)) !== null && chunks.length < 400) {
-        const cleaned = m[1].replace(/[^\x20-\x7EÀ-ÿ]/g, " ").trim();
-        if (cleaned.length > 2) chunks.push(cleaned);
-      }
-      if (chunks.length > 10) return chunks.join(" ").slice(0, 15000);
-      return raw
-        .replace(/[^\x20-\x7E\n\r]/g, " ")
-        .replace(/\s{2,}/g, " ")
-        .slice(0, 15000);
-    }
-
     async function handleFiles(fileList: FileList | null) {
       if (!fileList) return;
-      for (const file of Array.from(fileList)) {
-        const lower = file.name.toLowerCase();
-        if (file.type.startsWith("image/")) {
-          const { mimeType, base64Data } = await compressImageToBase64(file);
-          attachedFiles.push({ name: file.name, mimeType, base64Data });
-          scrapedImageFiles.push(file);
-        } else if (lower.endsWith(".docx") || lower.endsWith(".pptx")) {
-          try {
-            const { default: JSZip } = await import("jszip");
-            const zip = await JSZip.loadAsync(file);
-            const xmlPaths = Object.keys(zip.files)
-              .filter((p) =>
-                lower.endsWith(".docx")
-                  ? p === "word/document.xml"
-                  : /^ppt\/slides\/slide\d+\.xml$/i.test(p)
-              )
-              .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-
-            const textParts: string[] = [];
-            for (const p of xmlPaths) {
-              const xml = await zip.files[p].async("string");
-              const plain = xml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-              if (plain) textParts.push(plain);
-            }
-            attachedFiles.push({
-              name: file.name,
-              mimeType: file.type || "application/octet-stream",
-              textContent: textParts.join("\n\n").slice(0, 15000)
-            });
-
-            const mediaPaths = Object.keys(zip.files).filter((p) =>
-              /^(word|ppt)\/media\/.+\.(png|jpe?g|webp|gif)$/i.test(p)
-            );
-            let count = 0;
-            for (const mp of mediaPaths) {
-              if (count >= 6) break;
-              const blob = await zip.files[mp].async("blob");
-              if (blob.size < 3072) continue;
-              const ext = mp.split(".").pop()?.toLowerCase() || "png";
-              const mime = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : `image/${ext}`;
-              const imgFile = new File([blob], `${file.name}-${mp.split("/").pop()}`, { type: mime });
-              scrapedImageFiles.push(imgFile);
-              const { mimeType, base64Data } = await compressImageToBase64(imgFile);
-              attachedFiles.push({ name: imgFile.name, mimeType, base64Data });
-              count++;
-            }
-          } catch {
-            const textContent = await file.text().catch(() => "");
-            attachedFiles.push({ name: file.name, mimeType: file.type || "text/plain", textContent: textContent.slice(0, 15000) });
-          }
-        } else if (lower.endsWith(".pdf") || file.type === "application/pdf") {
-          const buf = await file.arrayBuffer();
-          const bytes = new Uint8Array(buf);
-          const extractedText = extractPdfText(bytes);
-          attachedFiles.push({ name: file.name, mimeType: "application/pdf", textContent: extractedText });
-        } else {
-          const textContent = await file.text().catch(() => "");
-          attachedFiles.push({
-            name: file.name,
-            mimeType: file.type || "text/plain",
-            textContent: textContent.slice(0, 15000)
-          });
-        }
-      }
+      const { attachments, imageFiles } = await parseUploadedFiles(fileList);
+      attachedFiles.push(...attachments);
+      scrapedImageFiles.push(...imageFiles);
       renderChips();
     }
 
@@ -429,20 +303,27 @@ const { initialSettings } = Astro.props;
       const item = e?.detail?.item || null;
       selectedTarget = item;
       if (targetWrap && targetTitleEl) {
-        if (item?.id) {
+        const isUnsavedDraft = typeof item?.id === "string" && item.id.startsWith("draft-temp-");
+        if (item?.id && !isUnsavedDraft) {
           targetTitleEl.textContent = item.title || "Selected item";
           targetWrap.hidden = false;
+          if (enrichCheckbox) enrichCheckbox.checked = true;
         } else {
           targetWrap.hidden = true;
+          if (enrichCheckbox) enrichCheckbox.checked = false;
         }
       }
     });
+
+    const GEN_IDLE_HTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10.7l-5.2 3.3L16.5 20 12 16.6 7.5 20l1.7-6-5.2-3.3 6.1-1.9L12 3z" /></svg><span>Generate</span>`;
+    const renderGenLoading = (pct: number) =>
+      `<svg class="gen-spinner" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg><span>Synthesizing ${pct}%...</span>`;
 
     runBtn?.addEventListener("click", async () => {
       if (!runBtn) return;
       if (errorEl) errorEl.hidden = true;
       runBtn.disabled = true;
-      runBtn.textContent = "Synthesizing 0%...";
+      runBtn.innerHTML = renderGenLoading(0);
       setProgress(6, "Preparing source materials...");
 
       const val = (id: string) =>
@@ -454,7 +335,12 @@ const { initialSettings } = Astro.props;
         .filter(Boolean);
 
       try {
-        const useTargetId = selectedTarget?.id && enrichCheckbox?.checked ? selectedTarget.id : undefined;
+        const useTargetId =
+          selectedTarget?.id &&
+          !selectedTarget.id.startsWith("draft-temp-") &&
+          enrichCheckbox?.checked
+            ? selectedTarget.id
+            : undefined;
 
         const scrapedImageUrls: string[] = [];
         if (scrapedImageFiles.length > 0) {
@@ -480,6 +366,7 @@ const { initialSettings } = Astro.props;
 
         const payload = JSON.stringify({
           kind: currentKind,
+          outputLanguage,
           stream: true,
           targetItemId: useTargetId,
           scrapedImageUrls,
@@ -549,12 +436,18 @@ const { initialSettings } = Astro.props;
             if (!dataMatch) continue;
 
             const evtName = eventMatch ? eventMatch[1].trim() : "message";
-            const parsed = JSON.parse(dataMatch[1]);
+            let parsed: any = null;
+            try {
+              parsed = JSON.parse(dataMatch[1]);
+            } catch {
+              continue;
+            }
 
             if (evtName === "progress") {
               const pct = Number(parsed.percent || 0);
-              setProgress(Math.max(currentPercent, pct), parsed.label);
-              if (runBtn) runBtn.textContent = `Synthesizing ${Math.max(currentPercent, pct)}%...`;
+              const displayPct = Math.max(currentPercent, pct);
+              setProgress(displayPct, parsed.label);
+              if (runBtn) runBtn.innerHTML = renderGenLoading(displayPct);
               if (pct >= 40 && pct < 85) {
                 startSmoothTick(82);
               } else {
@@ -567,7 +460,7 @@ const { initialSettings } = Astro.props;
               stopSmoothTick();
               doneData = parsed;
               setProgress(100, "Complete!");
-              if (runBtn) runBtn.textContent = "Complete (100%)";
+              if (runBtn) runBtn.innerHTML = `<span>Complete (100%)</span>`;
             }
           }
         }
@@ -592,230 +485,12 @@ const { initialSettings } = Astro.props;
         }
       } finally {
         runBtn.disabled = false;
-        runBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10.7l-5.2 3.3L16.5 20 12 16.6 7.5 20l1.7-6-5.2-3.3 6.1-1.9L12 3z" /></svg><span>Generate</span>`;
+        runBtn.innerHTML = GEN_IDLE_HTML;
       }
     });
 
-    // Interface Capture & Deep Scraper
-    const capUrlInput = document.getElementById("cap-url") as HTMLInputElement | null;
-    const capViewportSel = document.getElementById("cap-viewport") as HTMLInputElement | null;
-    document.querySelectorAll<HTMLButtonElement>("[data-cap-vp]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const vp = btn.dataset.capVp === "mobile" ? "mobile" : "desktop";
-        if (capViewportSel) capViewportSel.value = vp;
-        document.querySelectorAll<HTMLButtonElement>("[data-cap-vp]").forEach((b) => {
-          b.classList.toggle("is-active", b === btn);
-        });
-      });
-    });
-    const capSelectorInput = document.getElementById("cap-selector") as HTMLInputElement | null;
-    const capRunBtn = document.getElementById("btn-cap-run") as HTMLButtonElement | null;
-    const capErrorEl = document.getElementById("cap-error");
-    const capResultWrap = document.getElementById("cap-result-wrap");
-    const capPreviewImg = document.getElementById("cap-preview-img") as HTMLImageElement | null;
-    const capResultTitle = document.getElementById("cap-result-title");
-    const capEngineBadge = document.getElementById("cap-engine-badge");
-    const capResultExcerpt = document.getElementById("cap-result-excerpt");
-    const capAppendNotesBtn = document.getElementById("btn-cap-append-notes");
-    const capCopyUrlBtn = document.getElementById("btn-cap-copy-url") as HTMLButtonElement | null;
-    let lastCapturedText = "";
-    let lastCapturedImageUrl = "";
-
-    capRunBtn?.addEventListener("click", async () => {
-      const targetUrl = (capUrlInput?.value || "").trim();
-      if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
-        if (capErrorEl) {
-          capErrorEl.textContent = "Enter a valid http(s) URL to capture.";
-          capErrorEl.hidden = false;
-        }
-        return;
-      }
-      if (capErrorEl) capErrorEl.hidden = true;
-      capRunBtn.disabled = true;
-      capRunBtn.textContent = "Capturing...";
-
-      try {
-        const res = await fetch("/api/academy/scrape-capture", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            url: targetUrl,
-            captureScreenshot: true,
-            viewport: capViewportSel?.value === "mobile" ? "mobile" : "desktop",
-            selector: (capSelectorInput?.value || "").trim() || undefined,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data?.error || "Capture failed");
-
-        lastCapturedText = data.structuredText || "";
-        lastCapturedImageUrl = data.screenshotUrl || "";
-
-        if (capResultTitle) capResultTitle.textContent = data.title || targetUrl;
-        if (capEngineBadge) capEngineBadge.textContent = data.engine || "fetch";
-        if (capResultExcerpt) {
-          capResultExcerpt.textContent = lastCapturedText.slice(0, 260) + (lastCapturedText.length > 260 ? "..." : "");
-        }
-        if (capPreviewImg) {
-          if (lastCapturedImageUrl) {
-            capPreviewImg.src = lastCapturedImageUrl;
-            capPreviewImg.hidden = false;
-          } else {
-            capPreviewImg.hidden = true;
-          }
-        }
-        if (capCopyUrlBtn) capCopyUrlBtn.hidden = !lastCapturedImageUrl;
-        if (data.screenshotError && capErrorEl) {
-          capErrorEl.textContent = data.screenshotError;
-          capErrorEl.hidden = false;
-        }
-        if (capResultWrap) capResultWrap.hidden = false;
-      } catch (err: any) {
-        if (capErrorEl) {
-          capErrorEl.textContent = err?.message || "Could not capture interface.";
-          capErrorEl.hidden = false;
-        }
-      } finally {
-        capRunBtn.disabled = false;
-        capRunBtn.textContent = "Capture UI";
-      }
-    });
-
-    capAppendNotesBtn?.addEventListener("click", () => {
-      const notesEl = document.getElementById("gen-manual-notes") as HTMLTextAreaElement | null;
-      if (!notesEl || !lastCapturedText) return;
-      const prefix = notesEl.value.trim() ? "\n\n---\n" : "";
-      const imgNote = lastCapturedImageUrl ? `\n[Captured UI Screenshot]: ${lastCapturedImageUrl}` : "";
-      notesEl.value = `${notesEl.value.trim()}${prefix}[Scraped UI Context]:\n${lastCapturedText.slice(0, 4000)}${imgNote}`;
-    });
-
-    capCopyUrlBtn?.addEventListener("click", async () => {
-      if (!lastCapturedImageUrl) return;
-      await navigator.clipboard?.writeText(lastCapturedImageUrl).catch(() => {});
-      capCopyUrlBtn.textContent = "Copied!";
-      setTimeout(() => {
-        capCopyUrlBtn.textContent = "Copy Image URL";
-      }, 1500);
-    });
-
-    // Inline Trend Finder -> populates Informative Links & Manual Information & Notes
-    const trendNicheInput = document.getElementById("gen-trend-niche") as HTMLInputElement | null;
-    const trendRunBtn = document.getElementById("btn-gen-trend-finder") as HTMLButtonElement | null;
-    const trendRunLabel = document.getElementById("btn-gen-trend-label");
-    const trendPillsWrap = document.getElementById("gen-trend-pills");
-    const trendErrEl = document.getElementById("gen-trend-error");
-    let inlineTrendResults: any[] = [];
-    let inlineTrendSources: { title?: string; url?: string }[] = [];
-
-    function applyInlineTrend(trend: any, sources: { title?: string; url?: string }[]) {
-      const linksEl = document.getElementById("gen-links") as HTMLTextAreaElement | null;
-      const notesEl = document.getElementById("gen-manual-notes") as HTMLTextAreaElement | null;
-      const enrichEl = document.getElementById("gen-enrich-selected") as HTMLInputElement | null;
-      if (enrichEl) enrichEl.checked = false;
-
-      const urls = new Set<string>();
-      if (Array.isArray(trend?.referenceUrls)) {
-        trend.referenceUrls.forEach((u: string) => {
-          if (typeof u === "string" && u.startsWith("http")) urls.add(u);
-        });
-      }
-      if (Array.isArray(sources)) {
-        sources.forEach((s) => {
-          if (typeof s?.url === "string" && s.url.startsWith("http") && urls.size < 6) {
-            urls.add(s.url);
-          }
-        });
-      }
-      if (linksEl) {
-        linksEl.value = Array.from(urls).join("\n");
-      }
-      if (notesEl) {
-        const modulesList = Array.isArray(trend?.keyModules) && trend.keyModules.length > 0
-          ? `\n\nKey Modules to Cover:\n- ${trend.keyModules.join("\n- ")}`
-          : "";
-        notesEl.value = [
-          `Course Title Idea: ${trend?.title || ""}`,
-          trend?.angle ? `Positioning Angle: ${trend.angle}` : "",
-          trend?.targetAudience ? `Target Audience: ${trend.targetAudience}` : "",
-          trend?.suggestedPrice ? `Suggested Price Tier: ${trend.suggestedPrice}` : "",
-          trend?.whyTrending ? `Market Demand Signal: ${trend.whyTrending}` : ""
-        ]
-          .filter(Boolean)
-          .join("\n") + modulesList;
-        notesEl.focus();
-      }
-    }
-
-    trendNicheInput?.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        trendRunBtn?.click();
-      }
-    });
-
-    trendRunBtn?.addEventListener("click", async () => {
-      const niche = (trendNicheInput?.value || "").trim() || "AI Workflows & Automation";
-      if (trendNicheInput && !trendNicheInput.value.trim()) trendNicheInput.value = niche;
-      if (trendErrEl) {
-        trendErrEl.hidden = true;
-        trendErrEl.textContent = "";
-      }
-      trendRunBtn.disabled = true;
-      if (trendRunLabel) trendRunLabel.textContent = "Scanning...";
-      try {
-        const activeKind = document.querySelector<HTMLElement>("[data-acd-kind].is-active")?.dataset.acdKind || "course";
-        const res = await fetch("/api/academy/trends", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            niche,
-            kind: activeKind,
-            platformFocus: "all",
-            language: "en"
-          })
-        });
-        const data = await res.json();
-        if (!res.ok || !data?.ok) {
-          throw new Error(data?.error || "Trend search failed.");
-        }
-        inlineTrendResults = Array.isArray(data.trends) ? data.trends : [];
-        inlineTrendSources = Array.isArray(data.sources) ? data.sources : [];
-        if (inlineTrendResults.length === 0) {
-          throw new Error("No live trends found for that topic. Try a broader keyword.");
-        }
-        applyInlineTrend(inlineTrendResults[0], inlineTrendSources);
-        if (trendPillsWrap) {
-          trendPillsWrap.innerHTML = inlineTrendResults
-            .slice(0, 5)
-            .map((t: any, idx: number) => {
-              const label = String(t?.title || `Angle ${idx + 1}`).slice(0, 42);
-              const badge = t?.platformFocus ? ` · ${String(t.platformFocus)}` : "";
-              return `<button type="button" class="gen-trend-pill${idx === 0 ? " is-active" : ""}" data-inline-trend-idx="${idx}">${label.replace(/</g, "&lt;")}${badge.replace(/</g, "&lt;")}</button>`;
-            })
-            .join("");
-          trendPillsWrap.hidden = false;
-        }
-      } catch (err: any) {
-        if (trendErrEl) {
-          trendErrEl.textContent = err?.message || "Failed to scan market trends.";
-          trendErrEl.hidden = false;
-        }
-      } finally {
-        trendRunBtn.disabled = false;
-        if (trendRunLabel) trendRunLabel.textContent = "Trend Finder";
-      }
-    });
-
-    trendPillsWrap?.addEventListener("click", (e) => {
-      const pill = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-inline-trend-idx]");
-      if (!pill) return;
-      const idx = Number(pill.dataset.inlineTrendIdx);
-      const trend = inlineTrendResults[idx];
-      if (!trend) return;
-      trendPillsWrap.querySelectorAll(".gen-trend-pill").forEach((p) => p.classList.remove("is-active"));
-      pill.classList.add("is-active");
-      applyInlineTrend(trend, inlineTrendSources);
-    });
+    initInterfaceCapture();
+    initInlineTrendFinder();
   })();
 </script>
 
@@ -1026,6 +701,7 @@ const { initialSettings } = Astro.props;
     border: 1px solid rgba(72, 200, 255, 0.35);
     color: #e0f2fe;
     font-size: 0.76rem;
+    white-space: nowrap;
   }
 
   :global(.gen-chip button) {
@@ -1137,11 +813,43 @@ const { initialSettings } = Astro.props;
     display: none;
   }
 
-  .gen-target-toggle input[type="checkbox"] {
-    accent-color: #48c8ff;
-    width: 15px;
-    height: 15px;
-    cursor: pointer;
+  .gen-custom-check {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+  }
+
+  .gen-check-box {
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(5, 12, 26, 0.85);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #031528;
+    flex-shrink: 0;
+    transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .gen-check-box svg {
+    opacity: 0;
+    transform: scale(0.7);
+    transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .gen-custom-check:checked + .gen-check-box {
+    border-color: rgba(72, 200, 255, 0.9);
+    background: linear-gradient(180deg, #56d3ff 0%, #17aef9 100%);
+    box-shadow: 0 0 10px rgba(72, 200, 255, 0.3);
+  }
+
+  .gen-custom-check:checked + .gen-check-box svg {
+    opacity: 1;
+    transform: scale(1);
   }
 
   .gen-target-toggle strong {
@@ -1149,7 +857,10 @@ const { initialSettings } = Astro.props;
     font-weight: 600;
   }
 
-  .gen-modal-foot .gen-btn-cyan {
+  .gen-foot-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
     margin-left: auto;
   }
 
@@ -1167,8 +878,25 @@ const { initialSettings } = Astro.props;
     color: #031528;
     font-size: 0.85rem;
     font-weight: 700;
+    white-space: nowrap;
     cursor: pointer;
     box-shadow: 0 4px 18px rgba(72, 200, 255, 0.28);
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .gen-btn-cyan:hover:not(:disabled) {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 22px rgba(72, 200, 255, 0.38);
+  }
+
+  .gen-btn-cyan:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  .gen-btn-cyan:disabled {
+    opacity: 0.72;
+    cursor: wait;
   }
 
   .gen-btn-glass {
@@ -1202,10 +930,29 @@ const { initialSettings } = Astro.props;
     }
   }
 
+  .gen-spinner {
+    animation: gen-spin 0.8s linear infinite;
+  }
+
+  @keyframes gen-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
   .cb-capture-box {
-    margin-top: 18px;
-    padding: 16px 0 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    margin-top: 4px;
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: 1px solid rgba(72, 200, 255, 0.16);
+    background: rgba(8, 18, 44, 0.34);
+    transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .cb-capture-box:hover,
+  .cb-capture-box:focus-within {
+    border-color: rgba(72, 200, 255, 0.32);
+    background: rgba(8, 18, 44, 0.46);
   }
 
   .cb-capture-head {
@@ -1252,7 +999,6 @@ const { initialSettings } = Astro.props;
 
   .cb-cap-input:focus {
     border-color: rgba(16, 179, 240, 0.65);
-    box-shadow: 0 0 0 3px rgba(16, 179, 240, 0.14);
   }
 
   #btn-cap-run,

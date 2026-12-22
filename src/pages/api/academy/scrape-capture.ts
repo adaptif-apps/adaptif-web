@@ -1,9 +1,16 @@
 import type { APIRoute } from "astro";
 import { scrapeAndCaptureUrl } from "../../../lib/courseScraper";
+import { hasValidStudioSession } from "../../../lib/studioAuth";
 
 export const prerender = false;
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!hasValidStudioSession(cookies)) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
   try {
     const body = await request.json();
     const rawUrl = String(body?.url || "").trim();

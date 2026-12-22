@@ -155,7 +155,7 @@ try {
                       </span>
                     </span>
                     <div class="acd-copy-row">
-                      <input type="text" id="acd-slug" required />
+                      <input type="text" id="acd-slug" required style="padding-right:14px;text-overflow:ellipsis;" />
                       <button type="button" class="cms-btn acd-copy-btn" id="btn-copy-acd-url" title="Copy public URL" aria-label="Copy public URL">
                         <svg class="acd-copy-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                           <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
@@ -1391,6 +1391,7 @@ try {
       formEl.hidden = false;
 
       el("acd-slug")!.value = item.slug || "";
+      el("acd-slug")!.title = item.slug || "";
       el("acd-category")!.value = item.category || "";
       const archFieldEl = document.getElementById("acd-archetype-field") as HTMLElement | null;
       const archSelEl = document.getElementById("acd-archetype") as HTMLSelectElement | null;
@@ -1490,35 +1491,61 @@ try {
       );
     }
 
+    function isUnsavedDraftId(id: string | null | undefined): boolean {
+      return typeof id === "string" && id.startsWith("draft-temp-");
+    }
+
     async function createItem(kind: "guide" | "course") {
-      const res = await fetch("/api/academy/items", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind,
-          title: kind === "course" ? "Untitled Course" : "Untitled Guide",
-          status: "draft",
-          slides: [
-            {
-              id: "s1",
-              layout: "cover",
-              eyebrow: kind === "course" ? "Adaptif Academy · Course" : "Adaptif Academy · Free Guide",
-              title: kind === "course" ? "Untitled Course" : "Untitled Guide",
-              body: "Subtitle goes here.",
-              bullets: ["Key Concept 1", "Key Concept 2"]
-            }
-          ]
-        })
-      });
-      const data = await res.json();
-      if (res.ok && data.item) {
-        items.unshift(data.item);
-        selectedId = data.item.id;
+      // Reuse an existing unsaved temp draft of the same kind instead of piling up duplicates
+      const existingTemp = items.find((i) => isUnsavedDraftId(i.id) && i.kind === kind);
+      if (existingTemp) {
+        selectedId = existingTemp.id;
         renderSidebarLists();
         renderEditor();
         switchAcdTab("generator");
-        showStudioToast(`Created new ${kind}!`);
+        showStudioToast(`Ready to generate your new ${kind}.`);
+        return;
       }
+
+      const tempId = `draft-temp-${Date.now()}`;
+      const draftTitle = kind === "course" ? "New Course (unsaved)" : "New Guide (unsaved)";
+      const tempItem = {
+        id: tempId,
+        slug: "",
+        kind,
+        title: draftTitle,
+        subtitle: "",
+        description: "",
+        category: "AI Workflows",
+        coverImage: "",
+        status: "draft",
+        publishAt: null,
+        priceLabel: kind === "course" ? "$49" : "Free",
+        accessMode: kind === "course" ? "stripe_webhook" : "open",
+        stripeCheckoutUrl: "",
+        shopifyVariantId: "",
+        toolName: "",
+        toolType: "",
+        toolUrl: "",
+        landingData: { themePreset: "obsidian-editorial", archetype: "creative-strategy" },
+        slides: [
+          {
+            id: "s1",
+            layout: "cover",
+            eyebrow: kind === "course" ? "Adaptif Academy · Course" : "Adaptif Academy · Free Guide",
+            title: kind === "course" ? "Untitled Course" : "Untitled Guide",
+            body: "Subtitle goes here.",
+            bullets: ["Key Concept 1", "Key Concept 2"]
+          }
+        ]
+      };
+      items.unshift(tempItem);
+      selectedId = tempId;
+      setDirty(false);
+      renderSidebarLists();
+      renderEditor();
+      switchAcdTab("generator");
+      showStudioToast(`New ${kind} draft ready. Generate or Save to create it.`);
     }
 
     document.getElementById("btn-new-guide")?.addEventListener("click", () => createItem("guide"));
@@ -1610,7 +1637,7 @@ try {
         pendingCustomPdfUrl = blob.url;
         setDirty(true);
         renderEditor();
-        showStudioToast("PDF uploaded — click Save Changes to apply!");
+        showStudioToast("PDF uploaded. Click Save Changes to apply.");
       } catch (err: any) {
         showStudioToast(err?.message || "PDF upload failed");
       } finally {
@@ -1624,13 +1651,17 @@ try {
       pendingCustomPdfUrl = null;
       setDirty(true);
       renderEditor();
-      showStudioToast("PDF marked for removal — click Save Changes to apply");
+      showStudioToast("PDF marked for removal. Click Save Changes to apply.");
     });
 
     window.addEventListener("academy:item-generated", (e: any) => {
       const newItem = e?.detail?.item;
       const mode = e?.detail?.mode;
       if (!newItem) return;
+      // Drop any unsaved temporary draft of the same kind once a real item is generated
+      if (mode === "created") {
+        items = items.filter((i) => !(isUnsavedDraftId(i.id) && i.kind === newItem.kind));
+      }
       const existingIdx = items.findIndex((i) => i.id === newItem.id);
       if (existingIdx !== -1) {
         items[existingIdx] = newItem;
@@ -1643,7 +1674,7 @@ try {
       renderEditor();
       showStudioToast(
         mode === "updated"
-          ? `Generated updates for ${newItem.title} — click Save Changes to apply!`
+          ? `Generated updates for ${newItem.title}. Click Save Changes to apply.`
           : `AI generated ${newItem.kind}: ${newItem.title}`
       );
     });
@@ -1651,7 +1682,7 @@ try {
     document.getElementById("acd-item-title-input")?.addEventListener("input", () => setDirty(true));
     document.getElementById("acd-editor-form")?.addEventListener("input", () => setDirty(true));
     document.getElementById("acd-editor-form")?.addEventListener("change", () => setDirty(true));
-    ["gen-price", "gen-stripe-url", "gen-tool-name", "gen-tool-type", "gen-tool-url", "gen-status", "gen-publish-at"].forEach((id) => {
+    ["gen-price", "gen-stripe-url", "gen-shopify-variant-id", "gen-tool-name", "gen-tool-type", "gen-tool-url", "gen-status", "gen-publish-at"].forEach((id) => {
       document.getElementById(id)?.addEventListener("input", () => setDirty(true));
       document.getElementById(id)?.addEventListener("change", () => setDirty(true));
     });
@@ -1700,8 +1731,9 @@ try {
         slides: item.slides || []
       };
 
-      const res = await fetch(`/api/academy/items/${selectedId}`, {
-        method: "PATCH",
+      const savingNewDraft = isUnsavedDraftId(selectedId);
+      const res = await fetch(savingNewDraft ? "/api/academy/items" : `/api/academy/items/${selectedId}`, {
+        method: savingNewDraft ? "POST" : "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
@@ -1712,9 +1744,10 @@ try {
         setDirty(false);
         const idx = items.findIndex((i) => i.id === selectedId);
         if (idx !== -1) items[idx] = data.item;
+        selectedId = data.item.id;
         renderSidebarLists();
         renderEditor();
-        showStudioToast("Saved changes!");
+        showStudioToast(savingNewDraft ? `Created ${data.item.kind}!` : "Saved changes!");
       } else {
         showStudioToast(data?.error || "Save failed", true);
       }
@@ -1778,6 +1811,15 @@ try {
 
     document.getElementById("btn-delete-acd-item")?.addEventListener("click", async () => {
       if (!selectedId) return;
+      if (isUnsavedDraftId(selectedId)) {
+        items = items.filter((i) => i.id !== selectedId);
+        selectedId = items[0]?.id ?? null;
+        setDirty(false);
+        renderSidebarLists();
+        renderEditor();
+        showStudioToast("Discarded unsaved draft.");
+        return;
+      }
       if (!confirm("Delete this Academy item permanently?")) return;
       const res = await fetch(`/api/academy/items/${selectedId}`, { method: "DELETE" });
       if (res.ok) {

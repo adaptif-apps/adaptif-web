@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { scrapeAndCaptureUrl } from "../../../lib/courseScraper";
+import { hasValidStudioSession } from "../../../lib/studioAuth";
 import {
   SLIDE_BLOCK_TYPES,
   SLIDE_LAYOUTS,
@@ -111,8 +112,12 @@ async function fetchWebContext(urlStr: string): Promise<string> {
   }
 }
 
-function buildSystemPrompt(kind: AcademyKind): string {
+function buildSystemPrompt(kind: AcademyKind, outputLanguage: "en" | "es" = "en"): string {
   const isCourse = kind === "course";
+  const langInstruction =
+    outputLanguage === "es"
+      ? "Write ALL generated output (title, subtitle, description, category, landingData, funnel sections, FAQs, and all slides) in clear, natural, persuasive Spanish (neutral Latin American / global Spanish), keeping technical tool names and CLI/code snippets in English where natural."
+      : "Write ALL generated output (title, subtitle, description, category, landingData, funnel sections, FAQs, and all slides) in natural, persuasive American English (en-US), even if the input notes, links, or uploaded files are in Spanish or another language.";
   const courseFunnelSchema = isCourse
     ? `,
     "funnel": {
@@ -239,7 +244,7 @@ Return ONLY valid JSON matching this exact schema:
 }
 
 Rules:
-- LANGUAGE REQUIREMENT: Write ALL generated output (title, subtitle, description, category, landingData, funnel sections, FAQs, and all slides) in natural, persuasive American English (en-US), even if the input notes, links, or uploaded files are in Spanish or another language.
+- LANGUAGE REQUIREMENT: ${langInstruction}
 - Separate the two outputs cleanly:
   1) "landingData" is conversion-focused sales funnel copy for the public landing page.
   2) "slides" is the ACTUAL COURSE HANDBOOK / PLAYBOOK delivered to buyers (tactical, instructional, step-by-step execution—NOT sales copy).
@@ -381,10 +386,17 @@ async function callOpenAI(
   return JSON.parse(raw);
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!hasValidStudioSession(cookies)) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
   try {
     const body = await request.json();
     const kind: AcademyKind = body?.kind === "course" ? "course" : "guide";
+    const outputLanguage: "en" | "es" = body?.outputLanguage === "es" ? "es" : "en";
     const wantStream = body?.stream === true;
     const targetItemId = typeof body?.targetItemId === "string" ? body.targetItemId.trim() : "";
     const { provider, apiKey } = await getAcademyAiCredentials();
@@ -479,13 +491,16 @@ export const POST: APIRoute = async ({ request }) => {
           : `Synthesizing curriculum with ${provider === "openai" ? "OpenAI" : "Gemini"}...`
       });
 
-      const systemPrompt = buildSystemPrompt(kind);
+      const systemPrompt = buildSystemPrompt(kind, outputLanguage);
       const generated =
         provider === "openai"
           ? await callOpenAI(apiKey, systemPrompt, combinedSource, images)
           : await callGemini(apiKey, systemPrompt, combinedSource, images);
 
-      emit("progress", { percent: 85, label: "Saving course & slides to database..." });
+      emit("progress", {
+        percent: 85,
+        label: body?.skipSave ? "Finalizing draft preview..." : "Saving course & slides to database..."
+      });
 
       const targetSlideCount = kind === "course" ? 30 : 14;
       const minSlideCount = kind === "course" ? 28 : 12;

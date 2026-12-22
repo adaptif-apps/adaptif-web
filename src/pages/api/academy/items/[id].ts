@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { deleteAcademyItem, getAcademyItemById, updateAcademyItem } from "../../../../lib/academyDb";
+import { hasValidStudioSession } from "../../../../lib/studioAuth";
 
 export const prerender = false;
 
@@ -31,7 +32,13 @@ export const GET: APIRoute = async ({ params }) => {
   }
 };
 
-export const PATCH: APIRoute = async ({ params, request }) => {
+export const PATCH: APIRoute = async ({ params, request, cookies }) => {
+  if (!hasValidStudioSession(cookies)) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
   try {
     const id = params.id;
     if (!id) {
@@ -60,7 +67,13 @@ export const PATCH: APIRoute = async ({ params, request }) => {
   }
 };
 
-export const DELETE: APIRoute = async ({ params }) => {
+export const DELETE: APIRoute = async ({ params, cookies }) => {
+  if (!hasValidStudioSession(cookies)) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
   try {
     const id = params.id;
     if (!id) {

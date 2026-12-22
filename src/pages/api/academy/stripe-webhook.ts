@@ -42,6 +42,11 @@ export const POST: APIRoute = async ({ request }) => {
           headers: { "Content-Type": "application/json" }
         });
       }
+    } else if (process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production") {
+      return new Response(JSON.stringify({ error: "Stripe webhook secret is not configured" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" }
+      });
     }
 
     const event = JSON.parse(rawBody);

@@ -281,14 +281,38 @@ const bootLeads = () => {
     const start = (safePage - 1) * slots;
     const end = start + slots;
 
+    const visibleSlice = matching.slice(start, end);
+    const prevVisibleSet = new Set(rows.filter((r) => !r.hidden));
+    const nextVisibleSet = new Set(visibleSlice);
+
     rows.forEach((r) => {
       r.hidden = true;
       r.style.height = "";
+      r.classList.remove("is-cascade-in");
+      r.style.removeProperty("--row-delay");
     });
-    matching.slice(start, end).forEach((r) => {
+
+    let enterIdx = 0;
+    visibleSlice.forEach((r) => {
+      const newlyShown = !prevVisibleSet.has(r);
       r.hidden = false;
       r.style.height = `${slotH.toFixed(2)}px`;
+      if (newlyShown) {
+        r.style.setProperty("--row-delay", `${Math.min(enterIdx, 10) * 18}ms`);
+        void r.offsetWidth;
+        r.classList.add("is-cascade-in");
+        enterIdx += 1;
+      }
     });
+
+    // If the entire visible set changed (e.g., switching page/list/filter quickly), cascade all rows gently
+    if (enterIdx === 0 && nextVisibleSet.size > 0 && prevVisibleSet.size !== nextVisibleSet.size) {
+      visibleSlice.forEach((r, idx) => {
+        r.style.setProperty("--row-delay", `${Math.min(idx, 10) * 16}ms`);
+        void r.offsetWidth;
+        r.classList.add("is-cascade-in");
+      });
+    }
 
     const visibleCount = matching.slice(start, end).length;
     if (countLabel) {
@@ -487,8 +511,10 @@ const bootLeads = () => {
     });
 
     const clearBtn = document.getElementById("clear-all-filters-btn");
+    const toolbarEl = document.querySelector(".leads-toolbar");
+    toolbarEl?.classList.toggle("is-duplicates-mode", showDuplicatesOnly && dupState.duplicateIds.size > 0);
     if (clearBtn) {
-      const anyActive =
+      const otherFiltersActive =
         Boolean(q) ||
         minFit > 0 ||
         source !== "all" ||
@@ -498,9 +524,9 @@ const bootLeads = () => {
         activeListId !== "all" ||
         reachFilter !== "all" ||
         sizeFilter !== "all" ||
-        Boolean(activeStatCardFilter) ||
-        showDuplicatesOnly;
-      clearBtn.hidden = !anyActive;
+        Boolean(activeStatCardFilter);
+      // When only Duplicates mode is active, the active Duplicates pill itself toggles it off (keeps toolbar 1 line)
+      clearBtn.hidden = !otherFiltersActive;
     }
 
     peoplePage = paginateRows(

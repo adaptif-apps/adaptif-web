@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { getAcademySettings, saveAcademySettings, type CourseAccessMode } from "../../../lib/academyDb";
+import { hasValidStudioSession } from "../../../lib/studioAuth";
 
 export const prerender = false;
 
@@ -34,7 +35,13 @@ export const GET: APIRoute = async () => {
   }
 };
 
-export const PUT: APIRoute = async ({ request }) => {
+export const PUT: APIRoute = async ({ request, cookies }) => {
+  if (!hasValidStudioSession(cookies)) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
   try {
     const body = await request.json();
     const mode: CourseAccessMode | undefined =

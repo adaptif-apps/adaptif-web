@@ -199,19 +199,25 @@ export function buildKitManifest(origin: string) {
         name: "adaptif.css",
         type: "CSS",
         url: `${origin}/brand-style/adaptif.css`,
-        description: "Standalone global stylesheet with tokens, typography, and glass surfaces.",
+        description: "Full global stylesheet with tokens, typography, and glass surfaces.",
+      },
+      {
+        name: "adaptif-core.css",
+        type: "CSS",
+        url: `${origin}/brand-style/adaptif-core.css`,
+        description: "Lightweight core CSS with tokens, buttons, tags, and inputs only.",
       },
       {
         name: "guide.md",
         type: "MD",
         url: `${origin}/brand-style/guide.md`,
-        description: "Component registry, usage rules, and auto-detected global class index.",
+        description: "Component registry, usage rules, and auto-detected class index.",
       },
       {
         name: "tokens.json",
         type: "JSON",
         url: `${origin}/brand-style/tokens.json`,
-        description: "Machine-readable colors, fonts, borders, shadows, radii, and motion.",
+        description: "Machine-readable colors, fonts, shadows, radii, and motion.",
       },
     ],
   };

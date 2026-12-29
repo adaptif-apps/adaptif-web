@@ -3,6 +3,7 @@ import "../../styles/global.css";
 import {
   BRAND_KIT_CORS_HEADERS,
   BRAND_KIT_VERSION,
+  buildCoreCss,
   buildGuideMarkdown,
   buildKitManifest,
   buildStandaloneCss,
@@ -33,10 +34,12 @@ Astro.response.headers.set("Cache-Control", "public, max-age=60, must-revalidate
 Astro.response.headers.set("X-Adaptif-Brand-Version", BRAND_KIT_VERSION);
 
 const cssUrl = `${origin}/brand-style/adaptif.css`;
+const coreCssUrl = `${origin}/brand-style/adaptif-core.css`;
 const guideUrl = `${origin}/brand-style/guide.md`;
 const tokensUrl = `${origin}/brand-style/tokens.json`;
 
 const cssBytes = new TextEncoder().encode(buildStandaloneCss(origin)).length;
+const coreCssBytes = new TextEncoder().encode(buildCoreCss(origin)).length;
 const guideBytes = new TextEncoder().encode(buildGuideMarkdown(origin)).length;
 const tokensBytes = new TextEncoder().encode(
   JSON.stringify(buildTokensJson(origin), null, 2)
@@ -54,7 +57,15 @@ const files = [
     badge: "CSS",
     size: formatSize(cssBytes),
     url: cssUrl,
-    desc: "Global stylesheet with tokens, typography, and glass surfaces.",
+    desc: "Full global stylesheet with tokens, typography, and glass surfaces.",
+  },
+  {
+    name: "adaptif-core.css",
+    label: "Core Stylesheet",
+    badge: "CSS",
+    size: formatSize(coreCssBytes),
+    url: coreCssUrl,
+    desc: "Lightweight core CSS with tokens, buttons, tags, and inputs only.",
   },
   {
     name: "guide.md",
@@ -113,7 +124,7 @@ const manifest = buildKitManifest(origin);
           Adaptif <span class="title-highlight">Brand Kit</span>
         </h1>
         <p class="kit-subtitle">
-          Single shareable link containing all 3 live brand files. Every file keeps its own URL and updates automatically on each deploy.
+          Single shareable link containing all {files.length} live brand files. Every file keeps its own URL and updates automatically on each deploy.
         </p>
       </header>
 
@@ -125,7 +136,7 @@ const manifest = buildKitManifest(origin);
             </svg>
             <span>/brand-style/kit</span>
           </div>
-          <span class="adaptif-tag adaptif-tag--muted">3 files</span>
+          <span class="adaptif-tag adaptif-tag--muted">{files.length} files</span>
         </div>
 
         <ul class="kit-list">
@@ -364,6 +375,10 @@ const manifest = buildKitManifest(origin);
         padding: 0 12px;
         font-size: 0.76rem;
         white-space: nowrap;
+      }
+
+      button.kit-action-btn {
+        min-width: 82px;
       }
 
       @media (max-width: 720px) {

@@ -1,0 +1,256 @@
+---
+import { TEMPLATE_PACK_SHOWCASES } from "../data/templatePackShowcase";
+import "../styles/campaigns/templatePackStudio.css";
+---
+
+<section class="tps-shell" id="tps-studio-root">
+  <div class="tps-control-bar" role="toolbar" aria-label="Template pack studio controls">
+    <div class="tps-controls-left">
+      <div class="adaptif-segmented" id="tps-pack-switcher" role="tablist" aria-label="Switch template pack">
+        <span class="tps-seg-indicator" aria-hidden="true"></span>
+        {TEMPLATE_PACK_SHOWCASES.map((pack, idx) => (
+          <button
+            type="button"
+            class:list={[{ "is-active": idx === 0 }]}
+            role="tab"
+            data-tps-switch={pack.id}
+            aria-selected={idx === 0 ? "true" : "false"}
+          >
+            {pack.shortLabel}
+          </button>
+        ))}
+      </div>
+
+      <span class="tps-divider" aria-hidden="true"></span>
+
+      <div class="adaptif-segmented" id="tps-piece-tabs" role="tablist" aria-label="Template piece view">
+        <span class="tps-seg-indicator" aria-hidden="true"></span>
+        <button type="button" class="is-active" role="tab" data-tps-piece="course" aria-selected="true">Course</button>
+        <button type="button" role="tab" data-tps-piece="slides" aria-selected="false">Slides</button>
+        <button type="button" role="tab" data-tps-piece="guide" aria-selected="false">Guide</button>
+        <button type="button" role="tab" data-tps-piece="blog" aria-selected="false">Blog</button>
+      </div>
+    </div>
+
+    <div class="tps-controls-right">
+      <div class="adaptif-segmented" id="tps-viewport-toggle" role="group" aria-label="Preview viewport">
+        <span class="tps-seg-indicator" aria-hidden="true"></span>
+        <button type="button" class="is-active" data-tps-vp="desktop">Desktop</button>
+        <button type="button" data-tps-vp="mobile">Mobile</button>
+      </div>
+
+      <a
+        id="btn-tps-open-tab"
+        class="cms-btn tps-open-btn"
+        href="/academy/courses/template-preview?pack=image-generation&preview=1"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Open ↗
+      </a>
+    </div>
+  </div>
+
+  <div class="tps-real-frame-wrap" id="tps-real-frame-wrap">
+    <iframe
+      id="tps-real-iframe"
+      class="tps-real-iframe"
+      title="Live Template Preview"
+      src="/academy/courses/template-preview?pack=image-generation&preview=1&embed=1"
+    ></iframe>
+  </div>
+</section>
+
+<script type="application/json" id="tps-pack-data" set:html={JSON.stringify(TEMPLATE_PACK_SHOWCASES)}></script>
+
+<script>
+  (() => {
+    type PackPieceTab = "course" | "slides" | "guide" | "blog";
+    const STORAGE_PACK = "adaptif_tps_pack";
+    const STORAGE_PIECE = "adaptif_tps_piece";
+
+    const dataEl = document.getElementById("tps-pack-data");
+    const packs: any[] = dataEl ? JSON.parse(dataEl.textContent || "[]") : [];
+    const frameWrap = document.getElementById("tps-real-frame-wrap");
+    const iframe = document.getElementById("tps-real-iframe") as HTMLIFrameElement | null;
+    const openTabLink = document.getElementById("btn-tps-open-tab") as HTMLAnchorElement | null;
+    const switcher = document.getElementById("tps-pack-switcher");
+    const vpToggle = document.getElementById("tps-viewport-toggle");
+    const pieceTabs = document.getElementById("tps-piece-tabs");
+    const validPieces: PackPieceTab[] = ["course", "slides", "guide", "blog"];
+
+    function isValidPack(id: string | null | undefined): id is string {
+      return !!id && packs.some((p) => p.id === id);
+    }
+
+    function isValidPiece(piece: string | null | undefined): piece is PackPieceTab {
+      return !!piece && validPieces.includes(piece as PackPieceTab);
+    }
+
+    function resolveInitialState(): { packId: string; piece: PackPieceTab } {
+      const params = new URLSearchParams(window.location.search);
+      const urlPack = params.get("pack");
+      const urlPiece = params.get("piece");
+
+      let packId = packs[0]?.id || "image-generation";
+      let piece: PackPieceTab = "course";
+
+      try {
+        const sp = localStorage.getItem(STORAGE_PACK);
+        if (isValidPack(sp)) packId = sp;
+        const sc = localStorage.getItem(STORAGE_PIECE);
+        if (isValidPiece(sc)) piece = sc;
+      } catch {}
+
+      if (isValidPack(urlPack)) packId = urlPack;
+      if (isValidPiece(urlPiece)) piece = urlPiece;
+
+      return { packId, piece };
+    }
+
+    let { packId: activePackId, piece: activePiece } = resolveInitialState();
+
+    function moveIndicator(group: HTMLElement | null) {
+      if (!group) return;
+      const indicator = group.querySelector<HTMLElement>(".tps-seg-indicator");
+      const activeBtn = group.querySelector<HTMLButtonElement>("button.is-active");
+      if (!indicator || !activeBtn) return;
+
+      const x = activeBtn.offsetLeft;
+      const w = activeBtn.offsetWidth;
+      if (w <= 0) return;
+
+      group.classList.add("has-indicator");
+      indicator.style.width = `${w}px`;
+      indicator.style.transform = `translateX(${x}px)`;
+      indicator.classList.add("is-ready");
+    }
+
+    function syncAllIndicators() {
+      moveIndicator(switcher);
+      moveIndicator(pieceTabs);
+      moveIndicator(vpToggle);
+    }
+
+    function syncUrl(packId: string, piece: PackPieceTab, mode: "push" | "replace") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", "packs");
+      url.searchParams.set("pack", packId);
+      url.searchParams.set("piece", piece);
+      if (mode === "push") {
+        window.history.pushState({ tpsPack: packId, tpsPiece: piece }, "", url.toString());
+      } else {
+        window.history.replaceState({ tpsPack: packId, tpsPiece: piece }, "", url.toString());
+      }
+    }
+
+    function buildRealPreviewUrl(packId: string, piece: PackPieceTab): string {
+      const p = encodeURIComponent(packId);
+      if (piece === "slides") {
+        return `/academy/courses/template-preview/slides?pack=${p}&preview=1&source=native&embed=1`;
+      }
+      if (piece === "guide") {
+        return `/academy/guides/template-preview?pack=${p}&preview=1&embed=1`;
+      }
+      if (piece === "blog") {
+        return `/blog/template-preview?pack=${p}&embed=1`;
+      }
+      return `/academy/courses/template-preview?pack=${p}&preview=1&embed=1`;
+    }
+
+    function renderPackDetail(
+      packId: string,
+      piece: PackPieceTab = activePiece,
+      historyMode: "push" | "replace" | "none" = "push"
+    ) {
+      const pack = packs.find((p) => p.id === packId) || packs[0];
+      if (!pack || !iframe) return;
+      activePackId = pack.id;
+      activePiece = piece;
+
+      try {
+        localStorage.setItem(STORAGE_PACK, activePackId);
+        localStorage.setItem(STORAGE_PIECE, activePiece);
+      } catch {}
+
+      if (historyMode !== "none") {
+        syncUrl(activePackId, activePiece, historyMode);
+      }
+
+      switcher?.querySelectorAll<HTMLButtonElement>("[data-tps-switch]").forEach((btn) => {
+        const active = btn.dataset.tpsSwitch === pack.id;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+
+      pieceTabs?.querySelectorAll<HTMLButtonElement>("[data-tps-piece]").forEach((btn) => {
+        const active = btn.dataset.tpsPiece === activePiece;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+
+      requestAnimationFrame(syncAllIndicators);
+
+      const nextUrl = buildRealPreviewUrl(activePackId, activePiece);
+      if (iframe.getAttribute("src") !== nextUrl) {
+        frameWrap?.classList.add("is-loading");
+        iframe.src = nextUrl;
+      }
+      if (openTabLink) {
+        openTabLink.href = nextUrl.replace(/&embed=1/g, "");
+      }
+    }
+
+    iframe?.addEventListener("load", () => {
+      frameWrap?.classList.remove("is-loading");
+    });
+
+    pieceTabs?.querySelectorAll<HTMLButtonElement>("[data-tps-piece]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = btn.dataset.tpsPiece as PackPieceTab;
+        if (p && p !== activePiece) renderPackDetail(activePackId, p, "push");
+      });
+    });
+
+    switcher?.querySelectorAll<HTMLButtonElement>("[data-tps-switch]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextPack = btn.dataset.tpsSwitch;
+        if (nextPack && nextPack !== activePackId) {
+          renderPackDetail(nextPack, activePiece, "push");
+        }
+      });
+    });
+
+    vpToggle?.querySelectorAll<HTMLButtonElement>("[data-tps-vp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const isMobile = btn.dataset.tpsVp === "mobile";
+        vpToggle.querySelectorAll("button").forEach((b) => b.classList.toggle("is-active", b === btn));
+        frameWrap?.classList.toggle("is-mobile", isMobile);
+        requestAnimationFrame(() => moveIndicator(vpToggle));
+      });
+    });
+
+    window.addEventListener("popstate", () => {
+      const params = new URLSearchParams(window.location.search);
+      const urlPack = params.get("pack");
+      const urlPiece = params.get("piece");
+      const nextPack = isValidPack(urlPack) ? urlPack : activePackId;
+      const nextPiece = isValidPiece(urlPiece) ? urlPiece : activePiece;
+      renderPackDetail(nextPack, nextPiece, "none");
+    });
+
+    window.addEventListener("resize", () => requestAnimationFrame(syncAllIndicators));
+
+    // Only write URL params when Template Pack Studio tab is visible
+    const initialParams = new URLSearchParams(window.location.search);
+    const onPacksTab = initialParams.get("tab") === "packs";
+    renderPackDetail(activePackId, activePiece, onPacksTab ? "replace" : "none");
+
+    // Re-measure indicators if the studio becomes visible after switching tabs
+    const rootEl = document.getElementById("tps-studio-root");
+    if (rootEl && "ResizeObserver" in window) {
+      const ro = new ResizeObserver(() => requestAnimationFrame(syncAllIndicators));
+      ro.observe(rootEl);
+    }
+  })();
+</script>

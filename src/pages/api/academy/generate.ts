@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { scrapeAndCaptureUrl } from "../../../lib/courseScraper";
 import { hasValidStudioSession } from "../../../lib/studioAuth";
+import { translateCourseToSpanish } from "../../../lib/academyGenerator";
 import {
   SLIDE_BLOCK_TYPES,
   SLIDE_LAYOUTS,
@@ -396,7 +397,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   try {
     const body = await request.json();
     const kind: AcademyKind = body?.kind === "course" ? "course" : "guide";
-    const outputLanguage: "en" | "es" = body?.outputLanguage === "es" ? "es" : "en";
+    const outputLanguage: "en" | "es" = "en";
     const wantStream = body?.stream === true;
     const targetItemId = typeof body?.targetItemId === "string" ? body.targetItemId.trim() : "";
     const { provider, apiKey } = await getAcademyAiCredentials();
@@ -722,7 +723,25 @@ export const POST: APIRoute = async ({ request, cookies }) => {
           ? existingItem.coverImage
           : defaultCover);
 
-      const nextLandingData = {
+      const nextTitle = String(generated?.title || existingItem?.title || (kind === "course" ? "Generated Course" : "Generated Guide"));
+      const nextSubtitle = String(generated?.subtitle ?? existingItem?.subtitle ?? "");
+      const nextDescription = String(generated?.description ?? existingItem?.description ?? "");
+      const nextCategory = String(generated?.category ?? existingItem?.category ?? "AI Workflows");
+
+      // Automatically generate Spanish slide deck alongside English for courses
+      let esTranslation: Awaited<ReturnType<typeof translateCourseToSpanish>> = null;
+      if (kind === "course" && slides.length > 0) {
+        emit("progress", { percent: 82, label: "Generating Spanish slide deck (EN + ES)..." });
+        esTranslation = await translateCourseToSpanish({
+          title: nextTitle,
+          subtitle: nextSubtitle,
+          description: nextDescription,
+          category: nextCategory,
+          slides
+        });
+      }
+
+      const nextLandingData: any = {
         heroBadge: String(generated?.landingData?.heroBadge || (kind === "course" ? "Pro Course" : "Free Guide")),
         readTime: String(generated?.landingData?.readTime || `${slides.length} ${slides.length === 1 ? "slide" : "slides"}`),
         audience: String(generated?.landingData?.audience || ""),
@@ -733,7 +752,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
           ? generated.landingData.faq.map((f: any) => ({ q: String(f?.q ?? ""), a: String(f?.a ?? "") }))
           : [],
         funnelVisibility: defaultFunnelVisibility(existingItem?.landingData?.funnelVisibility),
-        funnel: funnelObj
+        funnel: funnelObj,
+        ...(esTranslation ? esTranslation : {})
       };
 
       let item: AcademyItem | null = null;

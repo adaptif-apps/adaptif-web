@@ -7,6 +7,9 @@ import { getBlogPostBySlug } from "../../lib/blogDb";
 import { getAcademyItemBySlug, listAcademyItems } from "../../lib/academyDb";
 import { resolveUpsellBanner } from "../../lib/upsell";
 import { hasValidStudioSession } from "../../lib/studioAuth";
+import { buildSampleBlogForPack } from "../../lib/templatePackSamples";
+import { getPackAccent } from "../../lib/packAccents";
+import "../../styles/academy/heroPackThemes.css";
 
 export const prerender = false;
 
@@ -18,7 +21,11 @@ if (isEditMode) {
   Astro.response.headers.set("Cache-Control", "no-store, private");
 }
 
-const post = await getBlogPostBySlug(slug, isStudio);
+const isEmbed = Astro.url.searchParams.get("embed") === "1";
+const packPreviewId = isStudio ? Astro.url.searchParams.get("pack") : null;
+const post = packPreviewId
+  ? buildSampleBlogForPack(packPreviewId)
+  : await getBlogPostBySlug(slug, isStudio);
 
 if (!post) {
   return Astro.redirect("/blog");
@@ -73,8 +80,13 @@ const midSectionIdx = post.sections.length > 1 ? Math.floor((post.sections.lengt
 ---
 
 <Layout title={`${post.title} — Adaptif Blog`} description={post.excerpt || post.subtitle}>
+  {isEmbed && <style is:global>#adaptif-whatsapp-fab, .academy-draft-badge { display: none !important; }</style>}
   <Header />
-  <main class:list={["blog-post-main", { "is-blog-editing": isEditMode }]}>
+  <main
+    class:list={["blog-post-main", { "is-blog-editing": isEditMode }]}
+    data-archetype={packPreviewId || "image-generation"}
+    style={`--pack-accent:${getPackAccent(packPreviewId).accent};--pack-accent-glow:${getPackAccent(packPreviewId).glow};--pack-accent-soft:${getPackAccent(packPreviewId).soft};`}
+  >
     <article class="blog-article">
       <header class="blog-post-header">
         <div class="container blog-narrow">

@@ -320,14 +320,27 @@ const shellStyle = `--slide-radius: ${cfg.borderRadius}px; --slide-accent: ${cfg
       </div>
       <span class="tg-compact-meta">Global Design System · Click any slide to inspect</span>
     </div>
-    <div class="tg-filter-search-wrap" id="tg-top-search-wrap">
+    <div class="adaptif-sidebar-search-wrap tg-filter-search-wrap" id="tg-top-search-wrap" style="padding-bottom:0;margin-bottom:0;border-bottom:none;">
+      <svg class="adaptif-sidebar-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="top:50%;">
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+      </svg>
       <input
         type="search"
         id="tg-filter-search"
-        class="tg-filter-search"
-        placeholder="Search templates (e.g. cover, chart, index)..."
+        class="adaptif-sidebar-search"
+        placeholder="Search templates..."
         autocomplete="off"
+        style="padding-right: 2.1rem;"
       />
+      <button
+        type="button"
+        id="tg-filter-search-clear"
+        class="adaptif-sidebar-search-clear"
+        aria-label="Clear template search"
+        style="top:50%;"
+        hidden
+      >×</button>
     </div>
   </div>
 
@@ -1051,6 +1064,17 @@ const shellStyle = `--slide-radius: ${cfg.borderRadius}px; --slide-accent: ${cfg
     // Category & search filters for slide templates
     let activeFilterCat = "all";
     const filterSearchInput = document.getElementById("tg-filter-search") as HTMLInputElement | null;
+    const filterSearchClear = document.getElementById("tg-filter-search-clear") as HTMLButtonElement | null;
+    filterSearchInput?.addEventListener("input", () => {
+      if (filterSearchClear) filterSearchClear.hidden = !filterSearchInput.value.trim();
+    });
+    filterSearchClear?.addEventListener("click", () => {
+      if (!filterSearchInput) return;
+      filterSearchInput.value = "";
+      filterSearchClear.hidden = true;
+      applyTemplateFilters();
+      filterSearchInput.focus();
+    });
 
     function applyTemplateFilters() {
       const q = (filterSearchInput?.value || "").trim().toLowerCase();

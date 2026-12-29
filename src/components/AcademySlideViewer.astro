@@ -13,6 +13,7 @@ import {
   renderSlideContentHtml
 } from "../lib/slideRenderer";
 import { getBgPresetIconSvg, getLayoutIconSvg, getSlotIconSvg, getUiArchetypeIconSvg } from "../lib/slideInspectorIcons";
+import "../styles/academy/slideViewerChrome.css";
 
 interface Props {
   item: AcademyItem;
@@ -21,6 +22,10 @@ interface Props {
   isEditMode?: boolean;
   isPreview?: boolean;
   canEdit?: boolean;
+  activeDeckSource?: "native" | "pdf";
+  savedDeckSource?: "native" | "pdf";
+  hasBothSources?: boolean;
+  canSwitchSource?: boolean;
   themeConfig?: SlideThemeConfig;
 }
 
@@ -28,16 +33,28 @@ const {
   item,
   backHref,
   autoPrint = false,
-  isEditMode = false,
+  isEditMode: rawIsEditMode = false,
   isPreview = false,
-  canEdit = false,
+  canEdit: rawCanEdit = false,
+  activeDeckSource: propActiveSource,
+  savedDeckSource: propSavedSource,
+  hasBothSources = false,
+  canSwitchSource = false,
   themeConfig = DEFAULT_SLIDE_THEME_CONFIG
 } = Astro.props;
-const editModeHref = `${Astro.url.pathname}?edit=1`;
-const previewModeHref = `${Astro.url.pathname}?preview=1`;
+const editModeHref = `${Astro.url.pathname}?edit=1&source=native${Astro.url.searchParams.get("from") === "campaign" ? "&from=campaign" : ""}`;
+const previewModeHref = `${Astro.url.pathname}?preview=1&source=native${Astro.url.searchParams.get("from") === "campaign" ? "&from=campaign" : ""}`;
 const shellInlineStyle = `--slide-radius: ${themeConfig.borderRadius}px; --slide-accent: ${themeConfig.accentColor}; --slide-surface-opacity: ${themeConfig.cardOpacity}; --slide-title-scale: ${themeConfig.titleScale};`;
 const defaultCoverBg = item.coverImage || "/images/why-us/our-technology.jpg";
-const customPdfUrl = item.landingData?.customPdfUrl?.trim() || "";
+const rawCustomPdfUrl = item.landingData?.customPdfUrl?.trim() || "";
+const activeDeckSource: "native" | "pdf" = propActiveSource || (rawCustomPdfUrl ? "pdf" : "native");
+const savedDeckSource: "native" | "pdf" = propSavedSource || activeDeckSource;
+const customPdfUrl = activeDeckSource === "pdf" ? rawCustomPdfUrl : "";
+const fromParam = Astro.url.searchParams.get("from") === "campaign" ? "&from=campaign" : "";
+const switchToPdfHref = `${Astro.url.pathname}?preview=1&source=pdf${fromParam}`;
+const switchToNativeHref = `${Astro.url.pathname}?preview=1&source=native${fromParam}`;
+const isEditMode = Boolean(rawIsEditMode && !customPdfUrl);
+const canEdit = Boolean(rawCanEdit && !customPdfUrl);
 const themePreset = item.landingData?.themePreset || "obsidian-editorial";
 const slides: AcademySlide[] =
   item.slides.length > 0
@@ -100,6 +117,26 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
           <span class="asv-capture-progress-next" id="capture-progress-next">Next →</span>
         </button>
       )}
+      {canSwitchSource && hasBothSources && (
+        <div class="asv-source-switch" role="group" aria-label="Deck version">
+          <a href={switchToNativeHref} class:list={["asv-source-btn", { "is-active": activeDeckSource === "native" }]}>Native</a>
+          <a href={switchToPdfHref} class:list={["asv-source-btn", { "is-active": activeDeckSource === "pdf" }]}>PDF</a>
+          {activeDeckSource === savedDeckSource ? (
+            <span class="asv-set-live-btn is-live" title="Version delivered to buyers/downloaders">Live</span>
+          ) : (
+            <button
+              type="button"
+              class="asv-set-live-btn"
+              id="btn-set-live-deck-source"
+              data-item-id={item.id}
+              data-source={activeDeckSource}
+              title="Set this version as the one users download or buy"
+            >
+              Use as Live
+            </button>
+          )}
+        </div>
+      )}
       {!customPdfUrl && (
         <div
           class="asv-lang-switch"
@@ -154,15 +191,17 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
         <nav class="viewer-strip" id="custom-pdf-strip" aria-label="Page selector"></nav>
       </aside>
       <main class="viewer-stage">
-        <button type="button" class="stage-nav stage-prev" id="pdf-prev" aria-label="Previous page" disabled>
-          ←
-        </button>
-        <div class="slides-stage" id="custom-pdf-stage" data-custom-pdf-url={customPdfUrl} style="width:100%;max-width:960px;display:flex;justify-content:center;align-items:center;">
-          <div class="pdf-loading-state" id="custom-pdf-loading">Loading PDF pages…</div>
+        <div class="asv-stage-row">
+          <button type="button" class="stage-nav stage-prev" id="pdf-prev" aria-label="Previous page" disabled>
+            ←
+          </button>
+          <div class="slides-stage" id="custom-pdf-stage" data-custom-pdf-url={customPdfUrl} style="width:100%;max-width:960px;display:flex;justify-content:center;align-items:center;">
+            <div class="pdf-loading-state" id="custom-pdf-loading">Loading PDF pages…</div>
+          </div>
+          <button type="button" class="stage-nav stage-next" id="pdf-next" aria-label="Next page">
+            →
+          </button>
         </div>
-        <button type="button" class="stage-nav stage-next" id="pdf-next" aria-label="Next page">
-          →
-        </button>
       </main>
     </div>
   ) : (
@@ -687,6 +726,32 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
 </div>
 
 <script>
+  import { initFieldGlowAndCaret } from "../scripts/fieldGlowAndCaret";
+  initFieldGlowAndCaret();
+
+  const setLiveSourceBtn = document.getElementById("btn-set-live-deck-source") as HTMLButtonElement | null;
+  setLiveSourceBtn?.addEventListener("click", async () => {
+    const itemId = setLiveSourceBtn.dataset.itemId;
+    const source = setLiveSourceBtn.dataset.source;
+    if (!itemId || (source !== "native" && source !== "pdf")) return;
+    setLiveSourceBtn.disabled = true;
+    const prev = setLiveSourceBtn.textContent;
+    setLiveSourceBtn.textContent = "Saving…";
+    try {
+      const res = await fetch(`/api/academy/items/${encodeURIComponent(itemId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ landingData: { activeDeckSource: source } }),
+      });
+      if (!res.ok) throw new Error("Failed to save");
+      setLiveSourceBtn.textContent = "Live";
+      setLiveSourceBtn.classList.add("is-live");
+    } catch {
+      setLiveSourceBtn.textContent = prev || "Use as Live";
+      setLiveSourceBtn.disabled = false;
+    }
+  });
+
   const customPdfStage = document.getElementById("custom-pdf-stage");
   const customPdfUrl = customPdfStage?.getAttribute("data-custom-pdf-url");
   if (customPdfStage && customPdfUrl) {
@@ -802,7 +867,8 @@ const ed = (slideIdx: number, field: string, bulletIdx?: number): Record<string,
       } catch (err) {
         const loadingEl = document.getElementById("custom-pdf-loading");
         if (loadingEl) {
-          loadingEl.textContent = "Could not render PDF inline. Use Download PDF above.";
+          loadingEl.className = "pdf-error-fallback";
+          loadingEl.innerHTML = `<p>Could not render PDF inline in this browser.</p><a href="${customPdfUrl}" download target="_blank" rel="noopener noreferrer" class="cms-btn cms-btn--save">Download PDF</a>`;
         }
       }
     })();

@@ -10,16 +10,28 @@ import {
 export const prerender = false;
 
 async function translateChunkWithAi(
-  payload: { title: string; slides: AcademySlide[] },
+  payload: {
+    title: string;
+    subtitle: string;
+    description: string;
+    category: string;
+    slides: AcademySlide[];
+  },
   provider: "gemini" | "openai",
   apiKey: string
-): Promise<{ titleEs: string; slidesEs: AcademySlide[] }> {
+): Promise<{
+  titleEs: string;
+  subtitleEs: string;
+  descriptionEs: string;
+  categoryEs: string;
+  slidesEs: AcademySlide[];
+}> {
   const prompt = `You are a bilingual technical course translator and instructional editor.
-Translate the following course title and slide deck from English into clear, natural, modern Spanish (neutral Latin American / global Spanish, avoiding awkward literalisms).
+Translate the following course metadata (title, subtitle, description, category) and slide deck from English into clear, natural, modern Spanish (neutral Latin American / global Spanish, avoiding awkward literalisms).
 
 STRICT PRESERVATION RULES:
-1. Return ONLY valid JSON: { "titleEs": "...", "slidesEs": [ ... ] } with the EXACT same number of slides (${payload.slides.length}) and the exact same structure, ids, layout, surfaceMode, blockMode, threePreset, threeSeed, leftSlot, rightSlot, image, captureUrl, and archetype values.
-2. Translate ONLY human-readable copy: eyebrow, title, body, bullets, callout, imagePlaceholder, captureInstruction, block.title, block.body, block.bullets, block.callout, uiMockup.spotlightLabel, and natural-language labels/hints in uiMockup.items.
+1. Return ONLY valid JSON: { "titleEs": "...", "subtitleEs": "...", "descriptionEs": "...", "categoryEs": "...", "slidesEs": [ ... ] } with the EXACT same number of slides (${payload.slides.length}) and the exact same structure, ids, layout, surfaceMode, blockMode, threePreset, threeSeed, leftSlot, rightSlot, image, captureUrl, and archetype values.
+2. Translate ONLY human-readable copy: title, subtitle, description, category, eyebrow, body, bullets, callout, imagePlaceholder, captureInstruction, block.title, block.body, block.bullets, block.callout, uiMockup.spotlightLabel, and natural-language labels/hints in uiMockup.items.
 3. DO NOT translate or break actual CLI commands (like "claude --init ./workspace", "npm run build"), file paths ("CLAUDE.md"), JSON keys, code snippets, or URLs. Keep technical terms like "Prompt", "Workflow", "MCP", "API", "Agent", or "System Prompt" natural as used in Spanish tech courses.
 4. Keep any inline HTML tags like <span class="title-highlight">...</span>, <strong>...</strong>, <code>...</code>, or <mark class="slide-hl-mark">...</mark> intact around the translated words.
 
@@ -73,8 +85,14 @@ ${JSON.stringify(payload)}`;
     throw new Error("Translated slide count mismatch");
   }
 
+  const pick = (val: unknown, fallback: string) =>
+    typeof val === "string" && val.trim() ? val.trim() : fallback;
+
   return {
-    titleEs: typeof parsed.titleEs === "string" && parsed.titleEs.trim() ? parsed.titleEs.trim() : payload.title,
+    titleEs: pick(parsed.titleEs, payload.title),
+    subtitleEs: pick(parsed.subtitleEs, payload.subtitle),
+    descriptionEs: pick(parsed.descriptionEs, payload.description),
+    categoryEs: pick(parsed.categoryEs, payload.category),
     slidesEs: parsed.slidesEs
   };
 }
@@ -113,8 +131,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
 
     const slides = Array.isArray(item.slides) ? item.slides : [];
-    const { titleEs, slidesEs } = await translateChunkWithAi(
-      { title: item.title, slides },
+    const { titleEs, subtitleEs, descriptionEs, categoryEs, slidesEs } = await translateChunkWithAi(
+      {
+        title: item.title,
+        subtitle: item.subtitle || "",
+        description: item.description || "",
+        category: item.category || "",
+        slides
+      },
       provider,
       apiKey
     );
@@ -123,14 +147,20 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       landingData: {
         ...item.landingData,
         titleEs,
+        subtitleEs,
+        descriptionEs,
+        categoryEs,
         slidesEs
-      }
+      } as any
     });
 
     return new Response(
       JSON.stringify({
         ok: true,
         titleEs,
+        subtitleEs,
+        descriptionEs,
+        categoryEs,
         slidesEs: updated?.landingData?.slidesEs ?? slidesEs
       }),
       { status: 200, headers: { "Content-Type": "application/json" } }

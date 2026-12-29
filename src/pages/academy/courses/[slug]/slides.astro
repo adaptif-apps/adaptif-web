@@ -3,6 +3,7 @@ import Layout from "../../../../layouts/Layout.astro";
 import AcademySlideViewer from "../../../../components/AcademySlideViewer.astro";
 import AcademyDraftBadge from "../../../../components/AcademyDraftBadge.astro";
 import { hasStudioSession } from "../../../../lib/studioAuth";
+import { buildSampleCourseForPack } from "../../../../lib/templatePackSamples";
 import {
   buildSlidesFromLanding,
   getAcademyItemBySlug,
@@ -13,15 +14,46 @@ import {
 export const prerender = false;
 
 const slug = Astro.params.slug || "";
-const isPreview = Astro.url.searchParams.get("preview") === "1";
-const isEditMode = Astro.url.searchParams.get("edit") === "1";
 const isStudio = hasStudioSession(Astro.cookies);
-const canPreviewDraft = isPreview || isEditMode || isStudio;
-const canEdit = isPreview || isStudio || import.meta.env.DEV;
-const item = await getAcademyItemBySlug(slug, "course", canPreviewDraft);
+const isPreview = isStudio && Astro.url.searchParams.get("preview") === "1";
+const canPreviewDraft = isStudio;
+const packPreviewId = isStudio ? Astro.url.searchParams.get("pack") : null;
+const item = packPreviewId
+  ? buildSampleCourseForPack(packPreviewId)
+  : await getAcademyItemBySlug(slug, "course", canPreviewDraft);
 
 if (!item) {
   return Astro.redirect("/academy/courses");
+}
+
+const hasCustomPdf = Boolean(item.landingData?.customPdfUrl?.trim());
+const hasNativeSlides = Array.isArray(item.slides) && item.slides.length > 0;
+const savedSource: "native" | "pdf" =
+  item.landingData?.activeDeckSource === "native" && hasNativeSlides
+    ? "native"
+    : item.landingData?.activeDeckSource === "pdf" && hasCustomPdf
+      ? "pdf"
+      : hasCustomPdf
+        ? "pdf"
+        : "native";
+const querySource = Astro.url.searchParams.get("source");
+const activeDeckSource: "native" | "pdf" =
+  isStudio && querySource === "native" && hasNativeSlides
+    ? "native"
+    : isStudio && querySource === "pdf" && hasCustomPdf
+      ? "pdf"
+      : savedSource;
+const isCustomPdf = activeDeckSource === "pdf";
+const isEditMode = isStudio && !isCustomPdf && Astro.url.searchParams.get("edit") === "1";
+const canEdit = isStudio && !isCustomPdf;
+const fromCampaign = Astro.url.searchParams.get("from") === "campaign";
+const backHref = fromCampaign
+  ? "/campaign-builder?tab=campaigns"
+  : isPreview || isEditMode
+    ? "/campaign-builder?tab=course"
+    : `/academy/courses/${item.slug}`;
+if (isEditMode || isPreview) {
+  Astro.response.headers.set("Cache-Control", "no-store, private");
 }
 
 const settings = await getAcademySettings();
@@ -39,7 +71,7 @@ if (!isUnlocked && token) {
   isUnlocked = await verifyAccessToken(item.id, token);
 }
 
-if (!isUnlocked && !isPreview && !isEditMode) {
+if (!isUnlocked && !isStudio && !isPreview && !isEditMode) {
   return Astro.redirect(`/academy/courses/${item.slug}`);
 }
 
@@ -62,11 +94,15 @@ const derivedItem = {
 <Layout title={`${item.title} — Course Deck | Adaptif Academy`} description={item.subtitle || item.description}>
   <AcademySlideViewer
     item={derivedItem}
-    backHref={isPreview || isEditMode ? "/course-builder?tab=course" : `/academy/courses/${item.slug}`}
+    backHref={backHref}
     autoPrint={autoPrint}
     isEditMode={isEditMode}
     isPreview={isPreview}
     canEdit={canEdit}
+    activeDeckSource={activeDeckSource}
+    savedDeckSource={savedSource}
+    hasBothSources={hasCustomPdf && hasNativeSlides}
+    canSwitchSource={isStudio && hasCustomPdf && hasNativeSlides}
     themeConfig={settings.slideThemeConfig}
   />
   {!(isPreview || isEditMode) && <AcademyDraftBadge status={item.status} />}

@@ -349,7 +349,9 @@ export type CourseArchetype =
   | "image-generation"
   | "video-generation"
   | "automations"
-  | "creative-strategy";
+  | "creative-strategy"
+  | "ai-marketing"
+  | "ai-web-design";
 
 export interface CourseArchetypeMeta {
   id: CourseArchetype;
@@ -397,6 +399,24 @@ export const COURSE_ARCHETYPES: CourseArchetypeMeta[] = [
     heroStyle: "Editorial Value & Curriculum Hero",
     specializedSections: ["Value Strip", "Strategic Pillars", "Curriculum Explorer", "Executive Outcomes"],
     slideFocus: "pillars, venn/radar frameworks, editorial spreads, strategic timelines",
+  },
+  {
+    id: "ai-marketing",
+    name: "AI Ads & Marketing",
+    badge: "Growth AI",
+    tagline: "Performance metric hero, creative testing matrix, ad funnel breakdowns, and ROAS optimization playbooks.",
+    heroStyle: "Performance Metric & Ad Creative Hero",
+    specializedSections: ["ROAS Benchmarks", "Creative Testing Matrix", "Funnel Architecture", "Hook & Script Bank"],
+    slideFocus: "funnel diagrams, stat-hero metrics, chart benchmarks, before/after ad comparisons",
+  },
+  {
+    id: "ai-web-design",
+    name: "AI Web & Product Design",
+    badge: "Product AI",
+    tagline: "UI showcase hero, design system anatomy, rapid prototyping workflow, and shipping checklist.",
+    heroStyle: "Interactive UI & Design System Hero",
+    specializedSections: ["Design System Anatomy", "UI Prototyping Flow", "Component Specs", "Launch QA Checklist"],
+    slideFocus: "split UI mockups, grid component systems, diagram flows, launch checklists",
   },
 ];
 
@@ -459,6 +479,7 @@ export interface AcademyLandingData {
   funnelOrder?: FunnelBlockKey[];
   funnel?: Partial<CourseFunnelData>;
   customPdfUrl?: string;
+  activeDeckSource?: "native" | "pdf";
   customModules?: { tag: string; title: string; body: string }[];
   heroSignal1?: string;
   heroSignal2?: string;
@@ -1162,6 +1183,10 @@ export async function updateAcademyItem(
   const sql = getSql();
   const nextSlug = patch.slug ? slugify(patch.slug) : existing.slug;
 
+  const mergedLandingData = patch.landingData
+    ? { ...existing.landingData, ...patch.landingData }
+    : existing.landingData;
+
   const rows = await sql`
     UPDATE academy_items SET
       slug = ${nextSlug},
@@ -1180,7 +1205,7 @@ export async function updateAcademyItem(
       tool_name = ${patch.toolName ?? existing.toolName},
       tool_type = ${patch.toolType ?? existing.toolType},
       tool_url = ${patch.toolUrl ?? existing.toolUrl},
-      landing_data = ${JSON.stringify(patch.landingData ?? existing.landingData)}::jsonb,
+      landing_data = ${JSON.stringify(mergedLandingData)}::jsonb,
       slides = ${JSON.stringify(patch.slides ?? existing.slides)}::jsonb,
       sort_order = ${patch.sortOrder ?? existing.sortOrder},
       updated_at = NOW()

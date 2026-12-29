@@ -1,0 +1,179 @@
+---
+import type { AcademyItem } from "../../lib/academyDb";
+
+interface Props {
+  item: AcademyItem;
+}
+
+const { item } = Astro.props;
+const archImages = (item.landingData as any)?.archImages || {};
+
+const cards = [
+  {
+    pill: "01 · Prompt Structure",
+    badge: "85mm · f/1.8",
+    title: "Modular Token Grammar",
+    body: "Separate subject, optics, lighting, and style lock into reusable blocks so every shot stays intentional.",
+    img: archImages.tokenGrammar || "/images/academy-packs/image-gen-01.jpg",
+    alt: "Editorial product photograph demonstrating modular prompt lighting and optics",
+    caption: "Swap one block without breaking the shot.",
+  },
+  {
+    pill: "02 · Brand Consistency",
+    badge: "SKU LOCK · 98%",
+    title: "Multi-Angle Contact Sheet",
+    body: "Generate front, three-quarter, macro, and editorial frames while preserving exact silhouette and fabric.",
+    img: archImages.contactSheet || "/images/academy-packs/image-gen-02.jpg",
+    alt: "2x2 studio contact sheet showing the same technical jacket from four angles",
+    caption: "Consistent geometry across every angle.",
+  },
+  {
+    pill: "03 · Post-Pipeline",
+    badge: "4K Print Ready",
+    title: "Upscaling & Art Direction",
+    body: "Tactile fabric grain, crisp micro-contrast, and clean negative space ready for paid ads and lookbooks.",
+    img: archImages.postPipeline || "/images/academy-packs/image-gen-03.jpg",
+    alt: "Macro 4K technical fabric texture with negative space for advertising copy",
+    caption: "Draft 1024px → Final 4K commercial output.",
+  },
+];
+---
+
+<div class="iav-photo-grid">
+  {cards.map((card) => (
+    <article class="iav-photo-card">
+      <div class="iav-photo-frame">
+        <img src={card.img} alt={card.alt} loading="lazy" />
+        <span class="iav-photo-badge">{card.badge}</span>
+      </div>
+      <div class="iav-photo-body">
+        <span class="iav-pill">{card.pill}</span>
+        <h3>{card.title}</h3>
+        <p>{card.body}</p>
+        <span class="iav-caption">{card.caption}</span>
+      </div>
+    </article>
+  ))}
+</div>
+
+<style>
+  .iav-photo-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .iav-photo-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border-radius: 18px;
+    overflow: hidden;
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.015) 100%);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.38);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .iav-photo-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 3;
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 30%, transparent 58%);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.13),
+      inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  }
+
+  .iav-photo-card:hover {
+    transform: translateY(-2px);
+  }
+
+  .iav-photo-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: #060d1c;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .iav-photo-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .iav-photo-badge {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+    color: #e0f2fe;
+    background: rgba(4, 9, 22, 0.78);
+    box-shadow: inset 0 0 0 1px rgba(72, 200, 255, 0.42);
+    backdrop-filter: blur(8px);
+  }
+
+  .iav-photo-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px 20px 20px;
+    flex: 1;
+  }
+
+  .iav-pill {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.63rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--pack-accent, #7dd3fc);
+    background: color-mix(in srgb, var(--pack-accent, #48c8ff) 14%, transparent);
+    box-shadow: inset 0 0 4px color-mix(in srgb, var(--pack-accent, #48c8ff) 42%, transparent);
+  }
+
+  .iav-photo-body h3 {
+    margin: 0;
+    font-size: 1.06rem;
+    font-weight: 600;
+    color: #f8fafc;
+    letter-spacing: -0.01em;
+  }
+
+  .iav-photo-body p {
+    margin: 0;
+    font-size: 0.83rem;
+    line-height: 1.48;
+    color: #94a3b8;
+  }
+
+  .iav-caption {
+    margin-top: auto;
+    padding-top: 6px;
+    font-size: 0.72rem;
+    color: #64748b;
+  }
+
+  @media (max-width: 960px) {
+    .iav-photo-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

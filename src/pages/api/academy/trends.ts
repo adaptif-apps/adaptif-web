@@ -20,6 +20,9 @@ export interface CourseTrendIdea {
   targetAudience: string;
   keyModules: string[];
   referenceUrls: string[];
+  competitorGaps?: string[];
+  freshnessRisks?: string[];
+  verifiedAt?: string;
 }
 
 function buildDirectScraperFallback(params: {
@@ -113,6 +116,8 @@ Return ONLY a valid JSON object matching this schema:
       "suggestedPrice": "e.g. $79 - $149 (or Free Lead Magnet for guides)",
       "targetAudience": "Specific buyer persona",
       "keyModules": ["Module 1", "Module 2", "Module 3", "Module 4"],
+      "competitorGaps": ["1-2 concrete things existing courses miss or teach too vaguely so Adaptif can justify $45-$100"],
+      "freshnessRisks": ["1-2 tools/versions that change fast and need periodic updates"],
       "referenceUrls": ["1 to 2 exact URLs copied from the SCRAPED MARKET SIGNALS above"]
     }
   ]

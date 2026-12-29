@@ -12,6 +12,11 @@ export interface CampaignBlueprint {
   guideHook?: string;
   coursePromise?: string;
   ctaStrategy?: string;
+  blogTitle?: string;
+  guideTitle?: string;
+  courseTitle?: string;
+  recommendedArchetype?: CourseArchetype;
+  templateReason?: string;
 }
 
 export interface Campaign {
@@ -19,7 +24,7 @@ export interface Campaign {
   slug: string;
   title: string;
   brief: string;
-  archetype: CourseArchetype;
+  archetype: CourseArchetype | "auto";
   themePreset: CourseThemePreset;
   funnelGoal: CampaignFunnelGoal;
   planName: string;
@@ -58,7 +63,7 @@ function mapRow(row: any): Campaign {
     slug: String(row.slug),
     title: String(row.title ?? ""),
     brief: String(row.brief ?? ""),
-    archetype: (row.archetype || "creative-strategy") as CourseArchetype,
+    archetype: (row.archetype || "auto") as CourseArchetype | "auto",
     themePreset: (row.theme_preset || "obsidian-editorial") as CourseThemePreset,
     funnelGoal: row.funnel_goal === "plan" ? "plan" : "course",
     planName: String(row.plan_name ?? "Creative Plan"),
@@ -126,7 +131,7 @@ export async function getCampaignById(id: string): Promise<Campaign | null> {
 export async function createCampaign(input: {
   title: string;
   brief?: string;
-  archetype?: CourseArchetype;
+  archetype?: CourseArchetype | "auto";
   themePreset?: CourseThemePreset;
   funnelGoal?: CampaignFunnelGoal;
   planName?: string;
@@ -168,7 +173,7 @@ export async function updateCampaign(
   patch: Partial<{
     title: string;
     brief: string;
-    archetype: CourseArchetype;
+    archetype: CourseArchetype | "auto";
     themePreset: CourseThemePreset;
     funnelGoal: CampaignFunnelGoal;
     planName: string;

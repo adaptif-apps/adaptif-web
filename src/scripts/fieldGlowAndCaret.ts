@@ -15,17 +15,23 @@ export function initFieldGlowAndCaret(): void {
     return ["text", "search", "email", "url", "number", "tel", "password"].includes(t);
   };
 
-  const resolveGlowTarget = (target: EventTarget | null): { el: HTMLElement; native: boolean; isButton?: boolean } | null => {
+  const resolveGlowTarget = (
+    target: EventTarget | null
+  ): { el: HTMLElement; native: boolean; isButton?: boolean; tone?: "danger" | "neutral" } | null => {
     if (!(target instanceof Element)) return null;
-    const searchWrap = target.closest(".leads-search-wrap");
+    const searchWrap = target.closest(".leads-search-wrap, .adaptif-sidebar-search-wrap");
     if (searchWrap instanceof HTMLElement) {
       const toggle = target.closest(".drawer-activity-search-toggle");
       if (toggle instanceof HTMLElement && !searchWrap.classList.contains("is-expanded")) {
         return { el: toggle, native: false, isButton: true };
       }
+      if (searchWrap.classList.contains("adaptif-sidebar-search-wrap")) {
+        const inp = searchWrap.querySelector("input");
+        return inp instanceof HTMLElement ? { el: inp, native: false } : null;
+      }
       return { el: searchWrap, native: true };
     }
-    const tabBtn = target.closest(".cms-tab-btn:not(.is-active), .adaptif-segmented button:not(.is-active)");
+    const tabBtn = target.closest(".cms-tab-btn:not(.is-active), .adaptif-segmented button:not(.is-active), .acd-filter-chip:not(.is-active), .asv-lang-btn:not(.is-active), .asv-source-btn:not(.is-active)");
     if (tabBtn instanceof HTMLElement) {
       if (
         (tabBtn instanceof HTMLButtonElement && tabBtn.disabled) ||
@@ -41,7 +47,9 @@ export function initFieldGlowAndCaret(): void {
       if (statCard.classList.contains("is-active")) return null;
       return { el: statCard, native: false, isButton: true };
     }
-    const glassBtn = target.closest(".cms-btn, .adaptif-btn--dark, .adaptif-glass-dd-trigger, .icon-mini-btn");
+    const glassBtn = target.closest(
+      ".cms-btn, .adaptif-tool-back, .adaptif-btn--dark, .adaptif-glass-dd-trigger, .studio-dropdown-trigger, .icon-mini-btn, .gen-trend-pill, .adaptif-sidebar-item:not(.is-active), .viewer-topbar .btn-viewer-ghost, .viewer-topbar .topbar-back, .viewer-topbar .btn-tool-link, .viewer-topbar .btn-download-pdf, .viewer-stage .stage-nav"
+    );
     if (glassBtn instanceof HTMLElement) {
       if (
         (glassBtn instanceof HTMLButtonElement && glassBtn.disabled) ||
@@ -51,7 +59,25 @@ export function initFieldGlowAndCaret(): void {
         return null;
       }
       if (glassBtn.closest(".drawer-activity-search-wrap.is-expanded")) return null;
-      return { el: glassBtn, native: false, isButton: true };
+      const explicitTone = glassBtn.getAttribute("data-glow-tone");
+      const isDanger =
+        explicitTone === "danger" || glassBtn.classList.contains("cms-btn--danger");
+      const isNeutral =
+        !isDanger &&
+        explicitTone !== "cyan" &&
+        (explicitTone === "neutral" ||
+          glassBtn.classList.contains("adaptif-btn--dark") ||
+          (glassBtn.classList.contains("cms-btn") &&
+            !glassBtn.classList.contains("cms-btn--save") &&
+            !glassBtn.classList.contains("cms-btn--danger") &&
+            !glassBtn.classList.contains("adaptif-glass-dd-trigger") &&
+            !glassBtn.classList.contains("gen-trend-btn")));
+      const tone: "danger" | "neutral" | undefined = isDanger
+        ? "danger"
+        : isNeutral
+          ? "neutral"
+          : undefined;
+      return { el: glassBtn, native: false, isButton: true, ...(tone ? { tone } : {}) };
     }
     const noteBox = target.closest(".drawer-activity-note-box");
     if (noteBox instanceof HTMLElement) {
@@ -102,7 +128,7 @@ export function initFieldGlowAndCaret(): void {
         hideFieldHover();
         return;
       }
-      const { el, native, isButton } = hit;
+      const { el, native, isButton, tone } = hit;
       const rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
@@ -131,6 +157,8 @@ export function initFieldGlowAndCaret(): void {
       layer.style.borderRadius = cs.borderRadius || "12px";
       layer.style.setProperty("--hover-x", `${x.toFixed(2)}%`);
       layer.style.setProperty("--hover-y", `${y.toFixed(2)}%`);
+      layer.classList.toggle("is-danger", tone === "danger");
+      layer.classList.toggle("is-neutral", tone === "neutral");
       currentHoverTarget = el;
       layer.classList.add("is-visible");
     },
@@ -151,7 +179,7 @@ export function initFieldGlowAndCaret(): void {
     (e) => {
       const hit = resolveGlowTarget(e.target);
       if (!hit) return;
-      const { el, native, isButton } = hit;
+      const { el, native, isButton, tone } = hit;
       if (!isButton && isFieldFocused(el)) return;
       const rect = el.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -168,7 +196,12 @@ export function initFieldGlowAndCaret(): void {
       host.style.height = `${rect.height}px`;
       host.style.borderRadius = native ? "30px" : cs.borderRadius || "12px";
       const ring = document.createElement("div");
-      ring.className = "adaptif-field-glow-ring";
+      ring.className =
+        hit.tone === "danger"
+          ? "adaptif-field-glow-ring is-danger"
+          : hit.tone === "neutral"
+            ? "adaptif-field-glow-ring is-neutral"
+            : "adaptif-field-glow-ring";
       ring.style.setProperty("--glow-x", `${x.toFixed(2)}%`);
       ring.style.setProperty("--glow-y", `${y.toFixed(2)}%`);
       host.appendChild(ring);

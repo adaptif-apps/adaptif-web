@@ -3,10 +3,19 @@ import crypto from "node:crypto";
 import {
   COURSE_ARCHETYPES,
   createAcademyItem,
+  defaultFunnelVisibility,
   getAcademyItemById,
   updateAcademyItem,
   type AcademySlide,
 } from "../../../../lib/academyDb";
+import {
+  buildAcademySystemPrompt,
+  normalizeGeneratedSlides,
+  translateCourseToSpanish,
+} from "../../../../lib/academyGenerator";
+import { auditSlideQuality } from "../../../../lib/coursePipeline";
+import { generateAndSaveCourseImages } from "../../../../lib/courseImageGenerator";
+import { getTemplatePackShowcase } from "../../../../data/templatePackShowcase";
 import { generateStructuredJson } from "../../../../lib/aiJsonClient";
 import { createBlogPost, getBlogPostById, updateBlogPost, type BlogSection } from "../../../../lib/blogDb";
 import { getCampaignById, updateCampaign } from "../../../../lib/campaignDb";
@@ -51,32 +60,57 @@ export const POST: APIRoute = async ({ params, request, cookies }) => {
   try {
     const body = await request.json().catch(() => ({}));
     const step = String(body?.step || "") as StepName;
+    const outputLanguage: "en" | "es" = body?.outputLanguage === "es" ? "es" : "en";
+    const langRule =
+      outputLanguage === "es"
+        ? "Write ALL output in clear, natural Spanish (neutral Latin American / global Spanish), keeping technical terms where natural."
+        : "Write ALL output in natural, persuasive American English (en-US).";
+    const archListSummary = COURSE_ARCHETYPES.map((a) => `${a.id}: ${a.name} (${a.tagline})`).join("\n- ");
+    const isAutoArch = campaign.archetype === "auto";
     const archMeta = COURSE_ARCHETYPES.find((a) => a.id === campaign.archetype) || COURSE_ARCHETYPES[3];
 
     if (step === "blueprint") {
       const sys = `You are the Adaptif Growth & Curriculum Architect.
-Design a cohesive 4-piece marketing funnel blueprint (Blog -> Free Guide -> Paid Course + Slides -> ${
+Design a cohesive 4-piece marketing funnel blueprint (Blog -> Free Guide Download Landing -> Paid Course Landing + Slides -> ${
         campaign.funnelGoal === "plan" ? campaign.planName : "Paid Course Conversion"
-      }) tailored to the "${archMeta.name}" archetype.
+      }).
+Available Campaign Template Packs:
+- ${archListSummary}
+
+${isAutoArch ? "Choose the SINGLE best matching template pack id from the list above based on the campaign title and brief, and explain briefly why." : `Tailor everything to the "${archMeta.name}" (${archMeta.id}) template pack.`}
+
 Return ONLY valid JSON:
 {
+  "recommendedArchetype": "one of: ${COURSE_ARCHETYPES.map((a) => a.id).join(" | ")}",
+  "templateReason": "1 crisp sentence explaining why this template pack fits the campaign",
   "angle": "Core strategic angle in 1-2 sentences",
   "targetAudience": "Specific ICP / creator / team profile",
   "blogHook": "Top-of-funnel editorial hook for the Blog post",
-  "guideHook": "Lead-magnet hook for the Free Guide",
-  "coursePromise": "Core transformation promise of the Paid Course",
+  "guideHook": "Lead-magnet hook for the Free Guide download landing",
+  "coursePromise": "Core transformation promise of the Paid Course landing",
   "ctaStrategy": "How each piece feeds the next",
   "blogTitle": "Suggested Blog post title (max 72 chars)",
   "guideTitle": "Suggested Free Guide title (max 68 chars)",
   "courseTitle": "Suggested Paid Course title (max 68 chars)"
-}`;
+}
+Language: ${langRule} Never use em-dashes.`;
       const user = `Campaign Title: ${campaign.title}
-Archetype: ${archMeta.name} (${archMeta.tagline})
+Requested Template Pack: ${isAutoArch ? "AUTO (pick the best match)" : `${archMeta.name} (${archMeta.id})`}
 Funnel Goal: ${campaign.funnelGoal === "plan" ? `Convert to ${campaign.planName}` : "Sell Paid Course"}
 Brief: ${campaign.brief || campaign.title}`;
 
       const generated = await generateStructuredJson(sys, user);
+      const validIds = COURSE_ARCHETYPES.map((a) => a.id);
+      const pickedArchetype =
+        isAutoArch && validIds.includes(generated?.recommendedArchetype)
+          ? generated.recommendedArchetype
+          : isAutoArch
+            ? "creative-strategy"
+            : campaign.archetype;
+
       const blueprint = {
+        recommendedArchetype: pickedArchetype,
+        templateReason: String(generated?.templateReason || ""),
         angle: String(generated?.angle || ""),
         targetAudience: String(generated?.targetAudience || ""),
         blogHook: String(generated?.blogHook || ""),
@@ -88,7 +122,10 @@ Brief: ${campaign.brief || campaign.title}`;
         courseTitle: String(generated?.courseTitle || campaign.title),
       };
 
-      const updated = await updateCampaign(campaign.id, { blueprint });
+      const updated = await updateCampaign(campaign.id, {
+        archetype: pickedArchetype,
+        blueprint,
+      });
       return new Response(JSON.stringify({ step, campaign: updated, blueprint }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -97,50 +134,32 @@ Brief: ${campaign.brief || campaign.title}`;
 
     if (step === "course") {
       const bp = (campaign.blueprint || {}) as any;
-      const sys = `You are the Adaptif Course & Curriculum Designer.
-Create a complete Paid Course + Slide Deck specialized for the "${archMeta.name}" archetype.
-Archetype hero style: ${archMeta.heroStyle}.
-Archetype specialized sections: ${archMeta.specializedSections.join(", ")}.
-Preferred slide layouts: ${archMeta.slideFocus}.
-Valid slide layouts: "cover", "split", "bullets", "grid", "quote", "cta", "timeline", "comparison", "prompt-recipe", "stat-hero", "checklist", "diagram", "pillars", "funnel".
-
-Return ONLY valid JSON:
-{
-  "title": "Course title (max 68 chars)",
-  "subtitle": "Crisp 1-2 sentence value proposition",
-  "description": "2-3 sentence course overview",
-  "category": "${archMeta.name}",
-  "heroBadge": "SHORT UPPERCASE BADGE",
-  "readTime": "6 Modules · 90 min",
-  "audience": "Who this course is built for",
-  "takeaways": ["Takeaway 1", "Takeaway 2", "Takeaway 3", "Takeaway 4"],
-  "customModules": [
-    { "tag": "Module 01", "title": "Module title", "body": "2 sentence module summary" }
-  ],
-  "faq": [
-    { "q": "Question?", "a": "Clear answer." }
-  ],
-  "slides": [
-    {
-      "layout": "cover",
-      "eyebrow": "ADAPTIF ACADEMY",
-      "title": "Course Title",
-      "subtitle": "Compelling subtitle",
-      "body": "Opening framing statement",
-      "bullets": []
-    }
-  ]
-}
-Generate 8 to 10 slides (starting with "cover" and ending with "cta") and 4 to 6 customModules. Never use em-dashes.`;
+      const archNote = `Archetype: ${archMeta.name} (${archMeta.badge}). Hero style: ${archMeta.heroStyle}. Specialized landing sections: ${archMeta.specializedSections.join(", ")}. Preferred slide focus: ${archMeta.slideFocus}.`;
+      const sys = buildAcademySystemPrompt("course", outputLanguage, archNote);
 
       const user = `Campaign: ${campaign.title}
 Brief: ${campaign.brief || campaign.title}
 Course Promise: ${bp.coursePromise || campaign.brief || campaign.title}
 Target Audience: ${bp.targetAudience || "Creative teams and AI builders"}
-Suggested Course Title: ${bp.courseTitle || campaign.title}`;
+Suggested Course Title: ${bp.courseTitle || campaign.title}
+Strategic Angle: ${bp.angle || campaign.brief || ""}`;
 
       const generated = await generateStructuredJson(sys, user);
-      const slides = normalizeSlides(generated?.slides || []);
+      const slides = normalizeGeneratedSlides(generated?.slides || [], "course");
+      const courseTitle = String(generated?.title || bp.courseTitle || campaign.title);
+      const courseSubtitle = String(generated?.subtitle || "");
+      const courseDesc = String(generated?.description || "");
+      const courseCategory = String(generated?.category || archMeta.name);
+
+      // Always generate Spanish slide deck alongside English so Slide Viewer EN/ES works immediately
+      const esTranslation = await translateCourseToSpanish({
+        title: courseTitle,
+        subtitle: courseSubtitle,
+        description: courseDesc,
+        category: courseCategory,
+        slides,
+      });
+
       const upsell: UpsellConfig = {
         mode: campaign.funnelGoal === "plan" ? "custom" : "auto",
         enabled: true,
@@ -154,16 +173,51 @@ Suggested Course Title: ${bp.courseTitle || campaign.title}`;
         ctaHref: "/pricing",
       };
 
-      const landingData = {
-        heroBadge: String(generated?.heroBadge || archMeta.badge.toUpperCase()),
-        readTime: String(generated?.readTime || "6 Modules"),
-        audience: String(generated?.audience || bp.targetAudience || "Creative & AI Teams"),
-        takeaways: Array.isArray(generated?.takeaways) ? generated.takeaways.map(String).slice(0, 6) : [],
-        faq: Array.isArray(generated?.faq) ? generated.faq.slice(0, 6) : [],
-        customModules: Array.isArray(generated?.customModules) ? generated.customModules.slice(0, 8) : [],
+      const rawFunnel =
+        generated?.landingData?.funnel && typeof generated.landingData.funnel === "object"
+          ? { ...generated.landingData.funnel }
+          : undefined;
+
+      const qualityReport = auditSlideQuality(slides);
+      let archImages: Record<string, string> = {};
+      if (campaign.archetype === "image-generation") {
+        try {
+          archImages = await generateAndSaveCourseImages(
+            {
+              courseTitle: String(generated?.title || campaign.title),
+              category: String(generated?.category || archMeta.name),
+              niche: campaign.brief || campaign.title,
+              pack: campaign.archetype,
+            },
+            campaign.slug
+          );
+        } catch {
+          archImages = {};
+        }
+      }
+      const landingData: any = {
+        heroBadge: String(generated?.landingData?.heroBadge || archMeta.badge.toUpperCase()),
+        readTime: String(generated?.landingData?.readTime || `${slides.length} slides`),
+        audience: String(generated?.landingData?.audience || bp.targetAudience || "Creative & AI Teams"),
+        takeaways: Array.isArray(generated?.landingData?.takeaways)
+          ? generated.landingData.takeaways.map(String).slice(0, 6)
+          : [],
+        faq: Array.isArray(generated?.landingData?.faq)
+          ? generated.landingData.faq.map((f: any) => ({ q: String(f?.q ?? ""), a: String(f?.a ?? "") })).slice(0, 6)
+          : [],
+        funnelVisibility: defaultFunnelVisibility(undefined),
+        funnel: rawFunnel,
         archetype: campaign.archetype,
         themePreset: campaign.themePreset,
+        accentColor: getTemplatePackShowcase(campaign.archetype).accent,
+        ...(Object.keys(archImages).length > 0 ? { archImages } : {}),
+        qualityReport,
+        freshness: {
+          verifiedAt: new Date().toISOString(),
+          pack: campaign.archetype,
+        },
         upsell,
+        ...(esTranslation ? esTranslation : {}),
       };
 
       let course = campaign.courseId ? await getAcademyItemById(campaign.courseId) : null;
@@ -173,8 +227,13 @@ Suggested Course Title: ${bp.courseTitle || campaign.title}`;
           subtitle: String(generated?.subtitle || ""),
           description: String(generated?.description || ""),
           category: String(generated?.category || archMeta.name),
-          landingData: { ...(course.landingData || {}), ...landingData },
-          slides,
+          landingData: {
+            ...(course.landingData || {}),
+            ...landingData,
+            funnelVisibility: defaultFunnelVisibility(course.landingData?.funnelVisibility),
+            funnel: rawFunnel || course.landingData?.funnel,
+          },
+          slides: slides.length > 0 ? slides : course.slides,
         });
       } else {
         course = await createAcademyItem({
@@ -225,7 +284,7 @@ Return ONLY valid JSON:
     }
   ]
 }
-Generate 6 to 7 crisp slides (starting with "cover" and ending with "cta" pointing to the course). Never use em-dashes.`;
+Generate 6 to 7 crisp slides (starting with "cover" and ending with "cta" pointing to the course). Language: ${langRule} Never use em-dashes.`;
 
       const user = `Campaign: ${campaign.title}
 Guide Hook: ${bp.guideHook || campaign.brief || campaign.title}
@@ -329,7 +388,7 @@ Return ONLY valid JSON:
     }
   ]
 }
-Generate 4 to 5 sections mixing 1-column and 2-column layouts. Valid block formats: "eyebrow", "title", "title_highlight", "subtitle", "paragraph", "quote". Never use em-dashes.`;
+Generate 4 to 5 sections mixing 1-column and 2-column layouts. Valid block formats: "eyebrow", "title", "title_highlight", "subtitle", "paragraph", "quote". Language: ${langRule} Never use em-dashes.`;
 
       const user = `Campaign: ${campaign.title}
 Blog Hook: ${bp.blogHook || campaign.brief || campaign.title}

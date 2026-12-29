@@ -1,4 +1,4 @@
-import { getAcademySettings } from "./academyDb";
+import { getAcademyAiCredentials } from "./academyDb";
 
 function extractJson(text: string): any {
   const cleaned = text
@@ -13,13 +13,12 @@ function extractJson(text: string): any {
 }
 
 export async function generateStructuredJson(systemPrompt: string, userPrompt: string): Promise<any> {
-  const settings = await getAcademySettings();
-  const apiKey = (settings.aiApiKey || "").trim();
+  const { provider, apiKey } = await getAcademyAiCredentials();
   if (!apiKey) {
-    throw new Error("No AI API Key configured. Add it in Preferences -> Configuration -> AI Engine first.");
+    throw new Error("No AI API Key configured. Add your Gemini or OpenAI API key in Preferences -> Configuration -> AI Engine first.");
   }
 
-  if (settings.aiProvider === "openai") {
+  if (provider === "openai") {
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -42,20 +41,42 @@ export async function generateStructuredJson(systemPrompt: string, userPrompt: s
     return extractJson(raw);
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
-      generationConfig: {
-        temperature: 0.45,
-        responseMimeType: "application/json",
-      },
-    }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data?.error?.message || `Gemini API error (${res.status})`);
-  const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-  return extractJson(raw);
+  const geminiModels = [
+    "gemini-2.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-3.5-flash",
+  ];
+  let lastError: Error | null = null;
+  for (let i = 0; i < geminiModels.length; i++) {
+    const model = geminiModels[i];
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+          generationConfig: {
+            temperature: 0.45,
+            responseMimeType: "application/json",
+          },
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(`${model}: ${data?.error?.message || `Gemini API error (${res.status})`}`);
+      }
+      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      return extractJson(raw);
+    } catch (err: any) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      if (i < geminiModels.length - 1) {
+        await new Promise((r) => setTimeout(r, 800 * (i + 1)));
+      }
+    }
+  }
+  throw lastError || new Error("Gemini API failed across all fallback models.");
 }

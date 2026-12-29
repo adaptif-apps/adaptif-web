@@ -25,7 +25,7 @@ export const GET: APIRoute = async ({ params }) => {
   }
 };
 
-export const PATCH: APIRoute = async ({ params, request, cookies }) => {
+export const PATCH: APIRoute = async ({ params, request, cookies, url }) => {
   if (!hasValidStudioSession(cookies)) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
@@ -40,6 +40,10 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
         status: 404,
         headers: { "Content-Type": "application/json" },
       });
+    }
+    if (post.slug) {
+      const warmUrl = `${url.origin}/api/campaigns/preview-snapshot?path=${encodeURIComponent(`/blog/${post.slug}`)}&v=${encodeURIComponent(post.updatedAt || "1")}`;
+      void fetch(warmUrl).catch(() => {});
     }
     return new Response(JSON.stringify({ ok: true, post }), {
       status: 200,

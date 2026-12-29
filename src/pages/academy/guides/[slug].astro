@@ -7,14 +7,25 @@ import AcademyDraftBadge from "../../../components/AcademyDraftBadge.astro";
 import { hasStudioSession } from "../../../lib/studioAuth";
 import { getAcademyItemBySlug, listAcademyItems, verifyAccessToken } from "../../../lib/academyDb";
 import { resolveUpsellBanner } from "../../../lib/upsell";
+import { buildSampleGuideForPack } from "../../../lib/templatePackSamples";
+import { getPackAccent } from "../../../lib/packAccents";
+import "../../../styles/academy/heroPackThemes.css";
 
 export const prerender = false;
 
 const slug = Astro.params.slug || "";
-const isPreview = Astro.url.searchParams.get("preview") === "1";
-const isEditMode = Astro.url.searchParams.get("edit") === "1";
-const canPreviewDraft = isPreview || isEditMode || hasStudioSession(Astro.cookies);
-const item = await getAcademyItemBySlug(slug, "guide", canPreviewDraft);
+const isStudio = hasStudioSession(Astro.cookies);
+const isPreview = isStudio && Astro.url.searchParams.get("preview") === "1";
+const isEditMode = isStudio && Astro.url.searchParams.get("edit") === "1";
+const canPreviewDraft = isStudio;
+if (isEditMode || isPreview) {
+  Astro.response.headers.set("Cache-Control", "no-store, private");
+}
+const isEmbed = Astro.url.searchParams.get("embed") === "1";
+const packPreviewId = isStudio ? Astro.url.searchParams.get("pack") : null;
+const item = packPreviewId
+  ? buildSampleGuideForPack(packPreviewId)
+  : await getAcademyItemBySlug(slug, "guide", canPreviewDraft);
 
 if (!item) {
   return Astro.redirect("/academy/guides");
@@ -29,11 +40,20 @@ const resolvedUpsell = resolveUpsellBanner({
   sourceSlug: item.slug,
   courses: allCourses
 });
+const guideArchetype = item.landingData?.archetype || "creative-strategy";
+const guideThemePreset = item.landingData?.themePreset || "obsidian-editorial";
+const guideAccent = getPackAccent(guideArchetype);
 ---
 
 <Layout title={`${item.title} — Free Guide | Adaptif Academy`} description={item.subtitle || item.description}>
+  {isEmbed && <style is:global>#adaptif-whatsapp-fab, .academy-draft-badge, .gd-preview-bar, #gd-edit-bar, .guide-preview-bar { display: none !important; }</style>}
   <Header />
-  <main class="guide-landing">
+  <main
+    class="guide-landing"
+    data-archetype={guideArchetype}
+    data-theme-preset={guideThemePreset}
+    style={`--pack-accent:${guideAccent.accent};--pack-accent-glow:${guideAccent.glow};--pack-accent-soft:${guideAccent.soft};`}
+  >
     <section class="guide-hero is-visible">
       <div class="guide-container">
         <div class="guide-breadcrumb">
@@ -50,8 +70,8 @@ const resolvedUpsell = resolveUpsellBanner({
               <span class="badge-free">{item.landingData.heroBadge || "Free Guide"}</span>
               {item.landingData.readTime && <span class="badge-meta">{item.landingData.readTime}</span>}
             </div>
-            <h1 class="guide-title">{item.title}</h1>
-            <p class="guide-subtitle">{item.subtitle || item.description}</p>
+            <h1 class="guide-title" {...(isEditMode ? { contenteditable: "true", "data-guide-edit": "title", spellcheck: "false" } : {})}>{item.title}</h1>
+            <p class="guide-subtitle" {...(isEditMode ? { contenteditable: "true", "data-guide-edit": "subtitle", spellcheck: "false" } : {})}>{item.subtitle || item.description}</p>
             <div class="guide-hero-actions">
               {isUnlocked ? (
                 <>
@@ -85,7 +105,7 @@ const resolvedUpsell = resolveUpsellBanner({
           <div class="overview-card">
             <span class="section-eyebrow">Overview</span>
             <h2 class="section-title">What this playbook covers</h2>
-            <p class="section-copy">{item.description}</p>
+            <p class="section-copy" {...(isEditMode ? { contenteditable: "true", "data-guide-edit": "description", spellcheck: "false" } : {})}>{item.description}</p>
             {item.landingData.audience && (
               <p class="audience-note">
                 <strong>Best for:</strong> {item.landingData.audience}
@@ -200,14 +220,29 @@ const resolvedUpsell = resolveUpsellBanner({
     )}
   </main>
 
-  {isPreview && (
+  {isEditMode && (
+    <div class="gd-preview-bar" id="gd-edit-bar" data-guide-id={item.id}>
+      <div class="gd-preview-status">
+        <span class="gd-preview-dot"></span>
+        <span>Edit Mode · Click any highlighted heading or paragraph</span>
+      </div>
+      <div class="gd-preview-actions">
+        <a href="/campaign-builder?tab=guide" class="gd-preview-btn-glass">← Campaign Builder</a>
+        <a href={`/academy/guides/${item.slug}/slides?edit=1`} class="gd-preview-btn-glass">Edit Slides</a>
+        <button type="button" class="gd-preview-btn-cyan" id="btn-save-guide-inline">Save Changes</button>
+      </div>
+    </div>
+  )}
+
+  {isPreview && !isEditMode && (
     <div class="gd-preview-bar" id="gd-preview-bar">
       <div class="gd-preview-status">
         <span class="gd-preview-dot"></span>
         <span>Preview Mode · {item.status === "published" ? "Published" : "Draft"}</span>
       </div>
       <div class="gd-preview-actions">
-        <a href="/course-builder?tab=guide" class="gd-preview-btn-glass">← Course Builder</a>
+        <a href="/campaign-builder?tab=guide" class="gd-preview-btn-glass">← Campaign Builder</a>
+        <a href={`/academy/guides/${item.slug}?edit=1`} class="gd-preview-btn-glass">Edit Mode</a>
         <a href={`/academy/guides/${item.slug}/slides?preview=1`} class="gd-preview-btn-cyan">View Slides</a>
       </div>
     </div>
@@ -219,6 +254,37 @@ const resolvedUpsell = resolveUpsellBanner({
 
 <script>
   import { executeInvisibleTurnstile } from "../../../lib/turnstileClient";
+
+  // Inline Edit Mode (?edit=1) save handler
+  const editBar = document.getElementById("gd-edit-bar");
+  const saveInlineBtn = document.getElementById("btn-save-guide-inline") as HTMLButtonElement | null;
+  saveInlineBtn?.addEventListener("click", async () => {
+    const guideId = editBar?.dataset.guideId;
+    if (!guideId) return;
+    const readField = (key: string) =>
+      document.querySelector<HTMLElement>(`[data-guide-edit="${key}"]`)?.textContent?.trim() || "";
+    saveInlineBtn.disabled = true;
+    saveInlineBtn.textContent = "Saving...";
+    try {
+      const res = await fetch(`/api/academy/items/${encodeURIComponent(guideId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: readField("title"),
+          subtitle: readField("subtitle"),
+          description: readField("description")
+        })
+      });
+      if (!res.ok) throw new Error("Save failed");
+      saveInlineBtn.textContent = "Saved!";
+      setTimeout(() => { saveInlineBtn.textContent = "Save Changes"; }, 1600);
+    } catch {
+      saveInlineBtn.textContent = "Save failed";
+      setTimeout(() => { saveInlineBtn.textContent = "Save Changes"; }, 1800);
+    } finally {
+      saveInlineBtn.disabled = false;
+    }
+  });
 
   const form = document.getElementById("guide-lead-form") as HTMLFormElement | null;
   const errorEl = document.getElementById("guide-form-error");

@@ -1,0 +1,16 @@
+---
+interface Props {
+  eyebrow?: string;
+  title: string;
+  lead?: string;
+  align?: "center" | "left";
+}
+
+const { eyebrow, title, lead, align = "center" } = Astro.props;
+---
+
+<header class:list={["adaptif-section-head", { "is-left": align === "left" }]}>
+  {eyebrow && <span class="section-eyebrow">{eyebrow}</span>}
+  <h2 class="section-title">{title}</h2>
+  {lead && <p class="adaptif-section-lead">{lead}</p>}
+</header>

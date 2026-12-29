@@ -32,7 +32,7 @@ export const GET: APIRoute = async ({ params }) => {
   }
 };
 
-export const PATCH: APIRoute = async ({ params, request, cookies }) => {
+export const PATCH: APIRoute = async ({ params, request, cookies, url }) => {
   if (!hasValidStudioSession(cookies)) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
       status: 401,
@@ -54,6 +54,15 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
         status: 404,
         headers: { "Content-Type": "application/json" }
       });
+    }
+    // Fire-and-forget warm-up of cached hero snapshot for Campaign Hub
+    if (updated.slug) {
+      const previewPath =
+        updated.kind === "guide"
+          ? `/academy/guides/${updated.slug}`
+          : `/academy/courses/${updated.slug}`;
+      const warmUrl = `${url.origin}/api/campaigns/preview-snapshot?path=${encodeURIComponent(previewPath)}&v=${encodeURIComponent(updated.updatedAt || "1")}`;
+      void fetch(warmUrl).catch(() => {});
     }
     return new Response(JSON.stringify({ item: updated }), {
       status: 200,

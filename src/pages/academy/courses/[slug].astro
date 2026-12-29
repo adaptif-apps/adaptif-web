@@ -21,14 +21,25 @@ import {
 } from "../../../lib/academyDb";
 import { resolveUpsellBanner } from "../../../lib/upsell";
 import { getPaymentSettings } from "../../../lib/paymentDb";
+import { buildSampleCourseForPack } from "../../../lib/templatePackSamples";
+import HeroShowcasePacks from "../../../components/academy/HeroShowcasePacks.astro";
+import "../../../styles/academy/heroPackThemes.css";
 
 export const prerender = false;
 
 const slug = Astro.params.slug || "";
-const isPreview = Astro.url.searchParams.get("preview") === "1";
-const isEditMode = Astro.url.searchParams.get("edit") === "1";
-const canPreviewDraft = isPreview || isEditMode || hasStudioSession(Astro.cookies);
-const item = await getAcademyItemBySlug(slug, "course", canPreviewDraft);
+const isStudio = hasStudioSession(Astro.cookies);
+const isPreview = isStudio && Astro.url.searchParams.get("preview") === "1";
+const isEditMode = isStudio && Astro.url.searchParams.get("edit") === "1";
+const canPreviewDraft = isStudio;
+if (isEditMode || isPreview) {
+  Astro.response.headers.set("Cache-Control", "no-store, private");
+}
+const isEmbed = Astro.url.searchParams.get("embed") === "1";
+const packPreviewId = isStudio ? Astro.url.searchParams.get("pack") : null;
+const item = packPreviewId
+  ? buildSampleCourseForPack(packPreviewId)
+  : await getAcademyItemBySlug(slug, "course", canPreviewDraft);
 
 if (!item) {
   return Astro.redirect("/academy/courses");
@@ -320,6 +331,7 @@ const defaultArchTags: Record<CourseArchetype, string[]> = {
 ---
 
 <Layout title={`${item.title} — Course | Adaptif Academy`} description={item.subtitle || item.description}>
+  {isEmbed && <style is:global>#adaptif-whatsapp-fab, .academy-draft-badge, .cf-edit-bar, #cf-preview-bar, .cf-preview-bar { display: none !important; }</style>}
   <Header />
   <main class:list={["course-funnel", { "is-edit-mode": isEditMode }]} data-theme-preset={themePreset} data-archetype={archetype}>
     <style set:html={orderCss}></style>
@@ -405,6 +417,7 @@ const defaultArchTags: Record<CourseArchetype, string[]> = {
               <path class="cf-flow-path cf-flow-path-4" d="M 0 80 H 24 C 40 80 44 94 44 110 V 198 C 44 214 48 226 64 226 H 110" />
             </svg>
 
+            {archetype === "image-generation" ? (
             <div class="cf-flow-card">
               <!-- Node Ports (Left Bottom & Right Top) -->
               <span class="cf-flow-port cf-port-l1" aria-hidden="true">
@@ -455,6 +468,9 @@ const defaultArchTags: Record<CourseArchetype, string[]> = {
               </div>
               {isEditMode && <input type="file" id="cf-flow-img-input" accept="image/*" hidden />}
             </div>
+            ) : (
+              <HeroShowcasePacks archetype={archetype} />
+            )}
           </div>
         </div>
       </div>
@@ -491,18 +507,32 @@ const defaultArchTags: Record<CourseArchetype, string[]> = {
           </div>
 
           <div class="cf-ba-grid">
-            {beforeAfter.beforeItems.slice(0, 3).map((card, idx) => (
-              <div class="cf-ba-card cf-ba-before">
-                <span class="cf-ba-pill cf-pill-before">Before · 0{idx + 1}</span>
-                <h3 {...ed(`landingData.funnel.beforeAfter.beforeItems.${idx}.title`)}>{card.title}</h3>
-                <p {...ed(`landingData.funnel.beforeAfter.beforeItems.${idx}.body`)}>{card.body}</p>
+            {beforeAfter.beforeItems.slice(0, 3).map((card: any, idx: number) => (
+              <div class:list={["cf-ba-card cf-ba-before", { "has-media": Boolean(card.image) }]}>
+                {card.image && (
+                  <div class="cf-ba-media">
+                    <img src={card.image} alt={card.title} loading="lazy" />
+                  </div>
+                )}
+                <div class="cf-ba-body">
+                  <span class="cf-ba-pill cf-pill-before">Before · 0{idx + 1}</span>
+                  <h3 {...ed(`landingData.funnel.beforeAfter.beforeItems.${idx}.title`)}>{card.title}</h3>
+                  <p {...ed(`landingData.funnel.beforeAfter.beforeItems.${idx}.body`)}>{card.body}</p>
+                </div>
               </div>
             ))}
-            {beforeAfter.afterItems.slice(0, 3).map((card, idx) => (
-              <div class="cf-ba-card cf-ba-after">
-                <span class="cf-ba-pill cf-pill-after">After · 0{idx + 1}</span>
-                <h3 {...ed(`landingData.funnel.beforeAfter.afterItems.${idx}.title`)}>{card.title}</h3>
-                <p {...ed(`landingData.funnel.beforeAfter.afterItems.${idx}.body`)}>{card.body}</p>
+            {beforeAfter.afterItems.slice(0, 3).map((card: any, idx: number) => (
+              <div class:list={["cf-ba-card cf-ba-after", { "has-media": Boolean(card.image) }]}>
+                {card.image && (
+                  <div class="cf-ba-media">
+                    <img src={card.image} alt={card.title} loading="lazy" />
+                  </div>
+                )}
+                <div class="cf-ba-body">
+                  <span class="cf-ba-pill cf-pill-after">After · 0{idx + 1}</span>
+                  <h3 {...ed(`landingData.funnel.beforeAfter.afterItems.${idx}.title`)}>{card.title}</h3>
+                  <p {...ed(`landingData.funnel.beforeAfter.afterItems.${idx}.body`)}>{card.body}</p>
+                </div>
               </div>
             ))}
           </div>
@@ -556,11 +586,18 @@ const defaultArchTags: Record<CourseArchetype, string[]> = {
           </div>
 
           <div class="cf-pillars-grid">
-            {pillars.items.slice(0, 6).map((pillar, idx) => (
-              <div class="cf-pillar-card">
-                <span class="cf-pillar-num">0{idx + 1}</span>
-                <h3 {...ed(`landingData.funnel.pillars.items.${idx}.title`)}>{pillar.title}</h3>
-                <p {...ed(`landingData.funnel.pillars.items.${idx}.body`)}>{pillar.body}</p>
+            {pillars.items.slice(0, 6).map((pillar: any, idx: number) => (
+              <div class:list={["cf-pillar-card", { "adaptif-media-card": Boolean(pillar.image) }]}>
+                {pillar.image && (
+                  <div class="adaptif-media-card__media">
+                    <img src={pillar.image} alt={pillar.title} loading="lazy" />
+                  </div>
+                )}
+                <div class={pillar.image ? "adaptif-media-card__body adaptif-card-copy" : "adaptif-card-copy"}>
+                  <span class="cf-pillar-num adaptif-card-pill">0{idx + 1}</span>
+                  <h3 {...ed(`landingData.funnel.pillars.items.${idx}.title`)}>{pillar.title}</h3>
+                  <p {...ed(`landingData.funnel.pillars.items.${idx}.body`)}>{pillar.body}</p>
+                </div>
               </div>
             ))}
           </div>
@@ -780,11 +817,18 @@ const defaultArchTags: Record<CourseArchetype, string[]> = {
             <h2 class="section-title" {...ed("landingData.funnel.deliverables.title")}>{deliverables.title}</h2>
           </div>
           <div class="cf-deliverables-grid">
-            {deliverables.items.slice(0, 4).map((deliv, idx) => (
-              <div class="cf-deliv-card">
-                <span class="cf-deliv-badge" {...ed(`landingData.funnel.deliverables.items.${idx}.badge`)}>{deliv.badge}</span>
-                <h3 {...ed(`landingData.funnel.deliverables.items.${idx}.title`)}>{deliv.title}</h3>
-                <p {...ed(`landingData.funnel.deliverables.items.${idx}.body`)}>{deliv.body}</p>
+            {deliverables.items.slice(0, 4).map((deliv: any, idx: number) => (
+              <div class:list={["cf-deliv-card", { "adaptif-media-card": Boolean(deliv.image) }]}>
+                {deliv.image && (
+                  <div class="adaptif-media-card__media">
+                    <img src={deliv.image} alt={deliv.title} loading="lazy" />
+                  </div>
+                )}
+                <div class={deliv.image ? "adaptif-media-card__body adaptif-card-copy" : "adaptif-card-copy"}>
+                  <span class="cf-deliv-badge adaptif-card-pill" {...ed(`landingData.funnel.deliverables.items.${idx}.badge`)}>{deliv.badge}</span>
+                  <h3 {...ed(`landingData.funnel.deliverables.items.${idx}.title`)}>{deliv.title}</h3>
+                  <p {...ed(`landingData.funnel.deliverables.items.${idx}.body`)}>{deliv.body}</p>
+                </div>
               </div>
             ))}
           </div>
@@ -2022,7 +2066,11 @@ const defaultArchTags: Record<CourseArchetype, string[]> = {
   .cf-section-head {
     text-align: center;
     max-width: 720px;
-    margin: 0 auto 32px;
+    margin: 0 auto 38px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
   }
 
   .section-eyebrow {
@@ -2032,21 +2080,25 @@ const defaultArchTags: Record<CourseArchetype, string[]> = {
     text-transform: uppercase;
     color: var(--cyan-primary);
     font-weight: 700;
-    margin-bottom: 8px;
+    margin: 0 0 var(--section-eyebrow-title-gap, 4px);
   }
 
   .section-title {
-    margin: 0 0 10px;
-    font-size: clamp(1.55rem, 2.7vw, 2.2rem);
-    line-height: 1.16;
+    margin: 0 0 var(--section-title-desc-gap, 12px);
+    font-size: clamp(1.75rem, 2.7vw, 2.2rem);
+    line-height: 1.15;
     color: var(--text-primary);
+  }
+
+  .section-title:last-child {
+    margin-bottom: 0;
   }
 
   .section-sub,
   .section-copy {
     margin: 0;
     font-size: 0.96rem;
-    line-height: 1.62;
+    line-height: var(--section-desc-line-height, 1.65);
     color: var(--text-secondary);
   }
 
@@ -2098,7 +2150,7 @@ const defaultArchTags: Record<CourseArchetype, string[]> = {
   }
 
   .cf-ba-card h3 {
-    margin: 0 0 10px;
+    margin: 0 0 var(--card-title-desc-gap, 4px);
     font-size: 1.38rem;
     line-height: 1.22;
     color: var(--text-primary);

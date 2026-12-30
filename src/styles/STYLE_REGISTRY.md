@@ -158,3 +158,15 @@ Used for secondary/item header actions and utility controls across both public a
 | `.adaptif-faq` | Global native `<details>` FAQ accordion container (`interpolate-size: allow-keywords`, `::details-content` smooth `210ms cubic-bezier(0.22, 1, 0.36, 1)` open/close animation, used in Home, Pricing, Audit `FaqSection.astro`, and Brand Style) |
 | `.adaptif-faq__icon` | Cyan `+` indicator that smoothly rotates `45deg` on `[open]` (`200ms cubic-bezier(0.22, 1, 0.36, 1)`) |
 | `.glass-panel` / `.adaptif-upsell-banner` | Frosted glass surface and cross-sell upsell banner documented in Brand Style (`10 · Web Cards & Banners`) |
+
+---
+
+## 11. Simplified 9-Color Palette, Semantic `light-dark()` Layer & Global Shadow
+
+- **Core Brand (6):** `Obsidian` (`#010307`, `--color-void`), `Brand Navy` (`#203866`, `--color-brand-navy`), `Brand Cyan` (`#48C8FF`, `--color-brand-cyan`), `Brand Cream` (`#FFFEF6`, `--color-brand-cream`), `Text Primary` (`#F4F7FB`, `--color-text-primary`), `Text Muted` (`#94A3B8`, `--color-text-secondary`).
+- **Status (3):** `Success Green` (`#34D399`, `--color-status-success`), `Warning Yellow` (`#FBBF24`, `--color-status-warning`), `Danger Red` (`#F87171`, `--color-status-danger`).
+- **Semantic Theme Layer (`tokens.css`):** 24 `light-dark()` tokens (`--surface-*`, `--ink-*`, `--line-*`, `--*-surface`) automatically flip between Dark and Light mode when `color-scheme` changes.
+- **Unified Projected Shadow:** `--shadow-ui-drop: 0px 4px 6px var(--shadow-ui-drop-color)` (automatically adjusts shadow opacity between Dark and Light).
+- **Empty & Error States:** `.adaptif-empty-state` and `.adaptif-error-state` consume semantic tokens directly for automatic theme parity.
+- **Live Brand Kit Endpoints:** `/brand-style/kit` (HTML folder + JSON manifest), `/brand-style/adaptif.css`, `/brand-style/adaptif-core.css`, `/brand-style/tokens.json`, and `/brand-style/guide.md`.
+- **Official Vector Assets:** `src/data/brandAssets.ts` (9 extracted PDF assets served from `public/brand/`).

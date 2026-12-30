@@ -1,6 +1,8 @@
 ---
 import { COURSE_THEME_PRESETS } from "../lib/academyDb";
 import BrandKitShareModal from "../components/brand-style/BrandKitShareModal.astro";
+import BrandMarksSection from "../components/brand-style/BrandMarksSection.astro";
+import BrandStyleSidebar from "../components/brand-style/BrandStyleSidebar.astro";
 import "../styles/global.css";
 
 export const prerender = false;
@@ -13,6 +15,8 @@ const colorTokens = [
   { name: "Glass Surface", token: "rgba(18, 44, 88, 0.45)", hex: "#122C58", role: "Inputs, dropdowns & cards" },
   { name: "Adaptif Cyan", token: "--color-cyan-400", hex: "#10B3F0", role: "Primary brand accent & CTAs" },
   { name: "Glow Cyan", token: "#48C8FF", hex: "#48C8FF", role: "Highlights, focus rings & badges" },
+  { name: "Brand Navy", token: "--color-brand-navy", hex: "#203866", role: "Logo dark surface & identity" },
+  { name: "Brand Cream", token: "--color-brand-cream", hex: "#FFFEF6", role: "Logo light surface & identity" },
   { name: "Text Primary", token: "--color-text-white", hex: "#F4F7FB", role: "Headings & primary copy" },
   { name: "Text Muted", token: "#94A3B8", hex: "#94A3B8", role: "Metadata, labels & hints" },
   { name: "Published Green", token: "#34D399", hex: "#34D399", role: "Live & active status" },
@@ -47,9 +51,9 @@ const colorTokens = [
           <img src="/logo.svg" alt="Adaptif" class="adaptif-tool-logo bs-logo-dark" width="84" height="40" />
           <img src="/logo-dark.svg" alt="Adaptif" class="adaptif-tool-logo bs-logo-light" width="84" height="40" />
         </a>
+        <span class="adaptif-tool-divider" aria-hidden="true"></span>
         <div class="adaptif-tool-title-stack">
-          <h1 class="adaptif-tool-title">Adaptif <span class="title-highlight">Brand Style</span></h1>
-          <span class="adaptif-eyebrow">Global Stylesheet &amp; UI Kit</span>
+          <h1 class="adaptif-tool-title"><span class="title-highlight">Brand Style</span></h1>
         </div>
       </div>
 
@@ -103,97 +107,11 @@ const colorTokens = [
     </header>
 
     <div class="bs-workspace">
-      <aside class="adaptif-sidebar adaptif-sidebar--sticky bs-sidebar" aria-label="Brand Style Sections">
-        <div class="adaptif-sidebar-search-wrap">
-          <svg class="adaptif-sidebar-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8" />
-            <path d="m21 21-4.3-4.3" />
-          </svg>
-          <input
-            type="search"
-            id="bs-sidebar-search"
-            class="adaptif-sidebar-search"
-            placeholder="Filter sections or classes..."
-            aria-label="Filter Brand Style sections or CSS classes"
-            autocomplete="off"
-          />
-        </div>
-        <span class="adaptif-sidebar-label">Sections</span>
-        <nav class="adaptif-sidebar-nav" role="tablist" aria-orientation="vertical">
-          <button type="button" class="adaptif-sidebar-item is-active" data-bs-tab="identity" role="tab" aria-selected="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/></svg>
-            <span>01 · Brand Marks</span>
-          </button>
-          <button type="button" class="adaptif-sidebar-item" data-bs-tab="colors" role="tab" aria-selected="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="8" r="1.5"/><circle cx="15.5" cy="12" r="1.5"/><circle cx="9" cy="13.5" r="1.5"/></svg>
-            <span>02 · Color Tokens</span>
-          </button>
-          <button type="button" class="adaptif-sidebar-item" data-bs-tab="typography" role="tab" aria-selected="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/></svg>
-            <span>03 · Typography</span>
-          </button>
-          <button type="button" class="adaptif-sidebar-item" data-bs-tab="actions" role="tab" aria-selected="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="5"/><path d="M9 12h6"/></svg>
-            <span>04 · Buttons &amp; Tabs</span>
-          </button>
-          <button type="button" class="adaptif-sidebar-item" data-bs-tab="forms" role="tab" aria-selected="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10h10"/><path d="M7 14h6"/></svg>
-            <span>05 · Forms &amp; Dropdowns</span>
-          </button>
-          <button type="button" class="adaptif-sidebar-item" data-bs-tab="presets" role="tab" aria-selected="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5-9 4.5-9-4.5L12 3z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5L12 21l9-4.5"/></svg>
-            <span>06 · Course Presets</span>
-          </button>
-          <button type="button" class="adaptif-sidebar-item" data-bs-tab="components" role="tab" aria-selected="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M9 10v10"/></svg>
-            <span>07 · Tables &amp; Feedback</span>
-          </button>
-          <button type="button" class="adaptif-sidebar-item" data-bs-tab="richtext" role="tab" aria-selected="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h10"/><path d="M4 17h12"/><circle cx="19" cy="15" r="3"/></svg>
-            <span>08 · Rich Text &amp; Tooltips</span>
-          </button>
-          <button type="button" class="adaptif-sidebar-item" data-bs-tab="panels" role="tab" aria-selected="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 4v16"/></svg>
-            <span>09 · Sidebars &amp; Panels</span>
-          </button>
-          <button type="button" class="adaptif-sidebar-item" data-bs-tab="webcards" role="tab" aria-selected="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="14" width="8" height="6" rx="1.5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/></svg>
-            <span>10 · Web Cards &amp; Banners</span>
-          </button>
-          <button type="button" class="adaptif-sidebar-item" data-bs-tab="editorial" role="tab" aria-selected="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h7"/><path d="M4 18h7"/><rect x="14" y="11" width="6" height="8" rx="1.5"/></svg>
-            <span>11 · Editorial &amp; Metrics</span>
-          </button>
-        </nav>
-        <p class="bs-sidebar-empty" id="bs-sidebar-empty" hidden>No matching sections</p>
-      </aside>
+      <BrandStyleSidebar />
 
       <main class="bs-main">
       <!-- 1. Brand Marks -->
-      <section class="bs-section" data-bs-screen="identity">
-        <div class="bs-section-head">
-          <span class="adaptif-eyebrow">01 · Identity</span>
-          <h2>Brand Marks &amp; Logos</h2>
-        </div>
-        <div class="bs-list">
-          <div class="bs-row-item">
-            <img src="/logo.svg" alt="Adaptif Wordmark" class="bs-specimen-logo bs-logo-dark" />
-            <img src="/logo-dark.svg" alt="Adaptif Wordmark" class="bs-specimen-logo bs-logo-light" />
-            <div class="bs-specimen-meta">
-              <strong>Primary Wordmark</strong>
-              <code class="bs-logo-dark">/logo.svg</code>
-              <code class="bs-logo-light">/logo-dark.svg</code>
-            </div>
-          </div>
-          <div class="bs-row-item">
-            <img src="/favicon.svg" alt="Adaptif Icon Mark" class="bs-specimen-favicon" />
-            <div class="bs-specimen-meta">
-              <strong>App Icon &amp; Favicon</strong>
-              <code>/favicon.svg</code>
-            </div>
-          </div>
-        </div>
-      </section>
+      <BrandMarksSection />
 
       <!-- 2. Color Palette -->
       <section class="bs-section" data-bs-screen="colors" hidden>
@@ -362,6 +280,32 @@ const colorTokens = [
               </div>
             </div>
           </div>
+
+          <div class="bs-control-group" style="margin-top:24px;">
+            <div class="bs-subhead-row">
+              <span class="bs-group-label" style="margin-bottom:0;">Global Empty &amp; Error States</span>
+              <button type="button" class="cms-btn" data-copy-snippet='<div class="adaptif-empty-state"><h3 class="adaptif-empty-state__title">No results found</h3><p class="adaptif-empty-state__desc">Try adjusting your filters or create a new item.</p></div>'>Copy Snippet</button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;">
+              <div class="adaptif-empty-state">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="22" height="22" style="color:var(--color-brand-cyan);" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <h3 class="adaptif-empty-state__title">No items match this view</h3>
+                <p class="adaptif-empty-state__desc">Adjust your active filters or add a new record to get started.</p>
+              </div>
+              <div class="adaptif-error-state">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="22" height="22" style="color:#f87171;" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 8v4" />
+                  <path d="M12 16h.01" />
+                </svg>
+                <h3 class="adaptif-error-state__title">Unable to load records</h3>
+                <p class="adaptif-error-state__desc">Check your connection and retry in a few seconds.</p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -485,7 +429,7 @@ const colorTokens = [
                 <input
                   type="search"
                   class="adaptif-input"
-                  style="width:100%;height:33px;border-radius:30px;padding:0 1.2rem 0 2.35rem;border:none;background:linear-gradient(96.37deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.03) 100.46%);box-shadow:0px 4px 6px rgba(0, 0, 0, 0.2), inset 0px 0px 5px rgba(255, 255, 255, 0.16);"
+                  style="width:100%;height:33px;border-radius:30px;padding:0 1.2rem 0 2.35rem;"
                   placeholder="Search people, companies, or domains..."
                   autocomplete="off"
                 />
@@ -729,6 +673,32 @@ const colorTokens = [
                     </tr>
                   </tbody>
                 </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="bs-control-group" style="margin-top:24px;">
+            <div class="bs-subhead-row">
+              <span class="bs-group-label" style="margin-bottom:0;">Global Empty &amp; Error States</span>
+              <button type="button" class="cms-btn" data-copy-snippet='<div class="adaptif-empty-state"><h3 class="adaptif-empty-state__title">No results found</h3><p class="adaptif-empty-state__desc">Try adjusting your filters or create a new item.</p></div>'>Copy Snippet</button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;">
+              <div class="adaptif-empty-state">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="22" height="22" style="color:var(--color-brand-cyan);" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <h3 class="adaptif-empty-state__title">No items match this view</h3>
+                <p class="adaptif-empty-state__desc">Adjust your active filters or add a new record to get started.</p>
+              </div>
+              <div class="adaptif-error-state">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="22" height="22" style="color:#f87171;" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 8v4" />
+                  <path d="M12 16h.01" />
+                </svg>
+                <h3 class="adaptif-error-state__title">Unable to load records</h3>
+                <p class="adaptif-error-state__desc">Check your connection and retry in a few seconds.</p>
               </div>
             </div>
           </div>
@@ -1413,9 +1383,38 @@ const colorTokens = [
     <script>
       import { initStudioDropdowns } from "../lib/studioDropdown";
       import { initFieldGlowAndCaret } from "../scripts/fieldGlowAndCaret";
+      import { initCmsTabsIndicators } from "../lib/cmsTabs";
 
       initStudioDropdowns(document.querySelector(".bs-main"));
       initFieldGlowAndCaret();
+      initCmsTabsIndicators();
+
+      // Make demo tab bars & segmented toggles inside Brand Style interactive
+      document.querySelectorAll<HTMLElement>(".bs-main .cms-tabs-bar").forEach((bar) => {
+        const tabs = bar.querySelectorAll<HTMLButtonElement>(".cms-tab-btn");
+        tabs.forEach((tab) => {
+          tab.addEventListener("click", () => {
+            tabs.forEach((t) => {
+              const active = t === tab;
+              t.classList.toggle("is-active", active);
+              t.setAttribute("aria-pressed", active ? "true" : "false");
+            });
+          });
+        });
+      });
+
+      document.querySelectorAll<HTMLElement>(".bs-main .adaptif-segmented").forEach((group) => {
+        const btns = group.querySelectorAll<HTMLButtonElement>(".adaptif-segmented-btn");
+        btns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            btns.forEach((b) => {
+              const active = b === btn;
+              b.classList.toggle("is-active", active);
+              b.setAttribute("aria-pressed", active ? "true" : "false");
+            });
+          });
+        });
+      });
 
       const bsGlassDd = document.getElementById("bs-glass-dd-demo");
       const bsGlassBtn = document.getElementById("bs-glass-dd-trigger");
@@ -1474,6 +1473,10 @@ const colorTokens = [
         if (updateHash && window.location.hash !== `#${resolved}`) {
           history.replaceState(null, "", `#${resolved}`);
         }
+
+        requestAnimationFrame(() => {
+          window.dispatchEvent(new Event("resize"));
+        });
       }
 
       navItems.forEach((btn) => {
@@ -2023,18 +2026,125 @@ const colorTokens = [
 
       :global(body[data-bs-theme="light"] .adaptif-segmented::before) {
         background: #ffffff;
-        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+        box-shadow: var(--shadow-ui-drop);
       }
 
       :global(body[data-bs-theme="light"] .adaptif-segmented-btn.is-active) {
         background: #ffffff;
         color: #0284c7;
-        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+        box-shadow: var(--shadow-ui-drop);
       }
 
       :global(body[data-bs-theme="light"] .adaptif-segmented.has-indicator .adaptif-segmented-btn.is-active) {
         background: transparent;
         box-shadow: none;
+      }
+
+      /* 04 · Buttons, Tabs & Badges (Semantic Tokens) */
+      :global(body[data-bs-theme="light"] .cms-tabs-bar) {
+        background: var(--surface-track);
+        box-shadow: inset 0 0 0 1px var(--line-subtle);
+      }
+
+      :global(body[data-bs-theme="light"] .cms-tabs-indicator) {
+        background: var(--surface-pill-active);
+        box-shadow: var(--shadow-ui-drop), inset 0 0 0 1px var(--line-accent);
+      }
+
+      :global(body[data-bs-theme="light"] .cms-tab-btn) {
+        color: var(--ink-secondary);
+      }
+
+      :global(body[data-bs-theme="light"] .cms-tab-btn:hover) {
+        color: var(--ink-primary);
+      }
+
+      :global(body[data-bs-theme="light"] .cms-tab-btn.is-active) {
+        color: var(--ink-accent);
+        background: transparent;
+        box-shadow: none;
+      }
+
+      :global(body[data-bs-theme="light"] .cms-btn--save) {
+        color: var(--ink-accent-strong);
+      }
+
+      :global(body[data-bs-theme="light"] .cms-btn--danger) {
+        color: var(--ink-danger);
+        background: var(--danger-surface);
+        box-shadow: var(--shadow-ui-drop), inset 0 0 0 1px var(--line-danger);
+      }
+
+      :global(body[data-bs-theme="light"] .cms-btn[aria-haspopup][aria-expanded="true"] svg) {
+        color: #0284c7;
+        filter: none;
+      }
+
+      :global(body[data-bs-theme="light"] .outreach-draft-status) {
+        background: rgba(2, 132, 199, 0.09);
+        border-color: rgba(2, 132, 199, 0.28);
+        color: #0369a1;
+      }
+
+      :global(body[data-bs-theme="light"] .outreach-draft-dot) {
+        background: #0284c7;
+        box-shadow: none;
+      }
+
+      :global(body[data-bs-theme="light"] .outreach-discard-draft-btn) {
+        background: #ffffff;
+        border-color: rgba(15, 23, 42, 0.16);
+        color: #0f172a;
+      }
+
+      :global(body[data-bs-theme="light"] .outreach-discard-draft-btn:hover) {
+        border-color: rgba(2, 132, 199, 0.45);
+        color: #0284c7;
+      }
+
+      :global(body[data-bs-theme="light"] .acd-tip-btn) {
+        background: rgba(2, 132, 199, 0.1);
+        border-color: rgba(2, 132, 199, 0.35);
+        color: #0369a1;
+      }
+
+      /* Light Mode Contrast Sweep (#colors, #typography, #forms) */
+      :global(body[data-bs-theme="light"] .bs-color-row code) {
+        color: var(--ink-accent-strong);
+      }
+
+      :global(body[data-bs-theme="light"] .bs-type-table td) {
+        color: var(--ink-secondary);
+      }
+
+      :global(body[data-bs-theme="light"] .studio-dropdown-trigger),
+      :global(body[data-bs-theme="light"] .adaptif-glass-dd-trigger) {
+        background: var(--surface-control);
+        box-shadow: var(--shadow-ui-drop), inset 0 0 0 1px var(--line-subtle);
+        color: var(--ink-primary);
+      }
+
+      :global(body[data-bs-theme="light"] .studio-dropdown-value) {
+        color: var(--ink-primary);
+      }
+
+      :global(body[data-bs-theme="light"] .studio-dropdown-option) {
+        color: var(--ink-primary);
+      }
+
+      :global(body[data-bs-theme="light"] .adaptif-check strong) {
+        color: var(--ink-primary);
+      }
+
+      :global(body[data-bs-theme="light"] .adaptif-chip) {
+        background: var(--info-surface);
+        border-color: var(--line-accent);
+        color: var(--ink-accent-strong);
+      }
+
+      :global(body[data-bs-theme="light"] .adaptif-chip button),
+      :global(body[data-bs-theme="light"] .adaptif-chip-x) {
+        color: var(--ink-accent-strong);
       }
 
       :global(body[data-bs-theme="light"] .adaptif-sidebar) {
@@ -2222,7 +2332,7 @@ const colorTokens = [
       :global(body[data-bs-theme="light"] .adaptif-popover) {
         background: #ffffff;
         border-color: rgba(15, 23, 42, 0.12);
-        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.1);
+        box-shadow: var(--shadow-ui-drop);
         color: #0f172a;
       }
 

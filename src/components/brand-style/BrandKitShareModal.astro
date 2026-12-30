@@ -1,33 +1,26 @@
 ---
-import { BRAND_KIT_VERSION } from "../../lib/brandStyleKit";
+import { BRAND_KIT_VERSION, buildKitManifest } from "../../lib/brandStyleKit";
 
 interface Props {
   origin: string;
 }
 
 const origin = Astro.props.origin;
-const masterUrl = `${origin}/brand-style/kit`;
-const cssUrl = `${origin}/brand-style/adaptif.css`;
-const guideUrl = `${origin}/brand-style/guide.md`;
-const tokensUrl = `${origin}/brand-style/tokens.json`;
+const manifest = buildKitManifest(origin);
+const masterUrl = manifest.folder;
 
-const advancedLinks = [
-  {
-    label: "Live Stylesheet",
-    badge: "CSS",
-    url: cssUrl,
-  },
-  {
-    label: "AI Editor Guide",
-    badge: "MD",
-    url: guideUrl,
-  },
-  {
-    label: "Design Tokens",
-    badge: "JSON",
-    url: tokensUrl,
-  },
-];
+const labelByName: Record<string, string> = {
+  "adaptif.css": "Live Stylesheet",
+  "adaptif-core.css": "Core Stylesheet",
+  "guide.md": "AI Editor Guide",
+  "tokens.json": "Design Tokens",
+};
+
+const advancedLinks = manifest.files.map((file) => ({
+  label: labelByName[file.name] || file.name,
+  badge: file.type,
+  url: file.url,
+}));
 ---
 
 <div
@@ -63,7 +56,7 @@ const advancedLinks = [
 
     <div class="bs-kit-primary">
       <p class="bs-kit-item-desc">
-        One live link holding adaptif.css, guide.md, and tokens.json.
+        One live link holding all {advancedLinks.length} brand files (CSS, Core, MD, JSON).
       </p>
       <div class="bs-kit-url-row">
         <input
@@ -89,7 +82,7 @@ const advancedLinks = [
 
     <details class="bs-kit-advanced">
       <summary class="bs-kit-advanced-summary">
-        <span>Individual file links (CSS, MD &amp; JSON)</span>
+        <span>Individual file links ({advancedLinks.length} files)</span>
         <svg class="bs-kit-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" aria-hidden="true">
           <path d="m6 9 6 6 6-6" />
         </svg>
@@ -202,7 +195,7 @@ const advancedLinks = [
 
   .bs-kit-panel {
     width: 100%;
-    max-width: 640px;
+    max-width: 690px;
     max-height: calc(100dvh - 48px);
     overflow-y: auto;
     padding: 24px;

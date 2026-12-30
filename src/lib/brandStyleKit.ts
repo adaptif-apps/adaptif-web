@@ -69,7 +69,15 @@ function groupTokens(vars: Record<string, string>): Record<string, Record<string
     else if (key.startsWith("--container-") || key.startsWith("--header-")) groups.layout[key] = value;
     else if (key.startsWith("--radius-")) groups.radii[key] = value;
     else if (key.startsWith("--ease-") || key.startsWith("--duration-")) groups.motion[key] = value;
-    else if (key.startsWith("--beam-") || key.startsWith("--flare-") || key.startsWith("--field-glow-")) {
+    else if (
+      key.startsWith("--surface-") ||
+      key.startsWith("--ink-") ||
+      key.startsWith("--line-") ||
+      key.endsWith("-surface")
+    ) {
+      groups.semantic = groups.semantic || {};
+      groups.semantic[key] = value;
+    } else if (key.startsWith("--beam-") || key.startsWith("--flare-") || key.startsWith("--field-glow-")) {
       groups.effects[key] = value;
     } else {
       groups.other[key] = value;
@@ -91,6 +99,18 @@ function extractReusableClasses(css: string): string[] {
   }
   return Array.from(set).sort((a, b) => a.localeCompare(b));
 }
+
+const OFFICIAL_BRAND_ASSETS = [
+  { name: "logo-full-dark.svg", format: "SVG", role: "Primary wordmark on dark brand navy" },
+  { name: "logo-full-light.svg", format: "SVG", role: "Primary wordmark on warm cream light" },
+  { name: "logo-domain-dark.svg", format: "SVG", role: "Full lockup with domain (dark)" },
+  { name: "logo-domain-light.svg", format: "SVG", role: "Full lockup with domain (light)" },
+  { name: "logo-responsive-dark.svg", format: "SVG", role: "Gradient monogram (dark surfaces)" },
+  { name: "logo-responsive-light.svg", format: "SVG", role: "Gradient monogram (light surfaces)" },
+  { name: "social-profile.png", format: "PNG", role: "Square avatar for social channels" },
+  { name: "favicon-mark.png", format: "PNG", role: "Rounded cyan app icon (512x512)" },
+  { name: "open-graph.jpg", format: "JPG", role: "Social share preview banner (1200x630)" },
+];
 
 const cleanedGlobalCss = stripLocalImports(globalCssRaw);
 const detectedClasses = extractReusableClasses(cleanedGlobalCss);
@@ -185,6 +205,10 @@ export function buildTokensJson(origin: string) {
         "https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Roboto:wght@400;500;700&display=swap",
     },
     tokens: groupTokens(allVars),
+    assets: OFFICIAL_BRAND_ASSETS.map((a) => ({
+      ...a,
+      url: `${origin}/brand/${a.name}`,
+    })),
   };
 }
 
@@ -269,6 +293,10 @@ export function buildGuideMarkdown(origin: string): string {
     `Automatically extracted from \`src/styles/global.css\` (${detectedClasses.length} classes):`,
     "",
     detectedClasses.map((c) => `\`${c}\``).join(", "),
+    "",
+    "## Official Brand Assets",
+    "",
+    ...OFFICIAL_BRAND_ASSETS.map((a) => `- \`${a.name}\` (${a.format}): ${a.role} -> ${origin}/brand/${a.name}`),
     "",
   ].join("\n");
 }

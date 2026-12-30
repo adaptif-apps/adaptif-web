@@ -16,6 +16,8 @@
 
   /* Blue Luminescence Spectrum */
   --color-brand-cyan: #48C8FF;     /* Official Adaptif Brand Cyan Accent */
+  --color-brand-navy: #203866;     /* Official Brand Logo Dark Navy Surface */
+  --color-brand-cream: #FFFEF6;    /* Official Brand Logo Warm Cream Surface */
   --color-cyan-400: #10B3F0;       /* Saturated CTA & Active Accent Cyan */
   --color-blue-radiant: #48C8FF;   /* Brand Cyan Flare / Edge specular / Icons / Bullets */
   --color-blue-electric: #48C8FF;  /* Primary Action Buttons */
@@ -62,7 +64,7 @@
   --shadow-bevel-card: 
     inset 0 1px 1px 0 rgba(255, 255, 255, 0.22),
     inset 0 -1px 2px 0 rgba(0, 102, 255, 0.2),
-    0 12px 36px -8px rgba(0, 4, 15, 0.8);
+    var(--shadow-ui-drop);
 
   --shadow-bevel-floating:
     inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.3),
@@ -150,4 +152,48 @@
   --duration-fast: 160ms;
   --duration-normal: 280ms;
   --duration-smooth: 450ms;
+
+  /* ==========================================================================
+     Semantic Theme Layer (Auto Dark <-> Light via native CSS light-dark())
+     New components should consume these tokens instead of literal hex/rgba.
+     Default scheme stays dark; setting color-scheme: light flips all values.
+     ========================================================================== */
+  color-scheme: dark;
+
+  --surface-canvas: light-dark(#f4f7fb, #010307);
+  --surface-panel: light-dark(rgba(255, 255, 255, 0.92), rgba(5, 10, 20, 0.86));
+  --surface-card: light-dark(rgba(255, 255, 255, 0.88), rgba(8, 18, 44, 0.65));
+  --surface-control: light-dark(#ffffff, rgba(255, 255, 255, 0.06));
+  --surface-control-hover: light-dark(#f8fafc, rgba(255, 255, 255, 0.12));
+  --surface-track: light-dark(#e9eff7, rgba(255, 255, 255, 0.05));
+  --surface-pill-active: light-dark(#ffffff, rgba(74, 161, 253, 0.18));
+
+  --ink-primary: light-dark(#0f172a, #f8fafc);
+  --ink-secondary: light-dark(#475569, rgba(226, 232, 240, 0.86));
+  --ink-muted: light-dark(#64748b, rgba(203, 213, 225, 0.78));
+  --ink-accent: light-dark(#0284c7, #48c8ff);
+  --ink-accent-strong: light-dark(#0369a1, #7dd3fc);
+  --ink-danger: light-dark(#991b1b, #fecaca);
+  --ink-danger-strong: light-dark(#7f1d1d, #fee2e2);
+  --ink-success: light-dark(#047857, #6ee7b7);
+  --ink-warning: light-dark(#b45309, #fcd34d);
+
+  --line-subtle: light-dark(rgba(15, 23, 42, 0.12), rgba(255, 255, 255, 0.08));
+  --line-strong: light-dark(rgba(15, 23, 42, 0.2), rgba(255, 255, 255, 0.16));
+  --line-accent: light-dark(rgba(2, 132, 199, 0.35), rgba(72, 200, 255, 0.35));
+  --line-danger: light-dark(rgba(220, 38, 38, 0.28), rgba(248, 113, 113, 0.3));
+
+  --danger-surface: light-dark(rgba(254, 242, 242, 0.92), rgba(239, 68, 68, 0.08));
+  --success-surface: light-dark(rgba(236, 253, 245, 0.92), rgba(16, 185, 129, 0.12));
+  --warning-surface: light-dark(rgba(255, 251, 235, 0.92), rgba(245, 158, 11, 0.12));
+  --info-surface: light-dark(rgba(2, 132, 199, 0.09), rgba(72, 200, 255, 0.12));
+
+  /* Unified Global Projected Shadow (all elevated UI cards, buttons, tabs, sidebar pills) */
+  --shadow-ui-drop-color: light-dark(rgba(15, 23, 42, 0.08), rgba(0, 0, 0, 0.2));
+  --shadow-ui-drop: 0px 4px 6px var(--shadow-ui-drop-color);
+}
+
+[data-theme="light"],
+body[data-bs-theme="light"] {
+  color-scheme: light;
 }

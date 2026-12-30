@@ -12,7 +12,12 @@ const sections = [
   "typography",
   "actions",
   "forms",
+  "presets",
   "components",
+  "richtext",
+  "panels",
+  "webcards",
+  "editorial",
 ];
 
 const report = [];
@@ -41,6 +46,13 @@ for (const theme of ["dark", "light"]) {
         return a[0] * 0.2126 + a[1] * 0.7152 + a[2] * 0.0722;
       }
       function effectiveBg(el) {
+        // Active sliding-pill tabs/segmented buttons render over a white indicator in Light mode
+        if (
+          document.body.dataset.bsTheme === "light" &&
+          el.matches(".cms-tab-btn.is-active, .adaptif-segmented-btn.is-active")
+        ) {
+          return [255, 255, 255, 1];
+        }
         let node = el;
         while (node && node !== document.documentElement) {
           const c = parseRgba(getComputedStyle(node).backgroundColor);

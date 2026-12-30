@@ -1,6 +1,7 @@
 import tokensCssRaw from "../styles/tokens.css?raw";
 import globalCssRaw from "../styles/global.css?raw";
 import styleRegistryRaw from "../styles/STYLE_REGISTRY.md?raw";
+import { OFFICIAL_BRAND_ASSETS } from "../data/brandAssets";
 
 const GOOGLE_FONTS_IMPORT = [
   '@import url("https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Roboto:wght@400;500;700&display=swap");',
@@ -100,18 +101,6 @@ function extractReusableClasses(css: string): string[] {
   return Array.from(set).sort((a, b) => a.localeCompare(b));
 }
 
-const OFFICIAL_BRAND_ASSETS = [
-  { name: "logo-full-dark.svg", format: "SVG", role: "Primary wordmark on dark brand navy" },
-  { name: "logo-full-light.svg", format: "SVG", role: "Primary wordmark on warm cream light" },
-  { name: "logo-domain-dark.svg", format: "SVG", role: "Full lockup with domain (dark)" },
-  { name: "logo-domain-light.svg", format: "SVG", role: "Full lockup with domain (light)" },
-  { name: "logo-responsive-dark.svg", format: "SVG", role: "Gradient monogram (dark surfaces)" },
-  { name: "logo-responsive-light.svg", format: "SVG", role: "Gradient monogram (light surfaces)" },
-  { name: "social-profile.png", format: "PNG", role: "Square avatar for social channels" },
-  { name: "favicon-mark.png", format: "PNG", role: "Rounded cyan app icon (512x512)" },
-  { name: "open-graph.jpg", format: "JPG", role: "Social share preview banner (1200x630)" },
-];
-
 const cleanedGlobalCss = stripLocalImports(globalCssRaw);
 const detectedClasses = extractReusableClasses(cleanedGlobalCss);
 
@@ -206,8 +195,10 @@ export function buildTokensJson(origin: string) {
     },
     tokens: groupTokens(allVars),
     assets: OFFICIAL_BRAND_ASSETS.map((a) => ({
-      ...a,
-      url: `${origin}/brand/${a.name}`,
+      name: a.file,
+      format: a.format,
+      role: a.desc,
+      url: `${origin}${a.url}`,
     })),
   };
 }
@@ -296,7 +287,7 @@ export function buildGuideMarkdown(origin: string): string {
     "",
     "## Official Brand Assets",
     "",
-    ...OFFICIAL_BRAND_ASSETS.map((a) => `- \`${a.name}\` (${a.format}): ${a.role} -> ${origin}/brand/${a.name}`),
+    ...OFFICIAL_BRAND_ASSETS.map((a) => `- \`${a.file}\` (${a.format}): ${a.desc} -> ${origin}${a.url}`),
     "",
   ].join("\n");
 }

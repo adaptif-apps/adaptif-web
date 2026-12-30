@@ -20,6 +20,8 @@ export function openModal(modal: HTMLElement | null): void {
 
 export function closeModal(modal: HTMLElement | null): void {
   if (!modal || modal.hidden || modal.classList.contains("is-closing")) return;
+  // Clean up any active click ripple ring immediately so it never floats after modal exits
+  document.querySelectorAll(".adaptif-field-glow-ring-host").forEach((el) => el.remove());
   modal.classList.remove("is-open");
   modal.classList.add("is-closing");
   window.setTimeout(() => {

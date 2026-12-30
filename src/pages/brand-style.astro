@@ -10,16 +10,15 @@ export const prerender = false;
 Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
 
 const colorTokens = [
-  { name: "Obsidian 950", token: "--color-obsidian-950", hex: "#010307", role: "Primary app & web canvas" },
-  { name: "Obsidian 900", token: "rgba(5, 10, 20, 0.86)", hex: "#050A14", role: "Sticky topbars & panels" },
-  { name: "Glass Surface", token: "rgba(18, 44, 88, 0.45)", hex: "#122C58", role: "Inputs, dropdowns & cards" },
-  { name: "Adaptif Cyan", token: "--color-cyan-400", hex: "#10B3F0", role: "Primary brand accent & CTAs" },
-  { name: "Glow Cyan", token: "#48C8FF", hex: "#48C8FF", role: "Highlights, focus rings & badges" },
-  { name: "Brand Navy", token: "--color-brand-navy", hex: "#203866", role: "Logo dark surface & identity" },
-  { name: "Brand Cream", token: "--color-brand-cream", hex: "#FFFEF6", role: "Logo light surface & identity" },
-  { name: "Text Primary", token: "--color-text-white", hex: "#F4F7FB", role: "Headings & primary copy" },
-  { name: "Text Muted", token: "#94A3B8", hex: "#94A3B8", role: "Metadata, labels & hints" },
-  { name: "Published Green", token: "#34D399", hex: "#34D399", role: "Live & active status" },
+  { name: "Obsidian", token: "--color-void", hex: "#010307", role: "Primary app & web canvas" },
+  { name: "Brand Navy", token: "--color-brand-navy", hex: "#203866", role: "Dark logo surface & glass tint" },
+  { name: "Brand Cyan", token: "--color-brand-cyan", hex: "#48C8FF", role: "Primary accent, glows & CTAs" },
+  { name: "Brand Cream", token: "--color-brand-cream", hex: "#FFFEF6", role: "Light logo surface & warm white" },
+  { name: "Text Primary", token: "--color-text-primary", hex: "#F4F7FB", role: "Headings & primary copy" },
+  { name: "Text Muted", token: "--color-text-secondary", hex: "#94A3B8", role: "Metadata, labels & hints" },
+  { name: "Success Green", token: "--color-status-success", hex: "#34D399", role: "Live, active & verified status" },
+  { name: "Warning Yellow", token: "--color-status-warning", hex: "#FBBF24", role: "Pending, scheduled & caution" },
+  { name: "Danger Red", token: "--color-status-danger", hex: "#F87171", role: "Errors, urgent & destructive" },
 ];
 ---
 
@@ -259,7 +258,7 @@ const colorTokens = [
                       <td>Roboto · 400</td>
                       <td><code>0.88rem–1rem</code> / <code>1.55</code></td>
                       <td><code>--font-family-body</code></td>
-                      <td style="font-size:0.88rem;color:#cbd5e1;">Standard interface copy</td>
+                      <td style="font-size:0.88rem;color:var(--ink-secondary);">Standard interface copy</td>
                     </tr>
                     <tr>
                       <td>Eyebrow Label</td>
@@ -451,6 +450,12 @@ const colorTokens = [
                     <path d="M1.5 1.75L6 6.25L10.5 1.75" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
                 </button>
+                <div class="bs-glass-dd-menu" id="bs-glass-dd-menu" role="listbox" aria-label="Lead lists">
+                  <button type="button" class="bs-glass-dd-opt is-active" role="option" aria-selected="true" data-dd-value="All Leads">All Leads</button>
+                  <button type="button" class="bs-glass-dd-opt" role="option" aria-selected="false" data-dd-value="High Fit (80%+)">High Fit (80%+)</button>
+                  <button type="button" class="bs-glass-dd-opt" role="option" aria-selected="false" data-dd-value="Contacted">Contacted</button>
+                  <button type="button" class="bs-glass-dd-opt" role="option" aria-selected="false" data-dd-value="Replied">Replied</button>
+                </div>
               </div>
             </div>
           </div>
@@ -1418,10 +1423,33 @@ const colorTokens = [
 
       const bsGlassDd = document.getElementById("bs-glass-dd-demo");
       const bsGlassBtn = document.getElementById("bs-glass-dd-trigger");
-      bsGlassBtn?.addEventListener("click", () => {
-        const nextOpen = !bsGlassDd?.classList.contains("is-open");
-        bsGlassDd?.classList.toggle("is-open", Boolean(nextOpen));
-        bsGlassBtn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+      const bsGlassLabel = document.getElementById("bs-glass-dd-label");
+      const bsGlassMenu = document.getElementById("bs-glass-dd-menu");
+      const setGlassDdOpen = (open: boolean) => {
+        bsGlassDd?.classList.toggle("is-open", open);
+        bsGlassBtn?.setAttribute("aria-expanded", open ? "true" : "false");
+      };
+      bsGlassBtn?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setGlassDdOpen(!bsGlassDd?.classList.contains("is-open"));
+      });
+      bsGlassMenu?.querySelectorAll<HTMLButtonElement>(".bs-glass-dd-opt").forEach((opt) => {
+        opt.addEventListener("click", () => {
+          const val = opt.dataset.ddValue || opt.textContent?.trim() || "All Leads";
+          if (bsGlassLabel) bsGlassLabel.textContent = `List: ${val}`;
+          bsGlassMenu.querySelectorAll(".bs-glass-dd-opt").forEach((o) => {
+            const active = o === opt;
+            o.classList.toggle("is-active", active);
+            o.setAttribute("aria-selected", active ? "true" : "false");
+          });
+          setGlassDdOpen(false);
+        });
+      });
+      document.addEventListener("click", (e) => {
+        if (bsGlassDd && !bsGlassDd.contains(e.target as Node)) setGlassDdOpen(false);
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") setGlassDdOpen(false);
       });
 
       const themeBtns = document.querySelectorAll<HTMLButtonElement>("[data-bs-theme-btn]");
@@ -2031,7 +2059,7 @@ const colorTokens = [
 
       :global(body[data-bs-theme="light"] .adaptif-segmented-btn.is-active) {
         background: #ffffff;
-        color: #0284c7;
+        color: var(--ink-accent-strong);
         box-shadow: var(--shadow-ui-drop);
       }
 
@@ -2060,7 +2088,7 @@ const colorTokens = [
       }
 
       :global(body[data-bs-theme="light"] .cms-tab-btn.is-active) {
-        color: var(--ink-accent);
+        color: var(--ink-accent-strong);
         background: transparent;
         box-shadow: none;
       }
@@ -2092,13 +2120,13 @@ const colorTokens = [
       }
 
       :global(body[data-bs-theme="light"] .outreach-discard-draft-btn) {
-        background: #ffffff;
-        border-color: rgba(15, 23, 42, 0.16);
-        color: #0f172a;
+        background: transparent;
+        border-left-color: rgba(2, 132, 199, 0.32);
+        color: #334155;
       }
 
       :global(body[data-bs-theme="light"] .outreach-discard-draft-btn:hover) {
-        border-color: rgba(2, 132, 199, 0.45);
+        border-left-color: rgba(2, 132, 199, 0.55);
         color: #0284c7;
       }
 
@@ -2109,10 +2137,6 @@ const colorTokens = [
       }
 
       /* Light Mode Contrast Sweep (#colors, #typography, #forms) */
-      :global(body[data-bs-theme="light"] .bs-color-row code) {
-        color: var(--ink-accent-strong);
-      }
-
       :global(body[data-bs-theme="light"] .bs-type-table td) {
         color: var(--ink-secondary);
       }
@@ -2132,6 +2156,10 @@ const colorTokens = [
         color: var(--ink-primary);
       }
 
+      :global(body[data-bs-theme="light"] .adaptif-check) {
+        color: var(--ink-secondary);
+      }
+
       :global(body[data-bs-theme="light"] .adaptif-check strong) {
         color: var(--ink-primary);
       }
@@ -2145,6 +2173,82 @@ const colorTokens = [
       :global(body[data-bs-theme="light"] .adaptif-chip button),
       :global(body[data-bs-theme="light"] .adaptif-chip-x) {
         color: var(--ink-accent-strong);
+      }
+
+      /* 05 · Forms Light Mode Audit Fixes */
+      :global(body[data-bs-theme="light"] .leads-search-icon) {
+        z-index: 2;
+        color: #0284c7;
+        filter: none;
+      }
+
+      :global(body[data-bs-theme="light"] .drawer-activity-note-box) {
+        background: var(--surface-control);
+        border: 1px solid var(--line-subtle);
+        box-shadow: var(--shadow-ui-drop);
+      }
+
+      :global(body[data-bs-theme="light"] .drawer-activity-note-box .rt-editor.is-empty::before) {
+        color: #64748b;
+      }
+
+      :global(body[data-bs-theme="light"] .adaptif-checkbox:not(:checked)),
+      :global(body[data-bs-theme="light"].studio-surface input[type="checkbox"]:not(:checked)) {
+        background: var(--surface-control);
+        border: 1.5px solid rgba(15, 23, 42, 0.28);
+        box-shadow: none;
+      }
+
+      :global(body[data-bs-theme="light"] .adaptif-progress) {
+        background: var(--surface-control);
+        border: 1px solid var(--line-subtle);
+        box-shadow: var(--shadow-ui-drop);
+      }
+
+      :global(body[data-bs-theme="light"] .adaptif-progress-head span) {
+        color: var(--ink-secondary);
+      }
+
+      :global(body[data-bs-theme="light"] .adaptif-progress-head strong) {
+        color: var(--ink-accent-strong);
+      }
+
+      :global(body[data-bs-theme="light"] .adaptif-progress-track) {
+        background: var(--surface-track);
+      }
+
+      /* 08/10/11 Light Mode Contrast Sweep (#richtext, #webcards, #editorial) */
+      :global(body[data-bs-theme="light"] .adaptif-popover p) {
+        color: var(--ink-secondary);
+      }
+
+      :global(body[data-bs-theme="light"] .rt-tb-btn.is-active),
+      :global(body[data-bs-theme="light"] .rt-tb-btn.is-active strong) {
+        color: var(--ink-accent-strong);
+      }
+
+      :global(body[data-bs-theme="light"] .bs-section[data-bs-screen="webcards"] h2),
+      :global(body[data-bs-theme="light"] .bs-section[data-bs-screen="webcards"] h3),
+      :global(body[data-bs-theme="light"] .bs-section[data-bs-screen="editorial"] h2),
+      :global(body[data-bs-theme="light"] .bs-section[data-bs-screen="editorial"] h3) {
+        color: var(--ink-primary);
+      }
+
+      :global(body[data-bs-theme="light"] .bs-section[data-bs-screen="webcards"] .adaptif-eyebrow),
+      :global(body[data-bs-theme="light"] .bs-section[data-bs-screen="editorial"] .adaptif-eyebrow) {
+        color: var(--ink-accent-strong);
+      }
+
+      :global(body[data-bs-theme="light"] .adaptif-card),
+      :global(body[data-bs-theme="light"] .adaptif-media-card) {
+        background: var(--surface-card);
+        border-color: var(--line-subtle);
+        box-shadow: var(--shadow-ui-drop);
+      }
+
+      :global(body[data-bs-theme="light"] .adaptif-card-copy),
+      :global(body[data-bs-theme="light"] .adaptif-media-card__body p) {
+        color: var(--ink-secondary);
       }
 
       :global(body[data-bs-theme="light"] .adaptif-sidebar) {
@@ -2963,6 +3067,77 @@ const colorTokens = [
       }
 
       .bs-list,
+      .bs-glass-dd-menu {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 0;
+        min-width: 196px;
+        z-index: 40;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 6px;
+        border-radius: 14px;
+        background: var(--surface-panel);
+        border: 1px solid var(--line-subtle);
+        box-shadow: var(--shadow-ui-drop);
+        backdrop-filter: var(--glass-blur-md);
+        -webkit-backdrop-filter: var(--glass-blur-md);
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: translateY(-6px) scale(0.97);
+        transform-origin: top left;
+        transition:
+          opacity 190ms cubic-bezier(0.22, 1, 0.36, 1),
+          transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
+          visibility 190ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .adaptif-glass-dd.is-open .bs-glass-dd-menu {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: translateY(0) scale(1);
+      }
+
+      .adaptif-glass-dd .outreach-dropdown-chevron {
+        transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .adaptif-glass-dd.is-open .outreach-dropdown-chevron {
+        transform: rotate(180deg);
+      }
+
+      .bs-glass-dd-opt {
+        appearance: none;
+        width: 100%;
+        text-align: left;
+        padding: 8px 11px;
+        border-radius: 9px;
+        border: none;
+        background: transparent;
+        color: var(--ink-secondary);
+        font-family: var(--font-sans);
+        font-size: 0.8rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background 560ms cubic-bezier(0.22, 1, 0.36, 1), color 560ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .bs-glass-dd-opt:hover {
+        background: var(--info-surface);
+        color: var(--ink-primary);
+        transition: none;
+      }
+
+      .bs-glass-dd-opt.is-active {
+        background: var(--info-surface);
+        color: var(--ink-accent-strong);
+        font-weight: 600;
+      }
+
       .bs-color-list {
         display: flex;
         flex-direction: column;
@@ -3022,7 +3197,7 @@ const colorTokens = [
       .bs-color-row code,
       .bs-row-item code {
         font-size: 12px;
-        color: #7dd3fc;
+        color: var(--ink-accent-strong);
       }
 
       .bs-color-swatch {

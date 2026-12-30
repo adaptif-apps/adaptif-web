@@ -186,6 +186,15 @@ export function initFieldGlowAndCaret(): void {
       const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
       const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
       hideFieldHover();
+      // Skip outward click ring on tabs/toggles (they have their own sliding indicator)
+      // and on modal close/dismiss buttons (modal disappears before ring fades out).
+      if (
+        el.matches(
+          ".cms-tab-btn, .adaptif-segmented button, .acd-filter-chip, .asv-lang-btn, .asv-source-btn, .adaptif-sidebar-item, [aria-label='Close'], .bs-kit-close-btn, .adaptif-modal-close, [data-modal-close]"
+        )
+      ) {
+        return;
+      }
       const cs = getComputedStyle(el);
       const host = document.createElement("div");
       host.className = "adaptif-field-glow-ring-host";

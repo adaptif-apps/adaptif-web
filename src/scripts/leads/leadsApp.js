@@ -11,6 +11,12 @@ import {
 import { initSmartCellPopover } from "./smartCellPopover.js";
 import { initEmailStats } from "./emailStats.js";
 import { detectDuplicateLeads, renderDuplicateBadges } from "./duplicateDetector.js";
+import {
+  getUnreadLeadIds,
+  markAllLeadsOpened,
+  markLeadOpened,
+  renderUnreadDots,
+} from "./recentLeads.js";
 import { isGenericEmail, isPersonalEmail } from "../../lib/emailClassifier";
 import {
   DEFAULT_REMOTIVE_CATEGORIES,
@@ -392,11 +398,57 @@ const bootLeads = () => {
 
   refreshDuplicatesState();
 
+  let showRecentOnly = false;
+  let recentIds = new Set();
+  const recentFilterBtn = document.getElementById("recent-filter-btn");
+  const recentFilterLabel = document.getElementById("recent-filter-label");
+  const clearRecentBtn = document.getElementById("clear-recent-btn");
+
+  function refreshRecentState() {
+    recentIds = getUnreadLeadIds(leadsData);
+    renderUnreadDots(recentIds);
+    const hasUnread = recentIds.size > 0;
+    if (!hasUnread) showRecentOnly = false;
+    if (recentFilterBtn) {
+      recentFilterBtn.hidden = !hasUnread;
+      recentFilterBtn.classList.toggle("is-active", showRecentOnly && hasUnread);
+      recentFilterBtn.setAttribute("aria-pressed", showRecentOnly && hasUnread ? "true" : "false");
+    }
+    if (recentFilterLabel) {
+      recentFilterLabel.textContent = `${recentIds.size} New`;
+    }
+    if (clearRecentBtn) {
+      clearRecentBtn.hidden = !(showRecentOnly && hasUnread);
+    }
+  }
+
+  recentFilterBtn?.addEventListener("click", () => {
+    showRecentOnly = !showRecentOnly;
+    if (showRecentOnly && currentView !== "people") {
+      viewTabs.find((t) => t.getAttribute("data-view") === "people")?.click();
+    }
+    refreshRecentState();
+    applyFilters(true);
+  });
+
+  clearRecentBtn?.addEventListener("click", () => {
+    markAllLeadsOpened(leadsData);
+    showRecentOnly = false;
+    refreshRecentState();
+    applyFilters(true);
+  });
+
+  refreshRecentState();
+
   function applyFilters(resetPage = true) {
     if (resetPage) {
       peoplePage = 1;
       companiesPage = 1;
     }
+    const sortLead =
+      document.getElementById("filter-sort-lead")?.value || "default";
+    const sortFirstSync =
+      document.getElementById("filter-sort-first-sync")?.value || "default";
     const rawQ = searchInput?.value || "";
     const q = rawQ.trim().toLowerCase();
     if (searchClearBtn) searchClearBtn.hidden = !q;
@@ -424,6 +476,39 @@ const bootLeads = () => {
     }
 
     const peopleRows = Array.from(document.querySelectorAll("#people-tbody .leads-row"));
+    const peopleTbody = document.getElementById("people-tbody");
+    if (peopleTbody && peopleRows.length > 1) {
+      peopleRows.forEach((row, i) => {
+        if (!row.hasAttribute("data-orig-idx")) {
+          row.setAttribute("data-orig-idx", String(i));
+        }
+      });
+      peopleRows.sort((a, b) => {
+        if (sortLead === "unopened") {
+          const ua = recentIds.has(a.getAttribute("data-lead-id") || "") ? 0 : 1;
+          const ub = recentIds.has(b.getAttribute("data-lead-id") || "") ? 0 : 1;
+          if (ua !== ub) return ua - ub;
+          const ta = Date.parse(a.getAttribute("data-created-at") || "") || 0;
+          const tb = Date.parse(b.getAttribute("data-created-at") || "") || 0;
+          if (ta !== tb) return tb - ta;
+        } else if (sortLead === "az" || sortLead === "za") {
+          const na = (a.querySelector(".lead-name-btn")?.textContent || "").trim().toLowerCase();
+          const nb = (b.querySelector(".lead-name-btn")?.textContent || "").trim().toLowerCase();
+          const cmp = na.localeCompare(nb);
+          if (cmp !== 0) return sortLead === "az" ? cmp : -cmp;
+        } else if (sortFirstSync === "newest" || sortFirstSync === "oldest") {
+          const ta = Date.parse(a.getAttribute("data-created-at") || "") || 0;
+          const tb = Date.parse(b.getAttribute("data-created-at") || "") || 0;
+          if (ta !== tb) {
+            return sortFirstSync === "newest" ? tb - ta : ta - tb;
+          }
+        }
+        const ia = Number(a.getAttribute("data-orig-idx") || 0);
+        const ib = Number(b.getAttribute("data-orig-idx") || 0);
+        return ia - ib;
+      });
+      peopleRows.forEach((r) => peopleTbody.appendChild(r));
+    }
     peopleRows.forEach((row) => {
       const hay = row.getAttribute("data-search") || "";
       const fit = Number(row.getAttribute("data-fit") || 0);
@@ -493,6 +578,7 @@ const bootLeads = () => {
           : true);
 
       const matchesDuplicate = !showDuplicatesOnly || dupState.duplicateIds.has(leadObj?.id || "");
+      const matchesRecent = !showRecentOnly || recentIds.has(leadObj?.id || "");
 
       const match =
         (!q || hay.includes(q)) &&
@@ -505,7 +591,8 @@ const bootLeads = () => {
         matchesReach &&
         matchesSize &&
         matchesStatCard &&
-        matchesDuplicate;
+        matchesDuplicate &&
+        matchesRecent;
 
       row.setAttribute("data-match", match ? "1" : "0");
     });
@@ -513,6 +600,7 @@ const bootLeads = () => {
     const clearBtn = document.getElementById("clear-all-filters-btn");
     const toolbarEl = document.querySelector(".leads-toolbar");
     toolbarEl?.classList.toggle("is-duplicates-mode", showDuplicatesOnly && dupState.duplicateIds.size > 0);
+    toolbarEl?.classList.toggle("is-recent-mode", showRecentOnly && recentIds.size > 0);
     if (clearBtn) {
       const otherFiltersActive =
         Boolean(q) ||
@@ -524,6 +612,8 @@ const bootLeads = () => {
         activeListId !== "all" ||
         reachFilter !== "all" ||
         sizeFilter !== "all" ||
+        sortLead !== "default" ||
+        sortFirstSync !== "default" ||
         Boolean(activeStatCardFilter);
       // When only Duplicates mode is active, the active Duplicates pill itself toggles it off (keeps toolbar 1 line)
       clearBtn.hidden = !otherFiltersActive;
@@ -2445,6 +2535,10 @@ const bootLeads = () => {
 
   function openLeadDrawer(lead, tab = "outreach", channel = null) {
     activeLead = lead;
+    if (lead?.id && markLeadOpened(lead.id, lead)) {
+      refreshRecentState();
+      if (showRecentOnly) applyFilters(false);
+    }
     saveSessionDrawerLead?.(lead?.id || null);
     let savedCh = "email";
     try {
@@ -3027,6 +3121,7 @@ const bootLeads = () => {
     rowCheckboxes,
     getActiveLead: () => activeLead,
     getActiveChannel: () => activeChannel,
+    getScrapeSettings: () => initialSettings,
     syncLeadRowInTable,
     openLeadDrawer,
     applyFilters,
@@ -3214,11 +3309,15 @@ const bootLeads = () => {
     activeStatCardFilter = null;
     clearEmailStatFilter({ notify: false });
     showDuplicatesOnly = false;
+    showRecentOnly = false;
     refreshDuplicatesState();
+    refreshRecentState();
     if (searchInput instanceof HTMLInputElement) searchInput.value = "";
-    ["filter-min-fit", "filter-source", "filter-email-status", "filter-pipeline-status", "filter-sync-status", "filter-list-id", "filter-reachability", "filter-company-size"].forEach((id) => {
+    ["filter-min-fit", "filter-source", "filter-email-status", "filter-pipeline-status", "filter-sync-status", "filter-list-id", "filter-reachability", "filter-company-size", "filter-sort-lead", "filter-sort-first-sync"].forEach((id) => {
       const el = document.getElementById(id);
-      if (el instanceof HTMLInputElement) el.value = id === "filter-min-fit" ? "0" : "all";
+      if (el instanceof HTMLInputElement) {
+        el.value = id === "filter-min-fit" ? "0" : (id === "filter-sort-lead" || id === "filter-sort-first-sync") ? "default" : "all";
+      }
     });
     document.querySelectorAll("#people-table-wrap .col-filter-label").forEach((lbl) => {
       const base = lbl.getAttribute("data-base-label");

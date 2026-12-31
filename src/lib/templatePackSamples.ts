@@ -15,6 +15,187 @@ function getPack(packId: string | null | undefined): TemplatePackShowcase {
 }
 
 export function buildSampleSlidesForPack(pack: TemplatePackShowcase): AcademySlide[] {
+  if (pack.id === "ai-web-design") {
+    return [
+      {
+        id: `${pack.id}-s1`,
+        layout: "cover",
+        surfaceMode: "dark",
+        eyebrow: `ADAPTIF ACADEMY · ${pack.badge.toUpperCase()}`,
+        title: pack.courseTitle,
+        body: pack.courseSubtitle,
+        bullets: [],
+        callout: pack.courseMetric,
+      },
+      {
+        id: `${pack.id}-s2`,
+        layout: "annotated-wireframe",
+        surfaceMode: "dark",
+        eyebrow: "COMPONENT · ANNOTATED WIREFRAME",
+        title: "Hick's Law: Navigation Audit (Do vs. Don't)",
+        body: "Side-by-side wireframe showing numbered UX friction vs. simplified conversion hierarchy.",
+        bullets: [
+          "Overloaded header: 11 competing links increase scan fatigue.",
+          "No visual anchor: Dense hero blocks hide the core value proposition.",
+          "Competing CTAs: Three equal buttons paralyze the next click.",
+          "Grouped nav (4 items): Keep only primary paths in the top bar.",
+          "Single dominant CTA: One high-contrast pill drives the conversion goal.",
+          "Immediate proof strip: Anchor confidence right below the action button.",
+        ],
+        callout: "If mobile nav exceeds 5 links, collapse secondary pages into a grouped drawer.",
+      },
+      {
+        id: `${pack.id}-s3`,
+        layout: "thumb-zone-map",
+        surfaceMode: "dark",
+        eyebrow: "COMPONENT · THUMB ZONE MAP",
+        title: "Fitts's Law: Mobile Thumb Zone Map",
+        body: "Place primary conversion actions inside the natural one-handed grip arc.",
+        bullets: [
+          "Primary CTAs, checkout triggers, and bottom nav live here (min 48px target).",
+          "Secondary filters, scrollable cards, and optional toggles fit comfortably.",
+          "Reserve top corners for brand marks, passive labels, or destructive confirms.",
+        ],
+        callout: "If mobile CTA sits only above the fold, add a sticky bar in the Natural Zone.",
+      },
+      {
+        id: `${pack.id}-s4`,
+        layout: "principle-card",
+        surfaceMode: "dark",
+        eyebrow: "UX PRINCIPLE · MEMORY",
+        title: "Peak-End Rule",
+        body: "Users judge an entire product flow by its emotional peak and its closing confirmation screen.",
+        bullets: [
+          "Perceived UX = (Peak Emotion + Final Step) / 2",
+          "Polish the climax and closing confirmation state before edge-case screens.",
+          "After checkout, show an instant visual summary, timeline, and clear next step.",
+          "Never end a multi-step flow with a generic Success toast and a dead end.",
+        ],
+        callout: "Audit every flow's final screen before running paid traffic.",
+      },
+      {
+        id: `${pack.id}-s5`,
+        layout: "cta",
+        surfaceMode: "dark",
+        eyebrow: "NEXT STEP",
+        title: `Ship Your First ${pack.name} Sprint`,
+        body: "Duplicate the workflow, apply these reusable UX components, and launch in 48 hours.",
+        bullets: pack.slideBullets.slice(0, 3),
+        callout: "Want Adaptif executing this with you? Explore Plans.",
+      },
+    ];
+  }
+
+  if (pack.id === "ai-marketing") {
+    return [
+      {
+        id: `${pack.id}-s1`,
+        layout: "cover",
+        surfaceMode: "dark",
+        eyebrow: `ADAPTIF ACADEMY · ${pack.badge.toUpperCase()}`,
+        title: pack.courseTitle,
+        body: pack.courseSubtitle,
+        bullets: [],
+        callout: pack.courseMetric,
+      },
+      {
+        id: `${pack.id}-s2`,
+        layout: "hook-matrix",
+        surfaceMode: "dark",
+        eyebrow: "COMPONENT · HOOK MATRIX",
+        title: "The 3x4 Creative Testing Matrix",
+        body: "Pair four distinct buyer angles with three repeatable ad formats every week.",
+        bullets: [
+          "Problem Angle: Call out the exact costly mistake in frame 1.",
+          "Proof Angle: Lead with a concrete metric or side-by-side result.",
+          "Contrarian Angle: Challenge the default habit most buyers accept.",
+          "Demo Angle: Show the outcome in motion before explaining how.",
+        ],
+        callout: "Name every export by Angle_Format_Hook so winners stay traceable in Ads Manager.",
+      },
+      {
+        id: `${pack.id}-s3`,
+        layout: "kill-scale-table",
+        surfaceMode: "light",
+        eyebrow: "COMPONENT · KILL / SCALE TABLE",
+        title: "Day-3 Performance Decision Rules",
+        body: "Stop guessing when to pause or scale. Apply fixed thresholds across every active ad set.",
+        bullets: [
+          "Thumbstop < 22%: After 1,500 impressions, pause and swap the opening 3 seconds.",
+          "CTR < 1.0%: Keep the winning hook, rewrite the mid-body proof and CTA.",
+          "CPA under target: Duplicate into broad scaling set after 2x target spend.",
+          "Frequency > 2.8: Rotate fresh visual angle inside 48 hours before CPM spikes.",
+        ],
+        callout: "If a single hook drives 60%+ of spend, spin 3 new visual variations before raising budget.",
+      },
+      {
+        id: `${pack.id}-s4`,
+        layout: "cta",
+        surfaceMode: "dark",
+        eyebrow: "NEXT STEP",
+        title: `Ship Your First ${pack.name} Sprint`,
+        body: "Run the matrix this week and let the Day-3 table protect your ad budget.",
+        bullets: pack.slideBullets.slice(0, 3),
+        callout: "Want Adaptif executing this with you? Explore Plans.",
+      },
+    ];
+  }
+
+  if (pack.id === "automations") {
+    return [
+      {
+        id: `${pack.id}-s1`,
+        layout: "cover",
+        surfaceMode: "dark",
+        eyebrow: `ADAPTIF ACADEMY · ${pack.badge.toUpperCase()}`,
+        title: pack.courseTitle,
+        body: pack.courseSubtitle,
+        bullets: [],
+        callout: pack.courseMetric,
+      },
+      {
+        id: `${pack.id}-s2`,
+        layout: "node-flow-diagram",
+        surfaceMode: "dark",
+        eyebrow: "COMPONENT · NODE FLOW DIAGRAM",
+        title: "Client Onboarding Pipeline Architecture",
+        body: "Break complex delivery workflows into explicit, auditable handoffs.",
+        bullets: [
+          "Trigger: Stripe payment webhook enters queue with idempotency key.",
+          "Enrich: Create workspace record and validate contact fields.",
+          "Decision: Route enterprise plans to human kickoff approval gate.",
+          "Action: Send welcome sequence and provision project board.",
+        ],
+        callout: "Log every transition ID so you can replay failed runs without duplicate emails.",
+      },
+      {
+        id: `${pack.id}-s3`,
+        layout: "retry-matrix",
+        surfaceMode: "light",
+        eyebrow: "COMPONENT · ERROR & RETRY MATRIX",
+        title: "Reliability Rules for Live Agents",
+        body: "Decide up front which errors auto-retry and which stop for human review.",
+        bullets: [
+          "Rate limit hit: Exponential backoff (2s, 6s, 18s) then dead-letter queue.",
+          "Schema error: Never auto-retry; notify owner with exact payload diff.",
+          "Provider timeout: Fail over to backup model after 20 seconds.",
+          "Repeated event: Deduplicate by event ID and return HTTP 200.",
+        ],
+        callout: "Never auto-retry 400 validation errors: they only burn rate limits and hide bugs.",
+      },
+      {
+        id: `${pack.id}-s4`,
+        layout: "cta",
+        surfaceMode: "dark",
+        eyebrow: "NEXT STEP",
+        title: `Deploy Your First ${pack.name} Pipeline`,
+        body: "Wire one high-ROI workflow with retry guardrails before scaling to five.",
+        bullets: pack.slideBullets.slice(0, 3),
+        callout: "Want Adaptif building this with you? Explore Plans.",
+      },
+    ];
+  }
+
   return [
     {
       id: `${pack.id}-s1`,

@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import { put } from "@vercel/blob";
 import { getAcademyAiCredentials, type CourseArchetype } from "./academyDb";
 
 const IMAGE_MODELS = [
@@ -73,6 +74,15 @@ export async function generateCourseImage(
   return null;
 }
 
+const PACK_VISUAL_DIRECTIONS: Record<string, string> = {
+  "image-generation": "editorial product photography, sculpted studio rim lighting, clean cyclorama depth, 85mm lens",
+  "video-generation": "cinematic film still, anamorphic lens flare restraint, motion storyboard lighting, subtle violet-slate atmosphere",
+  automations: "precision dark industrial engineering desk, modular matte-black hardware nodes, emerald status light accent",
+  "creative-strategy": "luxury architecture studio table, warm amber key light, physical moodboard material swatches, calm executive mood",
+  "ai-marketing": "high-contrast commercial campaign studio, dramatic dark backdrop with subtle rose-coral rim light, crisp focal subject",
+  "ai-web-design": "minimalist dark design studio aesthetic, anodized aluminum surfaces, cool ice-blue specular edge lighting",
+};
+
 /**
  * Modular Nano Banana prompt builder adapted to any course topic, niche, and template pack.
  * Every slot enforces clean studio direction with zero baked-in text, logos, or watermarks.
@@ -81,8 +91,10 @@ export function buildModularCourseImagePrompts(
   ctx: CourseImageContext
 ): Record<CourseImageSlot, string> {
   const subject = ctx.niche || ctx.courseTitle;
-  const palette = ctx.paletteHint || "dark obsidian charcoal backdrop with subtle cool cyan rim light";
-  const rules = `Course context: "${ctx.courseTitle}" (${ctx.category}, pack: ${ctx.pack || "image-generation"}). ZERO text, ZERO labels, ZERO watermarks, ZERO logos.`;
+  const packKey = String(ctx.pack || "image-generation");
+  const packArtDir = PACK_VISUAL_DIRECTIONS[packKey] || PACK_VISUAL_DIRECTIONS["image-generation"];
+  const palette = ctx.paletteHint || `dark obsidian charcoal backdrop aligned with ${packArtDir}`;
+  const rules = `Course context: "${ctx.courseTitle}" (${ctx.category}, pack: ${packKey}). ZERO text, ZERO labels, ZERO watermarks, ZERO logos.`;
 
   return {
     tokenGrammar: `Single editorial hero product photograph of ${subject}, shot on 85mm f/1.8 lens with sculpted rim lighting and shallow depth of field. Aesthetic: ${palette}. ${rules}`,
@@ -121,8 +133,11 @@ export async function generateAndSaveCourseImages(
   ]
 ): Promise<Partial<Record<CourseImageSlot, string>>> {
   const prompts = buildModularCourseImagePrompts(ctx);
+  const blobToken = process.env.BLOB_READ_WRITE_TOKEN || import.meta.env.BLOB_READ_WRITE_TOKEN || "";
   const outDir = path.resolve(process.cwd(), "public/images/academy-generated");
-  await fs.mkdir(outDir, { recursive: true });
+  if (!blobToken) {
+    await fs.mkdir(outDir, { recursive: true });
+  }
   const hash = crypto.createHash("sha1").update(`${slugPrefix}-${Date.now()}`).digest("hex").slice(0, 6);
 
   const results = await Promise.all(
@@ -130,6 +145,20 @@ export async function generateAndSaveCourseImages(
       const img = await generateCourseImage(prompts[slot], "16:9");
       if (!img) return [slot, ""] as const;
       const fileName = `${slugPrefix}-${slot}-${hash}.${img.ext}`;
+      if (blobToken) {
+        try {
+          const uploaded = await put(`academy-generated/${fileName}`, img.buffer, {
+            access: "public",
+            contentType: img.ext === "jpg" ? "image/jpeg" : "image/png",
+            token: blobToken,
+            addRandomSuffix: false,
+          });
+          return [slot, uploaded.url] as const;
+        } catch (err) {
+          console.warn("[courseImageGenerator] Vercel Blob upload failed, falling back to local:", err);
+        }
+      }
+      await fs.mkdir(outDir, { recursive: true });
       await fs.writeFile(path.join(outDir, fileName), img.buffer);
       return [slot, `/images/academy-generated/${fileName}`] as const;
     })

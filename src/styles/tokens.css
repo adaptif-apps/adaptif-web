@@ -191,6 +191,71 @@
   /* Unified Global Projected Shadow (all elevated UI cards, buttons, tabs, sidebar pills) */
   --shadow-ui-drop-color: light-dark(rgba(15, 23, 42, 0.08), rgba(0, 0, 0, 0.2));
   --shadow-ui-drop: 0px 4px 6px var(--shadow-ui-drop-color);
+
+  /* ==========================================================================
+     Surface & Frame Hierarchy System (Tonal Elevation x Material Finish)
+     Source of truth: /brand-style#surfaces
+     Combine level (L0-L4) with finish (frosted = recede, volume = advance).
+     ========================================================================== */
+  /* Tonal Elevation Steps (L0 Canvas -> L4 Floating) */
+  /* Hierarchy is driven by tonal value shift + lighting, not heavy outlines. */
+  --bg-global: light-dark(#e9eff7, #010307);
+  --bg-stage: light-dark(#dfe7f2, #070e1d);
+  --tone-l0: var(--bg-global);
+  --tone-l1: light-dark(#f0f4fa, rgba(16, 26, 48, 0.36));
+  --tone-l2: light-dark(rgba(255, 255, 255, 0.68), rgba(14, 28, 62, 0.50));
+  --tone-l3: light-dark(rgba(255, 255, 255, 0.88), rgba(20, 40, 86, 0.68));
+  --tone-l4: light-dark(#ffffff, rgba(28, 55, 114, 0.86));
+
+  /* Volume Finish Gradient Highlights (top lit -> bottom grounded) */
+  --volume-bg-l1: light-dark(
+    linear-gradient(180deg, #e1e8f2 0%, #eaeff6 100%),
+    linear-gradient(180deg, rgba(10, 18, 36, 0.65) 0%, rgba(16, 28, 54, 0.42) 100%)
+  );
+  --volume-bg-l2: light-dark(
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(242, 246, 252, 0.90) 100%),
+    linear-gradient(180deg, rgba(24, 46, 92, 0.54) 0%, rgba(9, 19, 44, 0.72) 100%)
+  );
+  --volume-bg-l3: light-dark(
+    linear-gradient(180deg, #ffffff 0%, #f1f5fc 100%),
+    linear-gradient(180deg, rgba(34, 66, 128, 0.66) 0%, rgba(12, 26, 60, 0.84) 100%)
+  );
+  --volume-bg-l4: light-dark(
+    linear-gradient(180deg, #ffffff 0%, #f4f7fc 100%),
+    linear-gradient(180deg, rgba(46, 86, 162, 0.78) 0%, rgba(16, 34, 76, 0.94) 100%)
+  );
+
+  /* Frame Specular & Border Lighting (whisper-thin frosted, borderless volume) */
+  --frame-border-frosted: light-dark(rgba(15, 23, 42, 0.045), rgba(255, 255, 255, 0.04));
+  --frame-border-frosted-strong: light-dark(rgba(15, 23, 42, 0.085), rgba(72, 200, 255, 0.14));
+  --frame-border-volume: transparent;
+  --frame-border-volume-strong: light-dark(rgba(2, 132, 199, 0.14), rgba(72, 200, 255, 0.22));
+  --frame-specular-top: light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.18));
+  --frame-rim-bottom: light-dark(rgba(15, 23, 42, 0.05), rgba(0, 102, 255, 0.20));
+
+  /* Blur Tiers */
+  --frame-blur-sm: blur(12px);
+  --frame-blur-md: blur(22px) saturate(170%);
+  --frame-blur-lg: blur(34px) saturate(195%);
+
+  /* Elevation Shadows for Volume Finish */
+  --shadow-volume-l1:
+    inset 0 2px 5px light-dark(rgba(15, 23, 42, 0.07), rgba(0, 0, 0, 0.45)),
+    inset 0 -1px 0 light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.04));
+  --shadow-volume-l2:
+    inset 0 1px 0 var(--frame-specular-top),
+    inset 0 -1px 1px var(--frame-rim-bottom),
+    0 6px 14px -4px light-dark(rgba(15, 23, 42, 0.08), rgba(0, 0, 0, 0.42));
+  --shadow-volume-l3:
+    inset 0 1px 1px var(--frame-specular-top),
+    inset 0 -1px 2px var(--frame-rim-bottom),
+    0 12px 28px -8px light-dark(rgba(15, 23, 42, 0.14), rgba(0, 0, 0, 0.62)),
+    0 2px 6px light-dark(rgba(15, 23, 42, 0.05), rgba(0, 0, 0, 0.28));
+  --shadow-volume-l4:
+    inset 0 1px 1.5px light-dark(#ffffff, rgba(255, 255, 255, 0.24)),
+    inset 0 -1px 2px var(--frame-rim-bottom),
+    0 24px 48px -12px light-dark(rgba(15, 23, 42, 0.22), rgba(0, 0, 0, 0.80)),
+    0 0 32px -10px light-dark(rgba(2, 132, 199, 0.16), rgba(72, 200, 255, 0.24));
 }
 
 [data-theme="light"],

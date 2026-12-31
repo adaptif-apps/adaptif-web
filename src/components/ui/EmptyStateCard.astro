@@ -1,0 +1,60 @@
+---
+interface Props {
+  id?: string;
+  variant?: "empty" | "error";
+  eyebrow?: string;
+  title: string;
+  description: string;
+  actionLabel?: string;
+  actionId?: string;
+  actionHref?: string;
+  hidden?: boolean;
+}
+
+const {
+  id,
+  variant = "empty",
+  eyebrow,
+  title,
+  description,
+  actionLabel,
+  actionId,
+  actionHref,
+  hidden = false,
+} = Astro.props;
+---
+
+<div
+  id={id}
+  class:list={["adaptif-state-card", { "adaptif-state-card--error": variant === "error" }]}
+  role={variant === "error" ? "alert" : "status"}
+  hidden={hidden}
+>
+  <span class="adaptif-state-icon" aria-hidden="true">
+    {variant === "error" ? (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 9v4" />
+        <path d="M12 17h.01" />
+        <path d="m10.29 3.86-8.48 14.14A2 2 0 0 0 3.53 21h16.94a2 2 0 0 0 1.72-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+      </svg>
+    ) : (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="7.5" />
+        <path d="m20 20-3.8-3.8" />
+      </svg>
+    )}
+  </span>
+  {eyebrow && <span class="adaptif-eyebrow">{eyebrow}</span>}
+  <h2 class="adaptif-state-title">{title}</h2>
+  <p class="adaptif-state-desc">{description}</p>
+  {(actionLabel || Astro.slots.has("actions")) && (
+    <div class="adaptif-state-actions">
+      {actionLabel && actionHref ? (
+        <a href={actionHref} class="adaptif-btn adaptif-btn--sm">{actionLabel}</a>
+      ) : actionLabel ? (
+        <button type="button" class="adaptif-btn adaptif-btn--sm" id={actionId}>{actionLabel}</button>
+      ) : null}
+      <slot name="actions" />
+    </div>
+  )}
+</div>

@@ -9,6 +9,40 @@ import type {
   SlideUiMockupArchetype
 } from "./academyDb";
 import { renderUiMockupHtml, synthesizeUiMockupFromSlide } from "./uiMockupRenderer";
+import {
+  renderAnnotatedWireframeSlide,
+  renderPrincipleCardSlide,
+  renderThumbZoneSlide,
+} from "./slideUxComponents";
+import {
+  renderHookMatrixSlide,
+  renderKillScaleTableSlide,
+} from "./slideMarketingComponents";
+import {
+  renderBeforeAfterDeltaSlide,
+  renderMetricDeltaSlide,
+  renderScoreMeterSlide,
+  renderTimelineStripSlide,
+} from "./slideInfographicWidgets";
+import { renderMessagingPillarsSlide } from "./slideStrategyComponents";
+import { renderBranchNodeGraphSlide, renderVideoBranchNodeGraphSlide } from "./slideBranchNodeGraph";
+import { renderMediaLeftSlide, renderMediaRightSlide } from "./slideMediaSplit";
+import { renderMotionTitleBlockSlide } from "./motionAtoms";
+import {
+  renderAiModelSelectorSlide,
+  renderAspectRatioGuideSlide,
+  renderImageNodeGraphSlide,
+  renderImageProgressSlide,
+  renderVideoNodeGraphSlide,
+} from "./slideImageGenComponents";
+import {
+  renderNodeFlowSlide,
+  renderRetryMatrixSlide,
+} from "./slideAutomationComponents";
+import {
+  renderCutPacingGuideSlide,
+  renderStoryboardTimelineSlide,
+} from "./slideVideoComponents";
 
 export const SLIDE_BLOCK_OPTIONS: { value: SlideBlockType; label: string }[] = [
   { value: "prose", label: "Prose" },
@@ -170,7 +204,31 @@ export const SLIDE_SLOT_OPTIONS: { value: SlideSlotType; label: string }[] = [
   { value: "image", label: "Image" },
   { value: "chart", label: "Chart" },
   { value: "funnel", label: "Funnel" },
-  { value: "radar", label: "Radar" }
+  { value: "radar", label: "Radar" },
+  { value: "annotated-wireframe", label: "Annotated Wireframe" },
+  { value: "thumb-zone-map", label: "Thumb Zone Map" },
+  { value: "principle-card", label: "Principle Card" },
+  { value: "hook-matrix", label: "Hook Matrix (3x4)" },
+  { value: "kill-scale-table", label: "Kill / Scale Table" },
+  { value: "node-flow-diagram", label: "Node Flow Diagram" },
+  { value: "retry-matrix", label: "Error / Retry Matrix" },
+  { value: "storyboard-timeline", label: "Storyboard Timeline" },
+  { value: "cut-pacing-guide", label: "Cut Pacing Guide" },
+  { value: "metric-delta-card", label: "Metric + Delta Card" },
+  { value: "before-after-delta", label: "Before / After Delta" },
+  { value: "messaging-pillars", label: "Messaging Pillars Stack" },
+  { value: "timeline-strip", label: "Process Timeline" },
+  { value: "score-meter", label: "Score Meter" },
+  { value: "image-node-graph", label: "Image Node Graph" },
+  { value: "branch-node-graph", label: "Branching Node Graph (1-2-4)" },
+  { value: "video-node-graph", label: "Video Node Graph" },
+  { value: "video-branch-graph", label: "Video Branching Graph (1-2-4)" },
+  { value: "media-right", label: "Content Left + Full-Bleed Image Right" },
+  { value: "media-left", label: "Full-Bleed Image Left + Content Right" },
+  { value: "render-progress-preview", label: "Live Render Preview" },
+  { value: "ai-model-selector", label: "AI Model Selector" },
+  { value: "aspect-ratio-guide", label: "Aspect Ratio Guide" },
+  { value: "motion-title-block", label: "Motion Title + Desc" }
 ];
 
 export const SLIDE_LAYOUT_OPTIONS: { value: SlideLayout; label: string }[] = [
@@ -193,7 +251,31 @@ export const SLIDE_LAYOUT_OPTIONS: { value: SlideLayout; label: string }[] = [
   { value: "index", label: "Dynamic Index" },
   { value: "chart", label: "SVG Chart" },
   { value: "funnel", label: "Funnel" },
-  { value: "radar", label: "Radar" }
+  { value: "radar", label: "Radar" },
+  { value: "annotated-wireframe", label: "Annotated Wireframe" },
+  { value: "thumb-zone-map", label: "Thumb Zone Map" },
+  { value: "principle-card", label: "Principle Card" },
+  { value: "hook-matrix", label: "Hook Matrix (3x4)" },
+  { value: "kill-scale-table", label: "Kill / Scale Table" },
+  { value: "node-flow-diagram", label: "Node Flow Diagram" },
+  { value: "retry-matrix", label: "Error / Retry Matrix" },
+  { value: "storyboard-timeline", label: "Storyboard Timeline" },
+  { value: "cut-pacing-guide", label: "Cut Pacing Guide" },
+  { value: "metric-delta-card", label: "Metric + Delta Card" },
+  { value: "before-after-delta", label: "Before / After Delta" },
+  { value: "messaging-pillars", label: "Messaging Pillars Stack" },
+  { value: "timeline-strip", label: "Process Timeline" },
+  { value: "score-meter", label: "Score Meter" },
+  { value: "image-node-graph", label: "Image Node Graph" },
+  { value: "branch-node-graph", label: "Branching Node Graph (1-2-4)" },
+  { value: "video-node-graph", label: "Video Node Graph" },
+  { value: "video-branch-graph", label: "Video Branching Graph (1-2-4)" },
+  { value: "media-right", label: "Content Left + Full-Bleed Image Right" },
+  { value: "media-left", label: "Full-Bleed Image Left + Content Right" },
+  { value: "render-progress-preview", label: "Live Render Preview" },
+  { value: "ai-model-selector", label: "AI Model Selector" },
+  { value: "aspect-ratio-guide", label: "Aspect Ratio Guide" },
+  { value: "motion-title-block", label: "Motion Title + Desc" }
 ];
 
 export function getSlideLayoutLabel(layout: string): string {
@@ -229,14 +311,20 @@ const THREE_PRESET_BY_LAYOUT: Record<string, SlideThreePresetName> = {
   bullets: "flow",
   chart: "flow",
   funnel: "flow",
-  radar: "flow"
+  radar: "flow",
+  "annotated-wireframe": "structure",
+  "thumb-zone-map": "flow",
+  "principle-card": "discovery",
+  "hook-matrix": "structure",
+  "kill-scale-table": "flow",
+  "node-flow-diagram": "flow",
+  "retry-matrix": "structure",
+  "storyboard-timeline": "flow",
+  "cut-pacing-guide": "flow"
 };
 
-const STILL_LAYOUTS = new Set<string>([
-  "cover",
-  "prompt-recipe",
-  "checklist"
-]);
+// Only chapter cover slides (and explicit user overrides) animate with Three.js shaders
+const ANIMATED_BG_LAYOUTS = new Set<string>(["chapter"]);
 
 const SEMANTIC_VELOCITY_RE =
   /\b(scale|launch|growth|velocity|fast|speed|viral|10x|conversion|convert|hook|momentum|accelerate|escala|lanzamiento|crecimiento|velocidad|rapido|impulso|conversion)\b/gi;
@@ -279,8 +367,8 @@ export function analyzeSlideVisualMood(
   let preset: SlideThreePresetName | null = null;
   if (override && override !== "auto") {
     preset = override;
-  } else if (!STILL_LAYOUTS.has(slide.layout)) {
-    // Every non-still slide uses the automatic seed-driven generative Three.js shader
+  } else if (ANIMATED_BG_LAYOUTS.has(slide.layout)) {
+    // Keep animated Three.js shader backgrounds focused strictly on chapter cover slides
     preset = "chapter";
   }
 
@@ -765,6 +853,79 @@ export function renderSlideContentHtml(
 
   const titleHtml = renderHighlightedTitle(slide.title);
 
+  if (slide.layout === "annotated-wireframe") {
+    return renderAnnotatedWireframeSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "thumb-zone-map") {
+    return renderThumbZoneSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "principle-card") {
+    return renderPrincipleCardSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "hook-matrix") {
+    return renderHookMatrixSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "kill-scale-table") {
+    return renderKillScaleTableSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "node-flow-diagram") {
+    return renderNodeFlowSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "retry-matrix") {
+    return renderRetryMatrixSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "storyboard-timeline") {
+    return renderStoryboardTimelineSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "cut-pacing-guide") {
+    return renderCutPacingGuideSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "metric-delta-card") {
+    return renderMetricDeltaSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "before-after-delta") {
+    return renderBeforeAfterDeltaSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "messaging-pillars") {
+    return renderMessagingPillarsSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "branch-node-graph") {
+    return renderBranchNodeGraphSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "video-node-graph") {
+    return renderVideoNodeGraphSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "video-branch-graph") {
+    return renderVideoBranchNodeGraphSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "media-right") {
+    return renderMediaRightSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "motion-title-block") {
+    return renderMotionTitleBlockSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "media-left") {
+    return renderMediaLeftSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "timeline-strip") {
+    return renderTimelineStripSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "score-meter") {
+    return renderScoreMeterSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "image-node-graph") {
+    return renderImageNodeGraphSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "render-progress-preview") {
+    return renderImageProgressSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "ai-model-selector") {
+    return renderAiModelSelectorSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+  if (slide.layout === "aspect-ratio-guide") {
+    return renderAspectRatioGuideSlide(slide, idx, edAttrs, titleHtml, isEditMode);
+  }
+
   // 1. Cover (Cinematic Agency Editorial — always checked before split image override)
   if (slide.layout === "cover") {
     const coverBody =
@@ -984,9 +1145,10 @@ export function renderSlideContentHtml(
       }
 
       const densityCls = mode === "1-block" ? "is-full" : "is-half";
+      const variant = mode === "1-block" ? "full" : "half";
       const surf = blk.surface || "dark";
       const splitSideCls = bIdx === 0 ? "is-block-a" : "is-block-b";
-      return `<div class="slide-block-slot ${densityCls} ${splitSideCls}" data-block-idx="${bIdx}" data-block-surface="${surf}">${inner}</div>`;
+      return `<div class="slide-block-slot ${densityCls} ${splitSideCls}" data-block-idx="${bIdx}" data-block-surface="${surf}" data-variant="${variant}">${inner}</div>`;
     };
 
     const gridCls = mode === "1-block" ? "is-one-block" : "is-two-blocks";
@@ -1002,7 +1164,7 @@ export function renderSlideContentHtml(
     const effectiveLeft: SlideSlotType = isDuplicateListPair ? "prose" : slide.leftSlot;
     const leftHtml = renderModularSlot(effectiveLeft, slide, idx, isEditMode, titleHtml, titleEd, bodyHtml, calloutHtml, bullets);
     const rightHtml = renderModularSlot(slide.rightSlot, slide, idx, isEditMode, titleHtml, titleEd, bodyHtml, calloutHtml, bullets);
-    return `<div class="slide-modular-wrap"><div class="mod-col is-left">${leftHtml}</div><div class="mod-col is-right">${rightHtml}</div></div>`;
+    return `<div class="slide-modular-wrap"><div class="mod-col is-left" data-variant="half">${leftHtml}</div><div class="mod-col is-right" data-variant="half">${rightHtml}</div></div>`;
   }
 
   // 2. Image, UI mockup, or visual placeholder split override

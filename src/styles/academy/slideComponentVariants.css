@@ -1,0 +1,233 @@
+/* =========================================================
+ * Shared Full vs. Half (Mobile-Ready) Component Variants
+ * Uses both explicit [data-variant="half"] and CSS @container
+ * so the exact same component adapts cleanly to 2-col slides
+ * and mobile viewports (~440px - 520px width).
+ * ========================================================= */
+
+.clg-modal-canvas,
+.slide-block-slot {
+  container-type: inline-size;
+}
+
+/* Explicit Half Stage inside Preview Modal */
+.clg-modal-stage[data-variant="half"] {
+  max-width: 470px;
+  aspect-ratio: auto !important;
+  min-height: 540px;
+  margin: 0 auto;
+  padding: 22px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+.clg-modal-stage[data-variant="half"] .clg-modal-canvas {
+  height: auto !important;
+  min-height: 100%;
+}
+
+.clg-modal-stage[data-variant="half"] .uxc-slide-wrap,
+.clg-modal-stage[data-variant="half"] .mkt-slide-wrap,
+.clg-modal-stage[data-variant="half"] .aut-slide-wrap,
+.clg-modal-stage[data-variant="half"] .vid-slide-wrap {
+  height: auto !important;
+}
+
+/* --- 1. Annotated Wireframe (half / mobile) --- */
+[data-variant="half"] .uxc-wire-grid {
+  grid-template-columns: 1fr !important;
+  gap: 12px !important;
+}
+
+[data-variant="half"] .uxc-head {
+  max-width: 100% !important;
+}
+
+[data-variant="half"] .uxc-head .slide-title {
+  font-size: 1.45rem !important;
+}
+
+/* --- 2. Thumb Zone Map (half / mobile) --- */
+[data-variant="half"] .uxc-thumb-grid {
+  grid-template-columns: 1fr !important;
+  gap: 16px !important;
+  height: auto !important;
+}
+
+[data-variant="half"] .uxc-thumb-copy {
+  padding-right: 0 !important;
+}
+
+[data-variant="half"] .uxc-phone {
+  width: 186px !important;
+  height: 320px !important;
+}
+
+/* --- 3. Principle Card (half / mobile) --- */
+[data-variant="half"] .uxc-principle-card {
+  padding: 18px !important;
+  gap: 14px !important;
+}
+
+[data-variant="half"] .uxc-principle-top {
+  grid-template-columns: 1fr !important;
+  gap: 12px !important;
+}
+
+[data-variant="half"] .uxc-principle-cols {
+  grid-template-columns: 1fr !important;
+  gap: 10px !important;
+}
+
+/* --- 4. Hook Matrix (half / mobile) --- */
+[data-variant="half"] .mkt-head,
+[data-variant="half"] .vid-head,
+[data-variant="half"] .aut-head {
+  max-width: 100% !important;
+}
+
+[data-variant="half"] .mkt-matrix-row {
+  grid-template-columns: 1.5fr repeat(3, 0.55fr) !important;
+  gap: 6px !important;
+  padding: 8px 10px !important;
+}
+
+[data-variant="half"] .mkt-matrix-cell span {
+  min-width: 38px !important;
+  padding: 4px 6px !important;
+  font-size: 0.64rem !important;
+}
+
+/* --- 5. Kill / Scale Rules Table (half / mobile) --- */
+[data-variant="half"] .mkt-rule-row {
+  grid-template-columns: auto 1fr !important;
+  gap: 6px 10px !important;
+  padding: 10px 12px !important;
+}
+
+[data-variant="half"] .mkt-rule-action {
+  grid-column: 1 / -1 !important;
+}
+
+/* --- 6. Node Flow Diagram (half / mobile -> vertical pipeline) --- */
+[data-variant="half"] .aut-flow-track {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 6px !important;
+}
+
+[data-variant="half"] .aut-node {
+  flex: 0 0 auto !important;
+  padding: 12px 14px !important;
+}
+
+[data-variant="half"] .aut-arrow {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  align-self: center !important;
+  width: 24px !important;
+  height: 18px !important;
+  flex: 0 0 18px !important;
+  transform: rotate(90deg) !important;
+  transform-origin: center center !important;
+  font-size: 1rem !important;
+  line-height: 1 !important;
+}
+
+/* --- 7. Error & Retry Matrix (half / mobile) --- */
+[data-variant="half"] .aut-retry-row {
+  grid-template-columns: auto 1fr !important;
+  gap: 6px 10px !important;
+  padding: 10px 12px !important;
+}
+
+[data-variant="half"] .aut-retry-row > span:last-child {
+  grid-column: 1 / -1 !important;
+}
+
+/* --- 8. Storyboard Timeline (half / mobile -> 2x2 grid) --- */
+[data-variant="half"] .vid-storyboard-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+
+/* --- 9. Cut Pacing Guide (half / mobile -> stacked tracks) --- */
+[data-variant="half"] .vid-ruler {
+  padding-left: 4px !important;
+}
+
+[data-variant="half"] .vid-track-row {
+  grid-template-columns: 1fr !important;
+  gap: 4px !important;
+}
+
+[data-variant="half"] .vid-track-tag {
+  align-self: flex-start !important;
+  justify-self: start !important;
+  padding: 3px 9px !important;
+}
+
+[data-variant="half"] .vid-track-bar {
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 3px !important;
+  padding: 8px 12px !important;
+}
+
+/* Container query automatic fallback for narrow slots & real mobile devices */
+@container (max-width: 540px) {
+  .uxc-wire-grid,
+  .uxc-thumb-grid,
+  .uxc-principle-top,
+  .uxc-principle-cols {
+    grid-template-columns: 1fr !important;
+  }
+  .aut-flow-track {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  .aut-node {
+    flex: 0 0 auto !important;
+  }
+  .aut-arrow {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    align-self: center !important;
+    width: 24px !important;
+    height: 18px !important;
+    flex: 0 0 18px !important;
+    transform: rotate(90deg) !important;
+    transform-origin: center center !important;
+  }
+  .vid-storyboard-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .vid-track-row {
+    grid-template-columns: 1fr !important;
+  }
+  .mkt-rule-row,
+  .aut-retry-row {
+    grid-template-columns: auto 1fr !important;
+  }
+  .mkt-rule-action,
+  .aut-retry-row > span:last-child {
+    grid-column: 1 / -1 !important;
+  }
+}
+
+/* Grid & Venn half / mobile support */
+[data-variant="half"] .slide-cards-grid {
+  grid-template-columns: 1fr !important;
+  gap: 10px !important;
+}
+
+[data-variant="half"] .slide-venn-wrap {
+  grid-template-columns: 1fr !important;
+  gap: 14px !important;
+}
+
+[data-variant="half"] .venn-stage {
+  max-width: 300px !important;
+}

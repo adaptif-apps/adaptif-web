@@ -1,0 +1,217 @@
+/* =========================================================
+ * Video Generation — Reusable Visual Slide Components
+ * Supports dark, light, split-light-dark, and split-dark-light
+ * ========================================================= */
+
+.vid-slide-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 12px;
+  box-sizing: border-box;
+}
+
+.vid-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vid-head .slide-title {
+  margin: 0 !important;
+  font-size: clamp(1.5rem, 2.2vw, 2.05rem) !important;
+  line-height: 1.08 !important;
+}
+
+.vid-sub {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.38;
+  color: rgba(203, 213, 225, 0.88);
+}
+
+/* Storyboard Grid */
+.vid-storyboard-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.vid-shot-card {
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(12, 10, 26, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.28);
+  display: flex;
+  flex-direction: column;
+}
+
+.vid-shot-frame {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 40%, rgba(167, 139, 250, 0.28), transparent 72%),
+    #090714;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid rgba(167, 139, 250, 0.18);
+}
+
+.vid-shot-time {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #ddd6fe;
+  background: rgba(124, 58, 237, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(196, 181, 253, 0.35);
+}
+
+.vid-play-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+  position: relative;
+}
+
+.vid-play-dot::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 53%;
+  transform: translate(-50%, -50%);
+  border-left: 8px solid #ddd6fe;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+}
+
+.vid-shot-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vid-shot-body strong {
+  font-size: 0.8rem;
+  color: #f8fafc;
+}
+
+.vid-shot-body p {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.36;
+  color: #cbd5e1;
+}
+
+/* Cut Pacing Timeline */
+.vid-ruler {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 4px 0 124px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #a78bfa;
+}
+
+.vid-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.vid-track-row {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+.vid-track-tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  padding: 6px 8px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+.vid-track-tag--video { color: #ddd6fe; background: rgba(139, 92, 246, 0.2); box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.38); }
+.vid-track-tag--camera { color: #7dd3fc; background: rgba(56, 189, 248, 0.18); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35); }
+.vid-track-tag--audio { color: #6ee7b7; background: rgba(16, 185, 129, 0.18); box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.35); }
+.vid-track-tag--caption { color: #fde68a; background: rgba(245, 158, 11, 0.18); box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.35); }
+
+.vid-track-bar {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(12, 10, 26, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vid-track-bar strong {
+  font-size: 0.78rem;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
+.vid-track-bar span {
+  font-size: 0.75rem;
+  color: #cbd5e1;
+  line-height: 1.32;
+}
+
+.vid-callout {
+  margin-top: auto;
+  padding: 8px 13px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  line-height: 1.38;
+  color: #ede9fe;
+  background: rgba(124, 58, 237, 0.16);
+  box-shadow: inset 3px 0 0 #a78bfa, inset 0 0 0 1px rgba(167, 139, 250, 0.3);
+}
+
+/* Light & Split surface overrides (shared base lives in slideComponentSurface.css) */
+[data-surface-mode="split-light-dark"] .vid-callout,
+[data-surface-mode="split-dark-light"] .vid-callout {
+  color: #ede9fe !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 3px 0 0 #a78bfa, inset 0 0 0 1px rgba(167, 139, 250, 0.3) !important;
+}
+
+[data-surface-mode="light"] .vid-shot-body strong,
+[data-surface-mode="light"] .vid-track-bar strong {
+  color: var(--sc-light-ink, #0f172a);
+}
+
+[data-surface-mode="light"] .vid-shot-body p,
+[data-surface-mode="light"] .vid-track-bar span {
+  color: var(--sc-light-muted, #334155);
+}
+
+[data-surface-mode="light"] .vid-ruler {
+  color: var(--sc-ink-violet, #6d28d9);
+}
+
+[data-surface-mode="light"] .vid-track-tag--video { color: var(--sc-ink-violet, #6d28d9); background: rgba(139, 92, 246, 0.14); }
+[data-surface-mode="light"] .vid-track-tag--camera { color: var(--sc-ink-sky, #0369a1); background: rgba(14, 165, 233, 0.14); }
+[data-surface-mode="light"] .vid-track-tag--audio { color: var(--sc-ink-emerald, #047857); background: rgba(16, 185, 129, 0.15); }
+[data-surface-mode="light"] .vid-track-tag--caption { color: var(--sc-ink-amber, #b45309); background: rgba(245, 158, 11, 0.16); }
+
+[data-surface-mode="light"] .vid-callout {
+  color: #4c1d95;
+  background: rgba(139, 92, 246, 0.09);
+  box-shadow: inset 3px 0 0 #7c3aed, inset 0 0 0 1px rgba(124, 58, 237, 0.24);
+}

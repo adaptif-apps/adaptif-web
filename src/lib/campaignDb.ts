@@ -5,6 +5,13 @@ import type { CourseArchetype, CourseThemePreset } from "./academyDb";
 export type CampaignFunnelGoal = "course" | "plan";
 export type CampaignStatus = "draft" | "active" | "archived";
 
+export interface CampaignLaunchKit {
+  emails: Array<{ subject: string; preview: string; body: string }>;
+  socialHooks: Array<{ platform: string; hook: string; angle: string }>;
+  adCopies: Array<{ headline: string; primaryText: string; cta: string }>;
+  generatedAt: string;
+}
+
 export interface CampaignBlueprint {
   angle?: string;
   targetAudience?: string;
@@ -17,6 +24,10 @@ export interface CampaignBlueprint {
   courseTitle?: string;
   recommendedArchetype?: CourseArchetype;
   templateReason?: string;
+  outputLanguage?: "en" | "es";
+  editorialTone?: string;
+  artDirection?: string;
+  launchKit?: CampaignLaunchKit;
 }
 
 export interface Campaign {

@@ -25,7 +25,31 @@ export type SlideLayout =
   | "index"
   | "chart"
   | "funnel"
-  | "radar";
+  | "radar"
+  | "annotated-wireframe"
+  | "thumb-zone-map"
+  | "principle-card"
+  | "hook-matrix"
+  | "kill-scale-table"
+  | "node-flow-diagram"
+  | "retry-matrix"
+  | "storyboard-timeline"
+  | "cut-pacing-guide"
+  | "metric-delta-card"
+  | "before-after-delta"
+  | "timeline-strip"
+  | "score-meter"
+  | "image-node-graph"
+  | "render-progress-preview"
+  | "ai-model-selector"
+  | "aspect-ratio-guide"
+  | "messaging-pillars"
+  | "branch-node-graph"
+  | "video-node-graph"
+  | "video-branch-graph"
+  | "media-right"
+  | "media-left"
+  | "motion-title-block";
 
 export const SLIDE_LAYOUTS: readonly SlideLayout[] = [
   "cover",
@@ -47,7 +71,31 @@ export const SLIDE_LAYOUTS: readonly SlideLayout[] = [
   "index",
   "chart",
   "funnel",
-  "radar"
+  "radar",
+  "annotated-wireframe",
+  "thumb-zone-map",
+  "principle-card",
+  "hook-matrix",
+  "kill-scale-table",
+  "node-flow-diagram",
+  "retry-matrix",
+  "storyboard-timeline",
+  "cut-pacing-guide",
+  "metric-delta-card",
+  "before-after-delta",
+  "timeline-strip",
+  "score-meter",
+  "image-node-graph",
+  "render-progress-preview",
+  "ai-model-selector",
+  "aspect-ratio-guide",
+  "messaging-pillars",
+  "branch-node-graph",
+  "video-node-graph",
+  "video-branch-graph",
+  "media-right",
+  "media-left",
+  "motion-title-block"
 ] as const;
 
 export type SlideSurfaceMode = "dark" | "light" | "split-light-dark" | "split-dark-light";
@@ -118,7 +166,31 @@ export type SlideSlotType =
   | "checklist"
   | "chart"
   | "funnel"
-  | "radar";
+  | "radar"
+  | "annotated-wireframe"
+  | "thumb-zone-map"
+  | "principle-card"
+  | "hook-matrix"
+  | "kill-scale-table"
+  | "node-flow-diagram"
+  | "retry-matrix"
+  | "storyboard-timeline"
+  | "cut-pacing-guide"
+  | "metric-delta-card"
+  | "before-after-delta"
+  | "timeline-strip"
+  | "score-meter"
+  | "image-node-graph"
+  | "render-progress-preview"
+  | "ai-model-selector"
+  | "aspect-ratio-guide"
+  | "messaging-pillars"
+  | "branch-node-graph"
+  | "video-node-graph"
+  | "video-branch-graph"
+  | "media-right"
+  | "media-left"
+  | "motion-title-block";
 
 export const SLIDE_SURFACE_MODES: readonly SlideSurfaceMode[] = [
   "dark",
@@ -137,7 +209,31 @@ export const SLIDE_SLOT_TYPES: readonly SlideSlotType[] = [
   "checklist",
   "chart",
   "funnel",
-  "radar"
+  "radar",
+  "annotated-wireframe",
+  "thumb-zone-map",
+  "principle-card",
+  "hook-matrix",
+  "kill-scale-table",
+  "node-flow-diagram",
+  "retry-matrix",
+  "storyboard-timeline",
+  "cut-pacing-guide",
+  "metric-delta-card",
+  "before-after-delta",
+  "timeline-strip",
+  "score-meter",
+  "image-node-graph",
+  "render-progress-preview",
+  "ai-model-selector",
+  "aspect-ratio-guide",
+  "messaging-pillars",
+  "branch-node-graph",
+  "video-node-graph",
+  "video-branch-graph",
+  "media-right",
+  "media-left",
+  "motion-title-block"
 ] as const;
 
 export type SlideBlockType = SlideSlotType | "ui";
@@ -183,6 +279,7 @@ export interface AcademySlide {
   body: string;
   bullets: string[];
   image?: string;
+  images?: string[];
   imagePlaceholder?: string;
   captureInstruction?: string;
   captureUrl?: string;
@@ -924,8 +1021,21 @@ function mapItem(row: Record<string, any>): AcademyItem {
       faq: Array.isArray(landingRaw.faq)
         ? landingRaw.faq.map((f: any) => ({ q: String(f?.q ?? ""), a: String(f?.a ?? "") }))
         : [],
+      themePreset:
+        typeof landingRaw.themePreset === "string" && landingRaw.themePreset.trim()
+          ? (landingRaw.themePreset.trim() as CourseThemePreset)
+          : undefined,
+      archetype:
+        typeof landingRaw.archetype === "string" && landingRaw.archetype.trim()
+          ? (landingRaw.archetype.trim() as CourseArchetype)
+          : undefined,
       funnelVisibility: defaultFunnelVisibility(landingRaw.funnelVisibility),
+      funnelOrder: Array.isArray(landingRaw.funnelOrder) ? landingRaw.funnelOrder : undefined,
       funnel: landingRaw.funnel && typeof landingRaw.funnel === "object" ? landingRaw.funnel : undefined,
+      activeDeckSource:
+        landingRaw.activeDeckSource === "pdf" || landingRaw.activeDeckSource === "native"
+          ? landingRaw.activeDeckSource
+          : undefined,
       customPdfUrl:
         typeof landingRaw.customPdfUrl === "string" && landingRaw.customPdfUrl.trim()
           ? landingRaw.customPdfUrl.trim()
@@ -946,8 +1056,13 @@ function mapItem(row: Record<string, any>): AcademyItem {
           }))
         : undefined,
       titleEs: typeof landingRaw.titleEs === "string" ? landingRaw.titleEs : undefined,
-      slidesEs: Array.isArray(landingRaw.slidesEs) ? normalizeSlidesArray(landingRaw.slidesEs) : undefined
-    },
+      slidesEs: Array.isArray(landingRaw.slidesEs) ? normalizeSlidesArray(landingRaw.slidesEs) : undefined,
+      ...(typeof landingRaw.accentColor === "string" ? { accentColor: landingRaw.accentColor } : {}),
+      ...(landingRaw.qualityReport && typeof landingRaw.qualityReport === "object" ? { qualityReport: landingRaw.qualityReport } : {}),
+      ...(landingRaw.archImages && typeof landingRaw.archImages === "object" ? { archImages: landingRaw.archImages } : {}),
+      ...(landingRaw.freshness && typeof landingRaw.freshness === "object" ? { freshness: landingRaw.freshness } : {}),
+      ...(landingRaw.upsell && typeof landingRaw.upsell === "object" ? { upsell: landingRaw.upsell } : {}),
+    } as AcademyLandingData,
     slides: normalizeSlidesArray(slidesRaw),
     sortOrder: Number(row.sort_order ?? 0),
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),

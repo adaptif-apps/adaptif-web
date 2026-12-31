@@ -125,7 +125,7 @@ Return ONLY valid JSON matching this exact schema:
   "slides": [
     {
       "layout": "cover | split | bullets | grid | quote | cta | timeline | comparison | prompt-recipe | stat-hero | checklist | diagram | venn | chapter | pillars | spread | index | chart | funnel | radar",
-      "surfaceMode": "dark | light | split-light-dark | split-dark-light",
+      "surfaceMode": "dark | light",
       "blockMode": "1-block | 2-blocks",
       "blocks": [
         {
@@ -163,7 +163,7 @@ ${ANTI_SLOP_RULES}
   2) "slides" is the ACTUAL COURSE HANDBOOK delivered to buyers (tactical, step-by-step execution).
 - First slide MUST use layout "cover" and surfaceMode "dark".
 - Last slide MUST use layout "cta".
-- Vary "surfaceMode" across slides for editorial contrast: mix "dark", "light", "split-light-dark", and "split-dark-light".
+- Vary "surfaceMode" cleanly between "dark" and "light" across slides for editorial contrast (do not use 50/50 split backgrounds behind full-width components).
 - Generate between ${isCourse ? "20 and 26" : "8 and 12"} high-signal slides (never filler) with copyable prompts, exact tool steps, before/after contrasts, and checklists.
 - Keep each slide punchy so every 16:9 slide and vector PDF page fits cleanly without overflowing.`;
 }

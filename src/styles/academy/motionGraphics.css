@@ -1,0 +1,258 @@
+/* =========================================================
+ * Adaptif Motion Graphics Design Language (v1)
+ * Single source of truth for curves, timings, PDF settled state,
+ * and component-by-component motion atoms.
+ * ========================================================= */
+
+:root {
+  --mg-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --mg-ease-draw: cubic-bezier(0.65, 0, 0.35, 1);
+  --mg-dur-fast: 380ms;
+  --mg-dur-base: 620ms;
+  --mg-dur-draw: 720ms;
+}
+
+/* Guaranteed settled state for PDF / Print / Reduced Motion */
+@media print {
+  [data-mg-atom],
+  [data-mg-atom] * {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-mg-atom],
+  [data-mg-atom] * {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+[data-mg-state="settled"] [data-mg-atom],
+[data-mg-state="settled"] [data-mg-atom] * {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+/* =========================================================
+ * Motion Atom #1: Editorial Title + Description
+ * Sequence (~1.15s one-shot build-up -> clean settled PDF frame):
+ *   1. Eyebrow fades & rises (0.04s)
+ *   2. Vertical accent bar draws down (0.14s)
+ *   3. Title slides out of clip mask (0.22s)
+ *   4. Horizontal divider rule traces left->right (0.52s)
+ *   5. Description fades & settles softly (0.64s)
+ * ========================================================= */
+
+.mg-title-atom {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px 30px 28px 36px;
+  border-radius: 18px;
+  background: rgba(6, 14, 28, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.mg-title-atom::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22px;
+  bottom: 22px;
+  width: 3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--pack-accent, #48c8ff), color-mix(in srgb, var(--pack-accent, #48c8ff) 25%, transparent));
+  transform-origin: top center;
+  transform: scaleY(0);
+}
+
+.mg-title-eyebrow {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pack-accent, #7dd3fc);
+  background: color-mix(in srgb, var(--pack-accent, #48c8ff) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pack-accent, #48c8ff) 32%, transparent);
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.mg-title-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--pack-accent, #48c8ff);
+  box-shadow: 0 0 8px var(--pack-accent, #48c8ff);
+}
+
+.mg-title-mask {
+  overflow: hidden;
+  padding-bottom: 4px;
+}
+
+.mg-title-heading {
+  margin: 0 !important;
+  font-size: clamp(1.85rem, 3.2vw, 2.75rem) !important;
+  line-height: 1.06 !important;
+  letter-spacing: -0.025em;
+  color: #f8fafc;
+  transform: translateY(108%);
+  opacity: 0;
+}
+
+.mg-title-heading em {
+  font-family: var(--font-serif, "Instrument Serif", Georgia, serif);
+  font-style: italic;
+  font-weight: 400;
+  color: var(--pack-accent, #48c8ff);
+}
+
+.mg-title-rule {
+  width: 100%;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--pack-accent, #48c8ff) 72%, transparent) 0%,
+    rgba(255, 255, 255, 0.12) 60%,
+    transparent 100%
+  );
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.mg-title-desc {
+  margin: 0;
+  max-width: 58ch;
+  font-size: 0.96rem;
+  line-height: 1.54;
+  color: #cbd5e1;
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+/* Keyframes */
+@keyframes mgFadeRise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes mgMaskRise {
+  from { opacity: 0; transform: translateY(108%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes mgDrawY {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+@keyframes mgDrawX {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Play animation by default when rendered inside active stage or preview */
+.mg-title-atom::before {
+  animation: mgDrawY var(--mg-dur-draw) var(--mg-ease-draw) 120ms forwards;
+}
+
+.mg-title-atom .mg-title-eyebrow {
+  animation: mgFadeRise var(--mg-dur-fast) var(--mg-ease) 40ms forwards;
+}
+
+.mg-title-atom .mg-title-heading {
+  animation: mgMaskRise var(--mg-dur-base) var(--mg-ease) 220ms forwards;
+}
+
+.mg-title-atom .mg-title-rule {
+  animation: mgDrawX var(--mg-dur-draw) var(--mg-ease-draw) 500ms forwards;
+}
+
+.mg-title-atom .mg-title-desc {
+  animation: mgFadeRise var(--mg-dur-base) var(--mg-ease) 620ms forwards;
+}
+
+/* Replay reset helper */
+.mg-is-resetting,
+.mg-is-resetting::before,
+.mg-is-resetting * {
+  animation: none !important;
+}
+
+/* Light surface mode */
+[data-surface-mode="light"] .mg-title-atom {
+  background: var(--sc-light-card-bg, rgba(255, 255, 255, 0.94));
+  box-shadow: var(--sc-light-card-shadow, 0 8px 24px rgba(15, 23, 42, 0.06), inset 0 0 0 1px rgba(15, 23, 42, 0.12));
+}
+
+[data-surface-mode="light"] .mg-title-heading {
+  color: var(--sc-light-ink, #0f172a);
+}
+
+[data-surface-mode="light"] .mg-title-desc {
+  color: var(--sc-light-muted, #334155);
+}
+
+[data-surface-mode="light"] .mg-title-rule {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--pack-accent, #0284c7) 75%, transparent) 0%,
+    rgba(15, 23, 42, 0.12) 65%,
+    transparent 100%
+  );
+}
+
+/* Widget mode: pure floating typography without container card */
+[data-view-mode="widget"] .mg-title-atom {
+  background: transparent;
+  box-shadow: none;
+  padding: 12px 16px 12px 26px;
+}
+
+/* Half / Mobile compact proportions */
+[data-variant="half"] .mg-title-atom {
+  padding: 20px 18px 20px 24px;
+  gap: 11px;
+}
+
+[data-variant="half"] .mg-title-heading {
+  font-size: 1.55rem !important;
+  line-height: 1.1 !important;
+}
+
+[data-variant="half"] .mg-title-desc {
+  font-size: 0.85rem;
+  line-height: 1.48;
+}
+
+@container (max-width: 540px) {
+  .mg-title-atom {
+    padding: 20px 18px 20px 24px;
+    gap: 11px;
+  }
+  .mg-title-heading {
+    font-size: 1.55rem !important;
+  }
+  .mg-title-desc {
+    font-size: 0.85rem;
+  }
+}

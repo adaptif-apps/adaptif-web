@@ -1,5 +1,6 @@
 import { generateStructuredJson } from "./aiJsonClient";
 import type { AcademyKind, AcademySlide } from "./academyDb";
+import { REUSABLE_COMPONENT_LIBRARY } from "../data/componentLibrary";
 
 export interface KnowledgeDossier {
   topic: string;
@@ -184,7 +185,8 @@ export async function draftModuleSlides(
   outline: CourseOutline,
   moduleSpec: CourseModuleSpec,
   outputLanguage: "en" | "es" = "en",
-  previousSummaries: string[] = []
+  previousSummaries: string[] = [],
+  packRecommendedLayouts: string[] = []
 ): Promise<any[]> {
   const langRule =
     outputLanguage === "es"
@@ -194,28 +196,54 @@ export async function draftModuleSlides(
     previousSummaries.length > 0
       ? `\nALREADY COVERED (DO NOT repeat these metaphors, hooks, opening sentences, or headline angles):\n- ${previousSummaries.join("\n- ")}`
       : "";
+  const layoutList =
+    packRecommendedLayouts.length > 0
+      ? packRecommendedLayouts.join(" | ")
+      : "chapter | split | bullets | prompt-recipe | comparison | checklist | timeline | grid | stat-hero | chart | funnel | radar";
+
+  const liveCatalogGuide = REUSABLE_COMPONENT_LIBRARY
+    .filter((c) => c.status === "live")
+    .map((c) => `  - "${c.layoutId}": ${c.description}`)
+    .join("\n");
 
   const sys = `You are drafting Module ${moduleSpec.moduleNumber} ("${moduleSpec.title}") of the paid course "${outline.courseTitle}".
 ${ANTI_SLOP_RULES}${dedupeRule}
 LANGUAGE: ${langRule}
 
-Required depth for this module:
+LIVE REUSABLE COMPONENT CATALOG (choose the best visual structure for each teaching idea):
+${liveCatalogGuide}
+
+Required depth, rhythm & layout diversity for this module:
 - Draft EXACTLY ${moduleSpec.targetSlides} high-signal slides (no filler).
-- Include at least ONE copy-pasteable prompt/formula/command block using {{variable}} placeholders OR an exact step-by-step recipe.
-- Include at least ONE concrete troubleshooting note ('If X breaks, change Y to Z').
-- Vary layout and surfaceMode ("dark", "light", "split-light-dark", "split-dark-light") for visual rhythm.
-- Keep copy tight enough to fit cleanly on 16:9 slides.
+- Vary layouts using the pack's component library: ${layoutList}.
+- STRICT EDITORIAL RHYTHM: NEVER repeat the exact same layout on two consecutive slides. Alternate dense structured modules (graphs, tables, pillars, matrices) with cleaner editorial slides (split, stat-hero, quote, principle-card).
+- Do NOT use "bullets", "prompt-recipe", or "checklist" more than ONCE each in this module. Always upgrade explanations of processes, hierarchies, variations, or comparisons into the matching visual component above.
+- Component bullet contracts:
+  - "messaging-pillars": EXACTLY 4 bullets ("Core Promise: ...", "Pillar 01: ...", "Pillar 02: ...", "Pillar 03: ...").
+  - "branch-node-graph" / "video-branch-graph": 7 bullets ("Concept/Master: ...", "Branch/Track A: ...", "Branch/Track B: ...", "Out/Cut 01: ...", "Out/Cut 02: ...", "Out/Cut 03: ...", "Out/Cut 04: ...").
+  - "image-node-graph" / "video-node-graph": 4 bullets ("Step Label: concrete action").
+  - "annotated-wireframe": 4-6 bullets formatted as "Label: short explanation" (first half = Don't/friction, second half = Do/fix).
+  - "thumb-zone-map": 3 bullets (Natural zone rule, Stretch zone rule, Hard zone rule).
+  - "principle-card": 4 bullets (Formula/Rule, Design Rule, Real UI Application, What to Avoid).
+  - "score-meter": 4 bullets ("92: Overall score", "Clarity: 92", "Contrast: 96", "Mobile Fit: 88").
+  - "timeline-strip": 4 bullets ("Day/Step 01: crisp milestone").
+- Include at least ONE concrete troubleshooting note ('If X breaks, change Y to Z') in callout or body.
+- Vary surfaceMode cleanly between "dark" and "light" for visual rhythm (do NOT use split-dark-light or split-light-dark behind full-width tables or diagrams).
+- When a slide benefits from editorial photography alongside key takeaways, use "media-right" (content left + full-bleed image right) or "media-left" (full-bleed image left + content right).
+- For 1-2 slides in this module, you MAY compose a dual-column slide by setting "leftSlot" and "rightSlot" (rendered automatically in compact half-column / mobile-ready mode) using complementary pure infographic widgets such as "metric-delta-card", "before-after-delta", "timeline-strip", "score-meter", "annotated-wireframe", "thumb-zone-map", "principle-card", "hook-matrix", "node-flow-diagram", or "retry-matrix".
 
 Return ONLY valid JSON:
 {
   "slides": [
     {
-      "layout": "chapter | split | bullets | prompt-recipe | comparison | checklist | timeline | grid | stat-hero",
-      "surfaceMode": "dark | light | split-light-dark | split-dark-light",
+      "layout": "${layoutList}",
+      "leftSlot": "optional compact half-column slot when pairing two modules",
+      "rightSlot": "optional complementary half-column slot when pairing two modules",
+      "surfaceMode": "dark | light",
       "eyebrow": "MODULE ${String(moduleSpec.moduleNumber).padStart(2, "0")}",
       "title": "Sharp headline",
       "body": "1-2 dense, practical sentences",
-      "bullets": ["3-4 specific, actionable points with real values or steps"],
+      "bullets": ["3-6 specific, actionable points matching the chosen layout"],
       "callout": "Concrete troubleshooting tip or QA criterion"
     }
   ]
@@ -227,6 +255,135 @@ Return ONLY valid JSON:
   );
 
   return Array.isArray(raw?.slides) ? raw.slides : [];
+}
+
+/**
+ * Deterministic deck rhythm & anti-repetition controller.
+ * Ensures no layout repeats within a 6-slide cooldown window (eliminating
+ * issues like slide 6 === slide 11), trims bloated decks to 14-18 high-signal
+ * slides, and forces clean "dark" | "light" surfaces behind full-width components.
+ */
+export function enforceDeckRhythm(slides: AcademySlide[], maxMiddleSlides = 16): AcademySlide[] {
+  if (!Array.isArray(slides) || slides.length <= 2) return slides;
+
+  const FALLBACK_POOLS: Record<string, string[]> = {
+    flow: ["branch-node-graph", "node-flow-diagram", "timeline-strip", "image-node-graph", "video-node-graph", "video-branch-graph"],
+    strategy: ["messaging-pillars", "before-after-delta", "principle-card", "venn", "comparison"],
+    data: ["score-meter", "metric-delta-card", "hook-matrix", "kill-scale-table", "retry-matrix", "stat-hero"],
+    editorial: ["media-right", "media-left", "split", "quote", "grid", "annotated-wireframe"],
+  };
+  const ALL_ROTATION = [
+    "media-right",
+    "principle-card",
+    "branch-node-graph",
+    "before-after-delta",
+    "media-left",
+    "timeline-strip",
+    "score-meter",
+    "messaging-pillars",
+    "metric-delta-card",
+    "node-flow-diagram",
+    "quote",
+    "retry-matrix",
+    "grid",
+  ];
+
+  function poolForLayout(layout: string): string[] {
+    for (const pool of Object.values(FALLBACK_POOLS)) {
+      if (pool.includes(layout)) return [...pool, ...ALL_ROTATION];
+    }
+    return ALL_ROTATION;
+  }
+
+  const cover = slides[0];
+  const cta = slides[slides.length - 1];
+  const middle = slides.slice(1, -1).slice(0, maxMiddleSlides);
+  const recent: string[] = [];
+  const COOLDOWN = 6;
+
+  const fixedMiddle = middle.map((slide, idx) => {
+    const rawLayout = String(slide.layout || "split");
+    let chosenLayout = rawLayout;
+
+    if (recent.includes(rawLayout)) {
+      const candidates = poolForLayout(rawLayout);
+      const fresh = candidates.find((c) => !recent.includes(c));
+      if (fresh) chosenLayout = fresh;
+    }
+
+    recent.push(chosenLayout);
+    if (recent.length > COOLDOWN) recent.shift();
+
+    // Prevent broken 50/50 split surfaces behind full-width modules
+    let surfaceMode = slide.surfaceMode;
+    if (surfaceMode === "split-dark-light" || surfaceMode === "split-light-dark") {
+      surfaceMode = idx % 3 === 1 ? "light" : "dark";
+    }
+
+    return {
+      ...slide,
+      layout: chosenLayout as AcademySlide["layout"],
+      surfaceMode,
+    };
+  });
+
+  return [
+    { ...cover, surfaceMode: cover.surfaceMode === "split-dark-light" || cover.surfaceMode === "split-light-dark" ? "dark" : cover.surfaceMode },
+    ...fixedMiddle,
+    { ...cta, surfaceMode: cta.surfaceMode === "split-dark-light" || cta.surfaceMode === "split-light-dark" ? "dark" : cta.surfaceMode },
+  ];
+}
+
+/**
+ * Wires generated per-campaign images into full-bleed split layouts
+ * (`media-right`, `media-left`) and media node graphs (`image-node-graph`,
+ * `video-node-graph`, `branch-node-graph`, `video-branch-graph`) so every
+ * campaign feels visually bespoke without manual editing.
+ */
+export function attachCourseImagesToSlides(
+  slides: AcademySlide[],
+  archImages: Record<string, string>
+): AcademySlide[] {
+  if (!Array.isArray(slides) || !archImages) return slides;
+
+  const editorialPool = [
+    archImages.afterEditorial,
+    archImages.postPipeline,
+    archImages.workflowWide,
+    archImages.tokenGrammar,
+    archImages.contactSheet,
+  ].filter(Boolean);
+
+  const graphPool = [
+    archImages.tokenGrammar,
+    archImages.contactSheet,
+    archImages.afterEditorial,
+    archImages.postPipeline,
+    archImages.workflowWide,
+  ].filter(Boolean);
+
+  if (editorialPool.length === 0 && graphPool.length === 0) return slides;
+
+  let splitCursor = 0;
+  return slides.map((slide) => {
+    const layout = String(slide.layout || "");
+    if ((layout === "media-right" || layout === "media-left") && !slide.image && editorialPool.length > 0) {
+      const image = editorialPool[splitCursor % editorialPool.length];
+      splitCursor += 1;
+      return { ...slide, image };
+    }
+    if (
+      (layout === "image-node-graph" ||
+        layout === "video-node-graph" ||
+        layout === "branch-node-graph" ||
+        layout === "video-branch-graph") &&
+      (!Array.isArray(slide.images) || slide.images.length === 0) &&
+      graphPool.length > 0
+    ) {
+      return { ...slide, images: graphPool.slice(0, 4) };
+    }
+    return slide;
+  });
 }
 
 /**

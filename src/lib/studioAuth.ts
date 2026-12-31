@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { AstroCookies } from "astro";
+import { getAppSessionUser } from "./app/auth";
 
 const COOKIE_NAME = "adaptif_studio_session";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
@@ -67,4 +68,34 @@ export function issueStudioSessionCookie(cookies: AstroCookies): void {
 export function hasValidStudioSession(cookies: AstroCookies): boolean {
   const token = cookies.get(COOKIE_NAME)?.value;
   return verifyStudioSessionToken(token);
+}
+
+/**
+ * Safely issues a Studio session cookie only when authorized:
+ * - In local dev (unless STUDIO_REQUIRE_AUTH=1), issues automatically for dev convenience.
+ * - In production, requires either an existing valid studio session or an authenticated admin/owner App session.
+ * Returns true if the caller has a valid studio session after this check.
+ */
+export async function issueStudioSessionCookieIfAuthorized(cookies: AstroCookies): Promise<boolean> {
+  if (hasValidStudioSession(cookies)) return true;
+
+  const requireAuthInDev =
+    process.env.STUDIO_REQUIRE_AUTH === "1" || import.meta.env.STUDIO_REQUIRE_AUTH === "1";
+
+  if (!import.meta.env.PROD && !requireAuthInDev) {
+    issueStudioSessionCookie(cookies);
+    return true;
+  }
+
+  try {
+    const appUser = await getAppSessionUser(cookies);
+    if (appUser && (appUser.role === "owner" || appUser.role === "admin")) {
+      issueStudioSessionCookie(cookies);
+      return true;
+    }
+  } catch {
+    // Fall through as unauthorized
+  }
+
+  return false;
 }

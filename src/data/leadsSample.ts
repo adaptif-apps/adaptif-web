@@ -41,6 +41,8 @@ export interface LeadItem {
   source: LeadSource;
   webSignalNote: string;
   lastScannedAt?: string | null;
+  openedAt?: string | null;
+  createdAt?: string | null;
 }
 
 export interface CompanyItem {

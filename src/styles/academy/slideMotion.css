@@ -1,0 +1,81 @@
+/* =========================================================
+ * Global Slide Motion Choreography (Phase 3)
+ * Crisp, hardware-accelerated entrance transitions (180-280ms)
+ * for headings, widget modules, staggered cards, and glowing gauges.
+ * Respects prefers-reduced-motion automatically.
+ * ========================================================= */
+
+@keyframes slmRiseIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slmScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes slmBarGrow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Active slide modal / viewer reveal */
+:is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) :is(.sc-chrome-head, .uxc-head, .mkt-head, .aut-head, .vid-head) {
+  animation: slmRiseIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+:is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) :is(.sc-chrome-callout, .uxc-callout, .mkt-callout, .aut-callout, .vid-callout) {
+  animation: slmRiseIn 300ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+/* Staggered card entrances inside live slides & preview modals */
+:is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) :is(
+  .ig-node-card,
+  .cs-pillar-card,
+  .iw-tl-step,
+  .slide-mini-card,
+  .ig-model-row,
+  .bng-node
+) {
+  animation: slmScaleIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+:is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) :is(.ig-node-card, .cs-pillar-card, .iw-tl-step, .slide-mini-card, .ig-model-row):nth-child(2) { animation-delay: 55ms; }
+:is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) :is(.ig-node-card, .cs-pillar-card, .iw-tl-step, .slide-mini-card, .ig-model-row):nth-child(3) { animation-delay: 110ms; }
+:is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) :is(.ig-node-card, .cs-pillar-card, .iw-tl-step, .slide-mini-card, .ig-model-row):nth-child(4) { animation-delay: 165ms; }
+:is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) :is(.ig-node-card, .cs-pillar-card, .iw-tl-step, .slide-mini-card, .ig-model-row):nth-child(5) { animation-delay: 210ms; }
+:is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) :is(.ig-node-card, .cs-pillar-card, .iw-tl-step, .slide-mini-card, .ig-model-row):nth-child(6) { animation-delay: 245ms; }
+:is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) :is(.ig-node-card, .cs-pillar-card, .iw-tl-step, .slide-mini-card, .ig-model-row):nth-child(7) { animation-delay: 275ms; }
+
+/* Illuminated glass bars smoothly grow from left on entrance */
+:is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) .iw-bar-fill {
+  transform-origin: left center;
+  animation: slmBarGrow 420ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+}
+
+:is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) .iw-bar-row:nth-child(2) .iw-bar-fill { animation-delay: 150ms; }
+:is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) .iw-bar-row:nth-child(3) .iw-bar-fill { animation-delay: 210ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.clg-modal-canvas, .tg-modal-stage, .slide-stage.is-active) * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

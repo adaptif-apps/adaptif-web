@@ -244,6 +244,10 @@ export async function ensureLeadsSchema(): Promise<void> {
         ADD COLUMN IF NOT EXISTS contact_links JSONB NOT NULL DEFAULT '{}'::jsonb
       `;
       await sql`
+        ALTER TABLE adaptif_leads
+        ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ
+      `;
+      await sql`
         CREATE TABLE IF NOT EXISTS adaptif_lead_lists (
           id TEXT PRIMARY KEY,
           name TEXT NOT NULL,
@@ -363,6 +367,8 @@ function mapRowToLead(row: Record<string, any>): LeadItem {
     keywords,
     source,
     webSignalNote: String(row.web_signal_note || ""),
+    openedAt: row.opened_at ? new Date(row.opened_at).toISOString() : null,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
   };
 }
 
@@ -833,6 +839,34 @@ export async function completeScrapeRun(id: string, leadsFound: number, status =
   `;
 }
 
+export async function markLeadsOpened(
+  target: string[] | "all"
+): Promise<{ updated: number; openedAt: string }> {
+  await ensureLeadsSchema();
+  const sql = getSql();
+  const openedAt = new Date().toISOString();
+  if (target === "all") {
+    const rows = await sql`
+      UPDATE adaptif_leads
+      SET opened_at = NOW()
+      WHERE opened_at IS NULL
+      RETURNING id
+    `;
+    return { updated: rows.length, openedAt };
+  }
+  const cleanIds = Array.from(
+    new Set(target.map((id) => String(id || "").trim()).filter(Boolean))
+  );
+  if (!cleanIds.length) return { updated: 0, openedAt };
+  const rows = await sql`
+    UPDATE adaptif_leads
+    SET opened_at = NOW()
+    WHERE id = ANY(${cleanIds}::text[]) AND opened_at IS NULL
+    RETURNING id
+  `;
+  return { updated: rows.length, openedAt };
+}
+
 export interface ScrapedLeadRecord {
   name: string;
   role: string;
@@ -857,11 +891,12 @@ export interface ScrapedLeadRecord {
 
 export async function saveScrapedLeads(
   items: ScrapedLeadRecord[]
-): Promise<{ inserted: number; skipped: number }> {
+): Promise<{ inserted: number; skipped: number; insertedIds: string[] }> {
   await ensureLeadsSchema();
   const sql = getSql();
   let inserted = 0;
   let skipped = 0;
+  const insertedIds: string[] = [];
 
   for (const item of items) {
     const cleanDomain = item.domain.trim().toLowerCase();

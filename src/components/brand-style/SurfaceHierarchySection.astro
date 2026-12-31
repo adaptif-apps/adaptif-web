@@ -1,0 +1,635 @@
+---
+// Living source of truth for Adaptif Surface & Frame Hierarchy (Tonal Elevation x Material Finish)
+const hierarchyLevels = [
+  {
+    level: "L0",
+    name: "Canvas",
+    role: "Global page floor",
+    token: "--tone-l0",
+    cls: "adaptif-level-0",
+    frostedUse: "Base layer behind every frosted glass surface.",
+    volumeUse: "Not elevated; provides ambient contrast for L1 to L4.",
+    single: true,
+  },
+  {
+    level: "L1",
+    name: "Recessed",
+    role: "Tracks & quiet wells",
+    token: "--tone-l1",
+    cls: "adaptif-level-1",
+    frostedClass: "adaptif-frame adaptif-level-1 adaptif-frame--frosted",
+    volumeClass: "adaptif-frame adaptif-level-1 adaptif-frame--volume",
+    frostedUse: "Filter tracks, subtle dividers, and passive grouping.",
+    volumeUse: "Inset wells, resting form tracks, and recessed trays.",
+  },
+  {
+    level: "L2",
+    name: "Surface",
+    role: "Sidebars & support",
+    token: "--tone-l2",
+    cls: "adaptif-level-2",
+    frostedClass: "adaptif-frame adaptif-level-2 adaptif-frame--frosted",
+    volumeClass: "adaptif-frame adaptif-level-2 adaptif-frame--volume",
+    frostedUse: "Sidebars, sticky toolbars, and supporting panels.",
+    volumeUse: "Standard content cards and secondary tool modules.",
+  },
+  {
+    level: "L3",
+    name: "Elevated",
+    role: "Primary cards & focus",
+    token: "--tone-l3",
+    cls: "adaptif-level-3",
+    frostedClass: "adaptif-frame adaptif-level-3 adaptif-frame--frosted",
+    volumeClass: "adaptif-frame adaptif-level-3 adaptif-frame--volume",
+    frostedUse: "Dropdown menus, translucent banners, and overlays.",
+    volumeUse: "Hero feature cards, active pills, and primary blocks.",
+  },
+  {
+    level: "L4",
+    name: "Floating",
+    role: "Modals & critical UI",
+    token: "--tone-l4",
+    cls: "adaptif-level-4",
+    frostedClass: "adaptif-frame adaptif-level-4 adaptif-frame--frosted",
+    volumeClass: "adaptif-frame adaptif-level-4 adaptif-frame--volume",
+    frostedUse: "Full-bleed floating toolbars and command backdrops.",
+    volumeUse: "Dialogs, modals, popovers, and high-priority CTAs.",
+  },
+];
+---
+
+<section class="bs-section" data-bs-screen="surfaces" hidden>
+  <div class="bs-section-head">
+    <span class="adaptif-eyebrow">12 · Surfaces</span>
+    <h2>Hierarchy &amp; Frame Materials</h2>
+  </div>
+
+  <!-- 1. Principles Grid -->
+  <div class="sh-principles">
+    <article class="adaptif-frame adaptif-level-2 adaptif-frame--frosted sh-principle-card">
+      <div class="sh-principle-top">
+        <span class="sh-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 4.5-9 4.5-9-4.5L12 3z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5L12 21l9-4.5"/></svg>
+        </span>
+        <span class="adaptif-tag adaptif-tag--muted">Axis 01</span>
+      </div>
+      <h3>Tonal Elevation</h3>
+      <p>Stepped contrast from L0 canvas to L4 floating signals priority before color or size.</p>
+    </article>
+
+    <article class="adaptif-frame adaptif-level-2 adaptif-frame--frosted sh-principle-card">
+      <div class="sh-principle-top">
+        <span class="sh-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M4 12h16" opacity="0.5"/></svg>
+        </span>
+        <span class="adaptif-tag adaptif-tag--cyan">Recedes</span>
+      </div>
+      <h3>Frosted Material</h3>
+      <p>Translucent blur with a whisper hairline keeps support panels calm and secondary.</p>
+    </article>
+
+    <article class="adaptif-frame adaptif-level-3 adaptif-frame--volume sh-principle-card">
+      <div class="sh-principle-top">
+        <span class="sh-icon sh-icon--cyan" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/></svg>
+        </span>
+        <span class="adaptif-tag adaptif-tag--white">Advances</span>
+      </div>
+      <h3>Volume Material</h3>
+      <p>Top specular light, gradient depth, and drop shadow lift primary actions and focus cards.</p>
+    </article>
+  </div>
+
+  <!-- 2. Matrix: Tonal Levels x Frame Material -->
+  <div class="sh-block">
+    <div class="sh-block-head">
+      <span class="bs-group-label" style="margin-bottom:0;">Elevation Matrix (Frosted vs. Volume)</span>
+      <span class="adaptif-tag adaptif-tag--cyan">Click code to copy</span>
+    </div>
+
+    <div class="adaptif-bg-stage adaptif-bg-dots sh-stage">
+      <div class="sh-ambient sh-ambient--a" aria-hidden="true"></div>
+      <div class="sh-ambient sh-ambient--b" aria-hidden="true"></div>
+
+      <div class="sh-matrix-cols" aria-hidden="true">
+        <span>Level</span>
+        <span>Frosted Finish (Recede)</span>
+        <span>Volume Finish (Advance)</span>
+      </div>
+
+      <div class="sh-matrix">
+        {hierarchyLevels.map((row) => (
+          <div class="sh-row">
+            <div class="sh-meta">
+              <div class="sh-meta-top">
+                <strong class="sh-level-pill">{row.level}</strong>
+                <span class="sh-level-name">{row.name}</span>
+              </div>
+              <span class="sh-level-role">{row.role}</span>
+              <button type="button" class="sh-copy-chip" data-sh-copy={`var(${row.token})`} title={`Copy var(${row.token})`}>
+                <code>{row.token}</code>
+              </button>
+            </div>
+
+            {row.single ? (
+              <div class="sh-cell-span">
+                <div class="adaptif-frame adaptif-level-0 sh-sample sh-sample--canvas">
+                  <div class="sh-sample-head">
+                    <strong>Global Floor</strong>
+                    <span class="adaptif-tag adaptif-tag--muted">Base</span>
+                  </div>
+                  <p>{row.frostedUse}</p>
+                  <button type="button" class="sh-copy-chip" data-sh-copy={`.${row.cls}`}>
+                    <code>.{row.cls}</code>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div class={`${row.frostedClass} adaptif-frame--interactive sh-sample`}>
+                  <div class="sh-sample-head">
+                    <strong>{row.level} Frosted</strong>
+                    <span class="adaptif-tag adaptif-tag--muted">Glass</span>
+                  </div>
+                  <p>{row.frostedUse}</p>
+                  <button type="button" class="sh-copy-chip" data-sh-copy={row.frostedClass}>
+                    <code>.{row.cls} .adaptif-frame--frosted</code>
+                  </button>
+                </div>
+
+                <div class={`${row.volumeClass} adaptif-frame--interactive sh-sample`}>
+                  <div class="sh-sample-head">
+                    <strong>{row.level} Volume</strong>
+                    <span class="adaptif-tag adaptif-tag--cyan">Bevel</span>
+                  </div>
+                  <p>{row.volumeUse}</p>
+                  <button type="button" class="sh-copy-chip" data-sh-copy={row.volumeClass}>
+                    <code>.{row.cls} .adaptif-frame--volume</code>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Live Nested Composition -->
+  <div class="sh-block">
+    <div class="sh-block-head">
+      <span class="bs-group-label" style="margin-bottom:0;">Nested Composition Rule</span>
+      <span class="adaptif-tag adaptif-tag--muted">L0 to L4 in context</span>
+    </div>
+
+    <div class="adaptif-bg-stage adaptif-bg-dots sh-demo-canvas">
+      <div class="sh-demo-ambient" aria-hidden="true"></div>
+      <div class="sh-demo-layout">
+        <aside class="adaptif-frame adaptif-level-2 adaptif-frame--frosted sh-demo-sidebar">
+          <div class="sh-demo-label">L2 · Frosted Sidebar</div>
+          <div class="adaptif-segmented sh-demo-segmented" role="tablist" aria-label="Demo sidebar view">
+            <button type="button" class="adaptif-segmented-btn is-active" data-sh-demo-tab role="tab" aria-selected="true">Overview</button>
+            <button type="button" class="adaptif-segmented-btn" data-sh-demo-tab role="tab" aria-selected="false">Tokens</button>
+          </div>
+          <p class="sh-demo-note">Recedes behind active workspace controls.</p>
+        </aside>
+
+        <div class="sh-demo-main">
+          <div class="adaptif-frame adaptif-level-3 adaptif-frame--volume sh-demo-card">
+            <div class="sh-demo-card-top">
+              <div>
+                <div class="sh-demo-label">L3 · Volume Card</div>
+                <h4>Primary workspace focus</h4>
+              </div>
+              <span class="adaptif-tag adaptif-tag--cyan">Focus</span>
+            </div>
+            <p class="sh-demo-note">Use volume when the user should read or act here first.</p>
+            <div class="adaptif-frame adaptif-level-4 adaptif-frame--volume sh-demo-floating">
+              <div>
+                <div class="sh-demo-label">L4 · Volume Floating</div>
+                <strong>Confirmation modal or popover</strong>
+              </div>
+              <button type="button" class="adaptif-btn adaptif-btn--sm sh-demo-cta">Primary Action</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>("[data-sh-demo-tab]").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const group = tab.closest(".adaptif-segmented");
+      if (!group) return;
+      group.querySelectorAll<HTMLButtonElement>("[data-sh-demo-tab]").forEach((b) => {
+        const active = b === tab;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-sh-copy]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const value = btn.dataset.shCopy || "";
+      if (!value) return;
+      try {
+        await navigator.clipboard.writeText(value);
+        btn.classList.add("is-copied");
+        setTimeout(() => btn.classList.remove("is-copied"), 1100);
+      } catch {}
+    });
+  });
+</script>
+
+<style>
+  .sh-principles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 18px;
+  }
+
+  .sh-principle-card {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .sh-principle-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+
+  .sh-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-secondary);
+    background: var(--tone-l1);
+    border: 1px solid var(--frame-border-frosted);
+  }
+
+  .sh-icon--cyan {
+    color: var(--ink-accent);
+    background: var(--info-surface);
+    border-color: var(--line-accent);
+  }
+
+  .sh-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .sh-principle-card h3 {
+    font-family: var(--font-family-body);
+    font-size: 0.96rem;
+    font-weight: 500;
+    color: var(--ink-primary);
+    margin: 0;
+  }
+
+  .sh-principle-card p {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.48;
+    color: var(--ink-secondary);
+  }
+
+  .sh-block {
+    margin-top: 26px;
+  }
+
+  .sh-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .sh-stage {
+    position: relative;
+    overflow: hidden;
+    padding: 20px;
+    border-radius: var(--radius-lg);
+    background-color: var(--bg-stage);
+  }
+
+  .sh-ambient {
+    position: absolute;
+    pointer-events: none;
+    border-radius: 999px;
+    filter: blur(70px);
+    opacity: light-dark(0.32, 0.36);
+  }
+
+  .sh-ambient--a {
+    width: 320px;
+    height: 320px;
+    top: -90px;
+    left: 22%;
+    background: radial-gradient(circle, rgba(72, 200, 255, 0.55) 0%, transparent 70%);
+  }
+
+  .sh-ambient--b {
+    width: 360px;
+    height: 360px;
+    bottom: -120px;
+    right: 12%;
+    background: radial-gradient(circle, rgba(43, 127, 255, 0.5) 0%, transparent 70%);
+  }
+
+  .sh-matrix-cols {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 168px repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    padding: 0 4px 10px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .sh-matrix {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .sh-row {
+    display: grid;
+    grid-template-columns: 168px repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .sh-meta {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 4px;
+  }
+
+  .sh-meta-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sh-level-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 30px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--radius-pill);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    color: var(--ink-accent);
+    background: var(--info-surface);
+    border: 1px solid var(--line-accent);
+  }
+
+  .sh-level-name {
+    font-size: 0.92rem;
+    font-weight: 500;
+    color: var(--ink-primary);
+  }
+
+  .sh-level-role {
+    font-size: 0.78rem;
+    color: var(--ink-secondary);
+  }
+
+  .sh-cell-span {
+    grid-column: span 2;
+  }
+
+  .sh-sample {
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 112px;
+  }
+
+  .sh-sample--canvas {
+    border: 1px dashed light-dark(rgba(15, 23, 42, 0.14), rgba(255, 255, 255, 0.10));
+    min-height: 92px;
+  }
+
+  .sh-sample-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .sh-sample-head strong {
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: var(--ink-primary);
+  }
+
+  .sh-sample p {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--ink-secondary);
+  }
+
+  .sh-copy-chip {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 9px;
+    border-radius: 7px;
+    background: var(--surface-control);
+    border: 1px solid var(--line-subtle);
+    color: var(--ink-secondary);
+    cursor: pointer;
+    transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
+    max-width: 100%;
+  }
+
+  .sh-copy-chip code {
+    font-family: var(--font-family-mono);
+    font-size: 0.68rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sh-copy-chip:hover {
+    color: var(--ink-primary);
+    border-color: var(--line-accent);
+    background: var(--surface-control-hover);
+  }
+
+  .sh-copy-chip.is-copied {
+    color: var(--ink-success);
+    border-color: var(--ink-success);
+  }
+
+  /* Live Nested Composition Demo */
+  .sh-demo-canvas {
+    position: relative;
+    overflow: hidden;
+    padding: 22px;
+    border-radius: var(--radius-lg);
+    background-color: var(--bg-stage);
+  }
+
+  .sh-demo-ambient {
+    position: absolute;
+    inset: -30% auto auto 35%;
+    width: 420px;
+    height: 300px;
+    border-radius: 999px;
+    background: radial-gradient(circle, rgba(72, 200, 255, 0.34) 0%, transparent 70%);
+    filter: blur(55px);
+    pointer-events: none;
+  }
+
+  .sh-demo-layout {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr);
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  .sh-demo-sidebar {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .sh-demo-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-accent);
+  }
+
+  .sh-demo-segmented {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .sh-demo-segmented .adaptif-segmented-btn {
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  .sh-demo-note {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--ink-secondary);
+  }
+
+  .sh-demo-card {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .sh-demo-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .sh-demo-card h4 {
+    margin: 4px 0 0;
+    font-family: var(--font-family-body);
+    font-size: 1.05rem;
+    font-weight: 500;
+    color: var(--ink-primary);
+  }
+
+  .sh-demo-floating {
+    margin-top: 6px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .sh-demo-floating strong {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--ink-primary);
+  }
+
+  .sh-demo-cta {
+    white-space: nowrap;
+  }
+
+  /* Light theme polish */
+  :global(body[data-bs-theme="light"]) .sh-principle-card .adaptif-tag--white {
+    background: #0f172a;
+    color: #f8fafc;
+    border-color: #0f172a;
+  }
+
+  :global(body[data-bs-theme="light"]) .sh-sample .adaptif-tag--muted,
+  :global(body[data-bs-theme="light"]) .sh-principle-card .adaptif-tag--muted {
+    background: rgba(15, 23, 42, 0.06);
+    color: #334155;
+    border: 1px solid rgba(15, 23, 42, 0.12);
+  }
+
+  @media (max-width: 980px) {
+    .sh-principles {
+      grid-template-columns: 1fr;
+    }
+
+    .sh-matrix-cols {
+      display: none;
+    }
+
+    .sh-row {
+      grid-template-columns: 1fr;
+    }
+
+    .sh-cell-span {
+      grid-column: span 1;
+    }
+
+    .sh-demo-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

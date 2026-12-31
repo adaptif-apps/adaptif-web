@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
-import { createStudioSessionToken } from "../../../lib/studioAuth";
+import { createStudioSessionToken, hasValidStudioSession } from "../../../lib/studioAuth";
 
 export const prerender = false;
 
@@ -45,13 +45,17 @@ async function captureHeroJpeg(targetUrl: string): Promise<Buffer> {
       },
     ]);
     const page = await context.newPage();
-    const previewUrl = `${targetUrl}${targetUrl.includes("?") ? "&" : "?"}preview=1`;
+    const sep = targetUrl.includes("?") ? "&" : "?";
+    const previewUrl = `${targetUrl}${sep}preview=1&embed=1`;
     await page.goto(previewUrl, { waitUntil: "networkidle", timeout: 20000 });
     await page.addStyleTag({
       content: `
         #adaptif-whatsapp-fab, .wa-fab,
         #adaptif-chat-widget, .whatsapp-float, .wa-float, [data-floating-widget],
-        .academy-draft-badge, #academy-edit-bar, .astro-dev-toolbar {
+        .academy-draft-badge, #academy-edit-bar, .astro-dev-toolbar,
+        .cf-edit-bar, #cf-edit-bar, #cf-preview-bar, .cf-preview-bar,
+        .gd-preview-bar, #gd-edit-bar, .guide-preview-bar,
+        .slide-edit-bar {
           display: none !important;
           visibility: hidden !important;
         }
@@ -65,7 +69,11 @@ async function captureHeroJpeg(targetUrl: string): Promise<Buffer> {
   }
 }
 
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ url, cookies }) => {
+  if (!hasValidStudioSession(cookies)) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
   const rawPath = (url.searchParams.get("path") || "").trim();
   const cleanPath = rawPath.split("?")[0].split("#")[0];
   const version = (url.searchParams.get("v") || "1").trim().slice(0, 80);

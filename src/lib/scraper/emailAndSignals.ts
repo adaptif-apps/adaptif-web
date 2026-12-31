@@ -1,6 +1,7 @@
 import { resolveMx } from "node:dns/promises";
 import type { ScrapeSettings } from "../leadsDb";
 import { GENERIC_EMAIL_PREFIXES, isGenericEmail } from "../emailClassifier";
+import { SCRAPER_LIMITS } from "./engineDefaults";
 import {
   extractAuthorFromFeed,
   extractAuthorFromSitemap,
@@ -85,7 +86,7 @@ export async function checkDomainMx(domain: string): Promise<boolean> {
 
 export async function fetchTextWithTimeout(
   url: string,
-  timeoutMs = 6000
+  timeoutMs: number = SCRAPER_LIMITS.crawlHomeTimeoutMs
 ): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -98,6 +99,33 @@ export async function fetchTextWithTimeout(
     return await res.text();
   } catch {
     return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchJsonWithTimeout<T = Record<string, any>>(
+  url: string,
+  timeoutMs: number = SCRAPER_LIMITS.discoveryTimeoutMs,
+  init: RequestInit = {}
+): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const headers = {
+      "User-Agent": USER_AGENT,
+      Accept: "application/json",
+      ...(init.headers || {}),
+    };
+    const res = await fetch(url, {
+      ...init,
+      headers,
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
   } finally {
     clearTimeout(timer);
   }
@@ -360,7 +388,7 @@ export async function checkHeroImageWeight(
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1500);
+  const timer = setTimeout(() => controller.abort(), SCRAPER_LIMITS.heroHeadTimeoutMs);
   try {
     const res = await fetch(targetUrl, {
       method: "HEAD",
@@ -419,10 +447,10 @@ export async function crawlCompanyWebsite(
   };
   if (!domain) return empty;
 
-  const timeoutMs = engineConfig?.crawlTimeoutMs ?? 3500;
+  const timeoutMs = engineConfig?.crawlTimeoutMs ?? SCRAPER_LIMITS.crawlSubpageTimeoutMs;
   const html = await fetchTextWithTimeout(
     `https://${domain}`,
-    Math.max(timeoutMs, 4500)
+    Math.min(Math.max(timeoutMs, SCRAPER_LIMITS.crawlSubpageTimeoutMs), SCRAPER_LIMITS.crawlHomeTimeoutMs)
   );
   if (!html) return empty;
 
@@ -454,7 +482,7 @@ export async function crawlCompanyWebsite(
 
   const initialBest = pickBestEmail(allEmails, domain);
   const needsSubPages = !initialBest.isPersonal || !decisionMaker;
-  const auxTimeout = Math.min(timeoutMs, 2500);
+  const auxTimeout = Math.min(timeoutMs, SCRAPER_LIMITS.crawlAuxTimeoutMs);
   const [heroWeightGap, subPages, auxEmails, feedAuthor, sitemapAuthor] =
     await Promise.all([
       checkHeroImageWeight(html, domain),

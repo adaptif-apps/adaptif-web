@@ -1,5 +1,6 @@
 ---
 import { TOOLBOX_CATEGORIES, TOOLBOX_ITEMS, type ToolboxIcon } from "../data/toolbox";
+import EmptyStateCard from "../components/ui/EmptyStateCard.astro";
 import "../styles/global.css";
 
 export const prerender = false;
@@ -36,7 +37,7 @@ function getIconSvg(icon: ToolboxIcon): string {
     <meta name="robots" content="noindex, nofollow" />
     <title>Adaptif Toolbox — Tools & Projects Hub</title>
   </head>
-  <body class="toolbox-body">
+  <body class="adaptif-bg-global toolbox-body">
     <div class="toolbox-atmosphere" aria-hidden="true"></div>
 
     <main class="container toolbox-shell">
@@ -103,7 +104,7 @@ function getIconSvg(icon: ToolboxIcon): string {
             href={item.href}
             target={item.external ? "_blank" : undefined}
             rel={item.external ? "noopener noreferrer" : undefined}
-            class="glass-panel toolbox-card"
+            class="adaptif-frame adaptif-level-2 adaptif-frame--volume adaptif-frame--interactive toolbox-card"
             data-category={item.category}
             data-search={`${item.name} ${item.description} ${item.routeLabel} ${item.categoryLabel} ${item.tags.join(" ")}`.toLowerCase()}
           >
@@ -145,13 +146,14 @@ function getIconSvg(icon: ToolboxIcon): string {
         ))}
       </section>
 
-      <div class="toolbox-empty glass-panel" id="toolbox-empty" hidden>
-        <p class="toolbox-empty-title">No tools match that filter</p>
-        <p class="toolbox-empty-desc">Try a different keyword or reset the category filter.</p>
-        <button type="button" class="cms-btn cms-btn--save" id="toolbox-reset-btn">
-          Show all
-        </button>
-      </div>
+      <EmptyStateCard
+        id="toolbox-empty"
+        title="No tools match that filter"
+        description="Try a different keyword or reset the category filter."
+        actionLabel="Show all"
+        actionId="toolbox-reset-btn"
+        hidden={true}
+      />
     </main>
 
     <script>
@@ -241,14 +243,18 @@ function getIconSvg(icon: ToolboxIcon): string {
         });
       })();
     </script>
+    <script>
+      import { bindFrameSpotlights } from "../scripts/frameSpotlight";
+      bindFrameSpotlights(document);
+    </script>
   </body>
 </html>
 
 <style>
   .toolbox-body {
     min-height: 100vh;
-    background-color: var(--color-void);
-    color: var(--color-text-primary);
+    background-color: var(--bg-global);
+    color: var(--ink-primary);
     position: relative;
     overflow-x: clip;
   }

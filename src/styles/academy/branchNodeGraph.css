@@ -1,0 +1,224 @@
+/* =========================================================
+ * 1 -> 2 -> 4 Branching Node Graph Component
+ * Solid glowing Bezier connectors, borderless Volume nodes, dynamic --pack-accent
+ * ========================================================= */
+
+.bng-canvas {
+  width: 100%;
+  padding: 10px 4px;
+}
+
+.bng-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) 52px minmax(0, 1fr) 52px minmax(0, 1.15fr);
+  align-items: stretch;
+  gap: 0;
+  min-height: 290px;
+}
+
+.bng-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bng-col--root {
+  justify-content: center;
+}
+
+.bng-col--mid {
+  justify-content: space-around;
+  padding: 18px 0;
+}
+
+.bng-col--leaves {
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bng-node {
+  border-radius: 14px;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  background: var(--volume-bg-l3, linear-gradient(180deg, rgba(34, 66, 128, 0.66) 0%, rgba(12, 26, 60, 0.84) 100%));
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-volume-l3, 0 12px 28px -8px rgba(0, 0, 0, 0.62));
+}
+
+.bng-body {
+  padding: 10px 13px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bng-node--root {
+  background:
+    radial-gradient(ellipse 80% 100% at 50% 0%, color-mix(in srgb, var(--pack-accent, #48c8ff) 22%, transparent) 0%, transparent 72%),
+    var(--volume-bg-l4, linear-gradient(180deg, rgba(46, 86, 162, 0.78) 0%, rgba(16, 34, 76, 0.94) 100%));
+  box-shadow:
+    var(--shadow-volume-l4, 0 22px 46px -12px rgba(0, 0, 0, 0.75)),
+    0 0 20px -8px color-mix(in srgb, var(--pack-accent, #48c8ff) 36%, transparent);
+}
+
+.bng-node--leaf {
+  padding: 0;
+  overflow: hidden;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0;
+  background: var(--volume-bg-l2, linear-gradient(180deg, rgba(24, 46, 92, 0.54) 0%, rgba(9, 19, 44, 0.72) 100%));
+  box-shadow: var(--shadow-volume-l2, 0 6px 14px -4px rgba(0, 0, 0, 0.42));
+}
+
+.bng-leaf-copy {
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.bng-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 0;
+  overflow: hidden;
+  background: rgba(6, 14, 28, 0.6);
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+
+.bng-node--leaf .bng-media {
+  width: 82px;
+  min-height: 58px;
+  flex-shrink: 0;
+  aspect-ratio: auto;
+  border-radius: 0;
+  margin-bottom: 0;
+}
+
+.bng-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bng-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  background: rgba(6, 14, 28, 0.62);
+  backdrop-filter: blur(6px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.bng-node--leaf .bng-play {
+  width: 20px;
+  height: 20px;
+}
+
+.bng-play svg {
+  width: 9px;
+  height: 9px;
+  margin-left: 1px;
+}
+
+.bng-dur {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.56rem;
+  font-weight: 700;
+  color: #f8fafc;
+  background: rgba(6, 14, 28, 0.76);
+  white-space: nowrap;
+}
+
+.bng-tag {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--pack-accent, #48c8ff) 88%, #ffffff);
+  background: color-mix(in srgb, var(--pack-accent, #48c8ff) 16%, transparent);
+}
+
+.bng-node strong {
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: #f1f5f9;
+}
+
+.bng-conn {
+  display: flex;
+  align-items: stretch;
+  min-height: 100%;
+}
+
+.bng-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.bng-path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--pack-accent, #48c8ff) 62%, transparent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.bng-pulse {
+  fill: #e0f2fe;
+  filter: drop-shadow(0 0 6px var(--pack-accent, #48c8ff));
+}
+
+/* Light mode support */
+[data-surface-mode="light"] .bng-node {
+  background: var(--sc-light-card-bg, linear-gradient(180deg, #ffffff 0%, #f1f5fc 100%));
+  box-shadow: var(--sc-light-card-shadow, 0 8px 20px -6px rgba(15, 23, 42, 0.11));
+}
+
+[data-surface-mode="light"] .bng-tag {
+  color: color-mix(in srgb, var(--pack-accent, #0284c7) 75%, #0f172a);
+  background: color-mix(in srgb, var(--pack-accent, #0284c7) 14%, transparent);
+}
+
+[data-surface-mode="light"] .bng-node strong {
+  color: var(--sc-light-ink, #0f172a);
+}
+
+/* Half / Mobile responsive */
+[data-variant="half"] .bng-grid {
+  grid-template-columns: 1fr !important;
+  gap: 10px !important;
+}
+
+[data-variant="half"] .bng-conn {
+  display: none !important;
+}

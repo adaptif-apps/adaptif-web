@@ -1,13 +1,14 @@
 import type { LeadSource } from "../../data/leadsSample";
 import type { ScrapeSettings } from "../leadsDb";
 import {
-  USER_AGENT,
   extractDomain,
+  fetchJsonWithTimeout,
   isBlockedNoiseDomain,
 } from "./emailAndSignals";
 import {
   DEFAULT_REMOTIVE_CATEGORIES,
   DEFAULT_TARGET_ROLE_KEYWORDS,
+  SCRAPER_LIMITS,
 } from "./engineDefaults";
 
 export interface RawCandidate {
@@ -73,119 +74,134 @@ export async function discoverFromJobBoards(
   ctx: DiscoveryContext = {}
 ): Promise<RawCandidate[]> {
   const candidates: RawCandidate[] = [];
-  const qLower = query.trim().toLowerCase();
+  const queryTerms = query
+    .split(/[,;\n]+/)
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+  const qLower = queryTerms[0] || "";
   const seenCompanies = new Set<string>(ctx.knownCompanies || []);
   const seenDomains = new Set<string>(ctx.knownDomains || []);
   const engineConfig = ctx.engineConfig;
   const targetRoleRe = buildTargetRoleRegex(engineConfig);
 
-  if (engineConfig?.enableRemotive !== false) {
-    try {
-      const configuredCats =
-        Array.isArray(engineConfig?.remotiveCategories) &&
-        engineConfig.remotiveCategories.length > 0
-          ? engineConfig.remotiveCategories
-          : DEFAULT_REMOTIVE_CATEGORIES;
-      const uniqueCats = Array.from(
-        new Set(configuredCats.map((c) => String(c || "").trim().toLowerCase()).filter(Boolean))
-      );
+  const remotiveEnabled = engineConfig?.enableRemotive !== false;
+  const arbeitnowEnabled = engineConfig?.enableArbeitnow !== false;
 
-      const urls = qLower
-        ? [`https://remotive.com/api/remote-jobs?search=${encodeURIComponent(qLower)}`]
-        : uniqueCats.map(
-            (cat) => `https://remotive.com/api/remote-jobs?category=${encodeURIComponent(cat)}`
-          );
-
-      const responses = await Promise.all(
-        urls.map((u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null))
-      );
-      const jobs: Array<Record<string, any>> = [];
-      for (const data of responses) {
-        if (data && Array.isArray(data.jobs)) {
-          jobs.push(...data.jobs);
+  const remotivePromise = remotiveEnabled
+    ? (async (): Promise<Array<Record<string, any>>> => {
+        const configuredCats =
+          Array.isArray(engineConfig?.remotiveCategories) &&
+          engineConfig.remotiveCategories.length > 0
+            ? engineConfig.remotiveCategories
+            : DEFAULT_REMOTIVE_CATEGORIES;
+        const uniqueCats = Array.from(
+          new Set(configuredCats.map((c) => String(c || "").trim().toLowerCase()).filter(Boolean))
+        );
+        const searchTerms = Array.from(new Set(queryTerms)).slice(0, 4);
+        const urls =
+          searchTerms.length > 0
+            ? searchTerms.map(
+                (term) => `https://remotive.com/api/remote-jobs?search=${encodeURIComponent(term)}`
+              )
+            : uniqueCats.map(
+                (cat) => `https://remotive.com/api/remote-jobs?category=${encodeURIComponent(cat)}`
+              );
+        const responses = await Promise.all(
+          urls.map((u) =>
+            fetchJsonWithTimeout<{ jobs?: Array<Record<string, any>> }>(
+              u,
+              SCRAPER_LIMITS.discoveryTimeoutMs
+            )
+          )
+        );
+        const jobs: Array<Record<string, any>> = [];
+        for (const data of responses) {
+          if (data && Array.isArray(data.jobs)) {
+            jobs.push(...data.jobs);
+          }
         }
-      }
+        return jobs;
+      })()
+    : Promise.resolve([] as Array<Record<string, any>>);
 
-      if (jobs.length > 0) {
-        for (const job of jobs) {
-          if (candidates.length >= limit) break;
-          const company = String(job.company_name || "").trim();
-          const title = String(job.title || "");
-          const category = String(job.category || "Design");
-          const haystack = `${title} ${category}`;
+  const arbeitnowPromise = arbeitnowEnabled
+    ? fetchJsonWithTimeout<{ data?: Array<Record<string, any>> }>(
+        "https://www.arbeitnow.com/api/job-board-api",
+        SCRAPER_LIMITS.discoveryTimeoutMs
+      ).then((data) => (Array.isArray(data?.data) ? data.data : []))
+    : Promise.resolve([] as Array<Record<string, any>>);
 
-          // Prioritize roles matching configured target keywords
-          if (!targetRoleRe.test(haystack)) continue;
-          if (!company || seenCompanies.has(company.toLowerCase())) continue;
+  const [remotiveJobs, arbeitnowJobs] = await Promise.all([remotivePromise, arbeitnowPromise]);
 
-          const jobUrl = String(job.url || "");
-          const cleanDomain = resolveCompanyDomain(
-            company,
-            [String(job.company_url || ""), String(job.company_logo_url || "")],
-            String(job.description || "")
-          );
-          if (!cleanDomain || seenDomains.has(cleanDomain)) continue;
+  if (remotiveJobs.length > 0) {
+    for (const job of remotiveJobs) {
+      if (candidates.length >= limit) break;
+      const company = String(job.company_name || "").trim();
+      const title = String(job.title || "");
+      const category = String(job.category || "Design");
+      const haystack = `${title} ${category}`;
 
-          seenCompanies.add(company.toLowerCase());
-          seenDomains.add(cleanDomain);
-          candidates.push({
-            name: `Hiring Lead (${company})`,
-            role: `Hiring: ${title.slice(0, 48)}`,
-            company,
-            domain: cleanDomain,
-            location: String(job.candidate_required_location || "Remote").slice(0, 36),
-            source: "Job Board Signal",
-            reasons: [`Hiring ${category}`, "Remote Team"],
-            signalNote: `Active Remotive job posting for "${title}" — strong indicator of budget & immediate need (${jobUrl}).`,
-            keywords: [category, "Hiring Signal"],
-          });
-        }
-      }
-    } catch (err) {
-      console.warn("[leadsScraper] Remotive fetch warning:", err);
+      // Prioritize roles matching configured target keywords
+      if (!targetRoleRe.test(haystack)) continue;
+      if (!company || seenCompanies.has(company.toLowerCase())) continue;
+
+      const jobUrl = String(job.url || "");
+      const cleanDomain = resolveCompanyDomain(
+        company,
+        [String(job.company_url || ""), String(job.company_logo_url || "")],
+        String(job.description || "")
+      );
+      if (!cleanDomain || seenDomains.has(cleanDomain)) continue;
+
+      seenCompanies.add(company.toLowerCase());
+      seenDomains.add(cleanDomain);
+      candidates.push({
+        name: `Hiring Lead (${company})`,
+        role: `Hiring: ${title.slice(0, 48)}`,
+        company,
+        domain: cleanDomain,
+        location: String(job.candidate_required_location || "Remote").slice(0, 36),
+        source: "Job Board Signal",
+        reasons: [`Hiring ${category}`, "Remote Team"],
+        signalNote: `Active Remotive job posting for "${title}" — strong indicator of budget & immediate need (${jobUrl}).`,
+        keywords: [category, "Hiring Signal"],
+      });
     }
   }
 
-  if (engineConfig?.enableArbeitnow !== false && candidates.length < limit) {
-    try {
-      const res = await fetch("https://www.arbeitnow.com/api/job-board-api");
-      if (res.ok) {
-        const data = (await res.json()) as { data?: Array<Record<string, any>> };
-        const jobs = Array.isArray(data?.data) ? data.data : [];
-        for (const job of jobs) {
-          if (candidates.length >= limit) break;
-          const company = String(job.company_name || "").trim();
-          const title = String(job.title || "");
-          const haystack = `${title} ${company}`.toLowerCase();
-          const matchesQuery = !qLower || haystack.includes(qLower);
+  if (arbeitnowJobs.length > 0 && candidates.length < limit) {
+    for (const job of arbeitnowJobs) {
+      if (candidates.length >= limit) break;
+      const company = String(job.company_name || "").trim();
+      const title = String(job.title || "");
+      const haystack = `${title} ${company}`.toLowerCase();
+      const matchesQuery =
+        queryTerms.length === 0 ||
+        queryTerms.some((term) => haystack.includes(term));
 
-          if (!matchesQuery || !targetRoleRe.test(title)) continue;
-          if (!company || seenCompanies.has(company.toLowerCase())) continue;
+      if (!matchesQuery || !targetRoleRe.test(title)) continue;
+      if (!company || seenCompanies.has(company.toLowerCase())) continue;
 
-          const cleanDomain = resolveCompanyDomain(
-            company,
-            [],
-            String(job.description || "")
-          );
-          if (!cleanDomain || seenDomains.has(cleanDomain)) continue;
+      const cleanDomain = resolveCompanyDomain(
+        company,
+        [],
+        String(job.description || "")
+      );
+      if (!cleanDomain || seenDomains.has(cleanDomain)) continue;
 
-          seenCompanies.add(company.toLowerCase());
-          seenDomains.add(cleanDomain);
-          candidates.push({
-            name: `Hiring Lead (${company})`,
-            role: `Hiring: ${title.slice(0, 48)}`,
-            company,
-            domain: cleanDomain,
-            location: String(job.location || "Remote").slice(0, 36),
-            source: "Job Board Signal",
-            reasons: ["Hiring Talent", "Active Job Post"],
-            signalNote: `Active Arbeitnow job posting for "${title}" (${String(job.url || "")}).`,
-            keywords: ["Hiring Signal"],
-          });
-        }
-      }
-    } catch (err) {
-      console.warn("[leadsScraper] Arbeitnow fetch warning:", err);
+      seenCompanies.add(company.toLowerCase());
+      seenDomains.add(cleanDomain);
+      candidates.push({
+        name: `Hiring Lead (${company})`,
+        role: `Hiring: ${title.slice(0, 48)}`,
+        company,
+        domain: cleanDomain,
+        location: String(job.location || "Remote").slice(0, 36),
+        source: "Job Board Signal",
+        reasons: ["Hiring Talent", "Active Job Post"],
+        signalNote: `Active Arbeitnow job posting for "${title}" (${String(job.url || "")}).`,
+        keywords: ["Hiring Signal"],
+      });
     }
   }
 
@@ -207,17 +223,19 @@ export async function discoverFromSearchApi(
     : `site:linkedin.com/in/ ("Head of Marketing" OR "VP of Marketing" OR "Founder") "SaaS"`;
 
   try {
-    const res = await fetch("https://google.serper.dev/search", {
-      method: "POST",
-      headers: {
-        "X-API-KEY": apiKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ q: searchQuery, num: Math.min(20, limit * 2) }),
-    });
-    if (!res.ok) return [];
-
-    const data = (await res.json()) as { organic?: Array<Record<string, any>> };
+    const data = await fetchJsonWithTimeout<{ organic?: Array<Record<string, any>> }>(
+      "https://google.serper.dev/search",
+      SCRAPER_LIMITS.discoveryTimeoutMs,
+      {
+        method: "POST",
+        headers: {
+          "X-API-KEY": apiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ q: searchQuery, num: Math.min(20, limit * 2) }),
+      }
+    );
+    if (!data) return [];
     const results = Array.isArray(data?.organic) ? data.organic : [];
 
     for (const item of results) {
@@ -285,9 +303,11 @@ export async function discoverFromPublicLaunches(
     const url = `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(
       searchTerms
     )}&tags=story&hitsPerPage=25`;
-    const res = await fetch(url, { headers: { "User-Agent": USER_AGENT } });
-    if (res.ok) {
-      const data = (await res.json()) as { hits?: Array<Record<string, any>> };
+    const data = await fetchJsonWithTimeout<{ hits?: Array<Record<string, any>> }>(
+      url,
+      SCRAPER_LIMITS.discoveryTimeoutMs
+    );
+    if (data) {
       const hits = Array.isArray(data?.hits) ? data.hits : [];
 
       for (const hit of hits) {

@@ -1786,8 +1786,8 @@ select.is-enhanced-native {
 .adaptif-tool-body {
   margin: 0;
   min-height: 100vh;
-  background: var(--color-obsidian-950, #010307);
-  color: var(--color-text-white, #f4f7fb);
+  background: var(--bg-global);
+  color: var(--ink-primary);
   font-family: var(--font-sans, "Roboto", system-ui, -apple-system, sans-serif);
   position: relative;
   overflow-x: hidden;
@@ -8275,18 +8275,25 @@ textarea:focus::placeholder,
 
 .adaptif-progress-track {
   width: 100%;
-  height: 6px;
+  height: 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.45),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  overflow: visible;
 }
 
 .adaptif-progress-fill {
+  position: relative;
   width: 0%;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #38bdf8, #7dd3fc);
-  box-shadow: 0 0 12px rgba(72, 200, 255, 0.45);
+  background: linear-gradient(90deg, #38bdf8, #bae6fd);
+  box-shadow:
+    0 0 12px rgba(72, 200, 255, 0.6),
+    0 0 4px rgba(186, 230, 253, 0.55),
+    inset 0 1px 1px rgba(255, 255, 255, 0.68);
   transition: width 350ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -8682,4 +8689,238 @@ textarea:focus::placeholder,
   font-size: 0.78rem;
   color: #94a3b8;
   margin: 0;
+}
+
+/* Global Empty & Error State Cards (Unified across Toolbox tools) */
+.adaptif-state-card {
+  position: relative;
+  max-width: 500px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 2.25rem 1.75rem;
+  border-radius: 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(72, 200, 255, 0.12) 0%, transparent 72%),
+    linear-gradient(96.37deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100.46%);
+  box-shadow: var(--shadow-ui-drop), inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+}
+
+.adaptif-state-card[hidden] {
+  display: none !important;
+}
+
+.adaptif-state-card--error {
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(239, 68, 68, 0.14) 0%, transparent 72%),
+    linear-gradient(96.37deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.02) 100.46%);
+  box-shadow: var(--shadow-ui-drop), inset 0 0 0 1px rgba(248, 113, 113, 0.28);
+}
+
+.adaptif-state-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #7dd3fc;
+  background: rgba(16, 179, 240, 0.14);
+  box-shadow: inset 0 0 6px rgba(72, 200, 255, 0.35);
+  margin-bottom: 0.15rem;
+}
+
+.adaptif-state-card--error .adaptif-state-icon {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.16);
+  box-shadow: inset 0 0 6px rgba(248, 113, 113, 0.38);
+}
+
+.adaptif-state-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.adaptif-state-title {
+  margin: 0;
+  font-family: var(--font-family-display);
+  font-size: 1.75rem;
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--color-text-white);
+}
+
+.adaptif-state-desc {
+  margin: 0;
+  max-width: 40ch;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.adaptif-state-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+/* ==========================================================================
+   Global Background Classes (Dark <-> Light via light-dark())
+   ========================================================================== */
+.adaptif-bg-global {
+  background-color: var(--bg-global);
+  color: var(--ink-primary);
+}
+
+.adaptif-bg-stage {
+  background-color: var(--bg-stage);
+}
+
+/* Global subtle dot-grid backdrop for UI showcase stages and widget slides */
+.adaptif-bg-dots {
+  background-image: radial-gradient(
+    light-dark(rgba(15, 23, 42, 0.14), rgba(72, 200, 255, 0.14)) 1px,
+    transparent 1px
+  );
+  background-size: 18px 18px;
+}
+
+/* Global Active / Selected Frosted Illuminated State (matches focused search/text fields) */
+.adaptif-active-glow {
+  background: linear-gradient(96.37deg, var(--field-glow-focus-bg-start) 0%, var(--field-glow-focus-bg-end) 100.46%);
+  backdrop-filter: var(--frame-blur-sm);
+  -webkit-backdrop-filter: var(--frame-blur-sm);
+  border: 1px solid transparent;
+  box-shadow:
+    var(--shadow-ui-drop),
+    inset 0px 0px 10px var(--field-glow-focus-inset),
+    inset 0px 1px 0px rgba(255, 255, 255, 0.22);
+}
+
+/* ==========================================================================
+   Surface & Frame Hierarchy System (Source of Truth: /brand-style#surfaces)
+   Combine elevation level (.adaptif-level-0..4) with material finish:
+   - .adaptif-frame--frosted : Translucent glass that visually recedes (support)
+   - .adaptif-frame--volume  : Beveled tactile surface that visually advances (focus)
+   ========================================================================== */
+.adaptif-frame {
+  border-radius: var(--radius-md);
+  color: var(--ink-primary);
+  transition:
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Elevation Defaults (fallback when no finish modifier is paired) */
+.adaptif-level-0 {
+  --frame-tone: var(--tone-l0);
+  --frame-vol-bg: var(--tone-l0);
+  --frame-vol-shadow: none;
+  --frame-blur: none;
+  --frame-border-f: transparent;
+  --frame-border-v: transparent;
+  background: var(--tone-l0);
+}
+
+.adaptif-level-1 {
+  --frame-tone: var(--tone-l1);
+  --frame-vol-bg: var(--volume-bg-l1);
+  --frame-vol-shadow: var(--shadow-volume-l1);
+  --frame-blur: var(--frame-blur-sm);
+  --frame-border-f: var(--frame-border-frosted);
+  --frame-border-v: var(--frame-border-frosted);
+}
+
+.adaptif-level-2 {
+  --frame-tone: var(--tone-l2);
+  --frame-vol-bg: var(--volume-bg-l2);
+  --frame-vol-shadow: var(--shadow-volume-l2);
+  --frame-blur: var(--frame-blur-sm);
+  --frame-border-f: var(--frame-border-frosted);
+  --frame-border-v: var(--frame-border-volume);
+}
+
+.adaptif-level-3 {
+  --frame-tone: var(--tone-l3);
+  --frame-vol-bg: var(--volume-bg-l3);
+  --frame-vol-shadow: var(--shadow-volume-l3);
+  --frame-blur: var(--frame-blur-md);
+  --frame-border-f: var(--frame-border-frosted-strong);
+  --frame-border-v: var(--frame-border-volume);
+}
+
+.adaptif-level-4 {
+  --frame-tone: var(--tone-l4);
+  --frame-vol-bg: var(--volume-bg-l4);
+  --frame-vol-shadow: var(--shadow-volume-l4);
+  --frame-blur: var(--frame-blur-lg);
+  --frame-border-f: var(--frame-border-frosted-strong);
+  --frame-border-v: var(--frame-border-volume-strong);
+}
+
+/* Finish: Frosted (recedes visually, glassmorphic support containers) */
+.adaptif-frame--frosted {
+  background: var(--frame-tone, var(--tone-l2));
+  backdrop-filter: var(--frame-blur, var(--frame-blur-md));
+  -webkit-backdrop-filter: var(--frame-blur, var(--frame-blur-md));
+  border: 1px solid var(--frame-border-f, var(--frame-border-frosted));
+  box-shadow: inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.04));
+}
+
+/* Finish: Volume (advances visually, borderless sculpted light & shadow) */
+.adaptif-frame--volume {
+  background: var(--frame-vol-bg, var(--volume-bg-l3));
+  backdrop-filter: var(--frame-blur, var(--frame-blur-sm));
+  -webkit-backdrop-filter: var(--frame-blur, var(--frame-blur-sm));
+  border: 1px solid var(--frame-border-v, var(--frame-border-volume));
+  box-shadow: var(--frame-vol-shadow, var(--shadow-volume-l3));
+}
+
+.adaptif-frame--interactive {
+  position: relative;
+}
+
+.adaptif-frame--interactive::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    260px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    light-dark(rgba(2, 132, 199, 0.08), rgba(72, 200, 255, 0.12)),
+    transparent 68%
+  );
+  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+}
+
+.adaptif-frame--interactive:hover {
+  transform: translateY(-1px);
+  border-color: var(--frame-border-volume-strong);
+}
+
+.adaptif-frame--interactive:hover::before {
+  opacity: 1;
+}
+
+.adaptif-frame--interactive > * {
+  position: relative;
+  z-index: 1;
+}
+
+.adaptif-frame--frosted.adaptif-frame--interactive:hover {
+  border-color: var(--frame-border-frosted-strong);
 }

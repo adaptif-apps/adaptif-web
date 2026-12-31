@@ -1,0 +1,416 @@
+---
+import { TEMPLATE_PACK_META } from "../../data/templatePackShowcase";
+import "../../styles/campaigns/campaignModals.css";
+
+interface Props {
+  planNames: string[];
+}
+
+const { planNames } = Astro.props;
+---
+
+<!-- 3-Step New Funnel Campaign Popup (defaults to Trend Finder) -->
+<div id="cmp-new-modal" class="cmp-modal-backdrop" hidden>
+  <div class="cmp-modal cmp-modal--trends" id="cmp-new-modal-panel" role="dialog" aria-modal="true" aria-labelledby="cmp-modal-title">
+    <div class="cmp-modal-head">
+      <div>
+        <h3 id="cmp-modal-title">New Funnel Campaign</h3>
+      </div>
+      <div class="cmp-modal-head-right">
+        <div class="adaptif-segmented" role="tablist" aria-label="New campaign steps">
+          <button type="button" class="adaptif-segmented-btn is-active" data-cmp-step-btn="0" role="tab" aria-selected="true">Trends</button>
+          <button type="button" class="adaptif-segmented-btn" data-cmp-step-btn="1" role="tab" aria-selected="false">1 · Brief</button>
+          <button type="button" class="adaptif-segmented-btn" data-cmp-step-btn="2" role="tab" aria-selected="false">2 · Sources</button>
+        </div>
+        <button type="button" class="cms-btn cmp-modal-close" id="btn-cmp-modal-close" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <form id="cmp-new-form" class="cmp-modal-body" novalidate>
+      <div class="cmp-modal-step" id="cmp-modal-step-0">
+        <div class="cmp-tf-controls">
+          <input
+            type="search"
+            id="cmp-tf-niche"
+            class="cms-input cmp-tf-search"
+            placeholder="Search a niche or topic (e.g. AI product photography, Meta ad creatives)..."
+            autocomplete="off"
+          />
+          <select id="cmp-tf-platform" class="cms-input cmp-tf-select" aria-label="Platform filter">
+            <option value="all" selected>All platforms</option>
+            <option value="youtube">YouTube</option>
+            <option value="udemy">Udemy</option>
+            <option value="gumroad">Gumroad</option>
+          </select>
+          <select id="cmp-tf-lang" class="cms-input cmp-tf-select cmp-tf-select--lang" aria-label="Search language">
+            <option value="en" selected>EN</option>
+            <option value="es">ES</option>
+          </select>
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-cmp-tf-search" style="white-space:nowrap;">
+            Find Trends
+          </button>
+        </div>
+
+        <div class="cmp-tf-summary" id="cmp-tf-summary" hidden>
+          <p id="cmp-tf-summary-text"></p>
+          <span class="cmp-tf-engine-pill" id="cmp-tf-engine-pill" hidden></span>
+        </div>
+
+        <div class="cmp-tf-results" id="cmp-tf-results">
+          <div class="cmp-tf-placeholder">
+            <span class="cmp-tf-placeholder-ico" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 17l6-6 4 4 8-8" />
+                <path d="M17 7h4v4" />
+              </svg>
+            </span>
+            <strong>Start from real market demand</strong>
+            <span>Search YouTube, Udemy, Gumroad, and the web to discover trending topics and prefill your campaign brief.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="cmp-modal-step" id="cmp-modal-step-1" hidden>
+        <label class="cmp-field">
+          <span>Campaign Title</span>
+          <input type="text" id="cmp-new-title" class="cms-input" placeholder="e.g. Urban Sportwear AI Photography" required />
+        </label>
+
+        <label class="cmp-field">
+          <span>Campaign Template Pack</span>
+          <select id="cmp-new-archetype" class="cms-input">
+            <option value="auto" selected>Auto (Let AI choose best pack)</option>
+            {TEMPLATE_PACK_META.map((arch) => (
+              <option value={arch.id}>{arch.name} ({arch.badge})</option>
+            ))}
+          </select>
+        </label>
+
+        <div class="cmp-modal-row">
+          <label class="cmp-field">
+            <span>Funnel Goal</span>
+            <select id="cmp-new-goal" class="cms-input">
+              <option value="course">Sell Paid Course</option>
+              <option value="plan">Convert to Adaptif Plan</option>
+            </select>
+          </label>
+
+          <label class="cmp-field">
+            <span>Target Plan</span>
+            <select id="cmp-new-plan" class="cms-input">
+              {planNames.map((p) => (
+                <option value={p}>{p}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <label class="cmp-field">
+          <span>Campaign Brief</span>
+          <textarea id="cmp-new-brief" class="cms-input" rows="5" placeholder="Core topic, audience, key transformation, and deliverables..."></textarea>
+        </label>
+      </div>
+
+      <div class="cmp-modal-step" id="cmp-modal-step-2" hidden>
+        <div class="adaptif-dropzone cmp-dropzone" id="cmp-dropzone">
+          <input
+            type="file"
+            id="cmp-file-input"
+            multiple
+            accept=".txt,.md,.csv,.tsv,.json,.doc,.docx,.ppt,.pptx,.pdf,.xlsx,.png,.jpg,.jpeg,.webp"
+            hidden
+          />
+          <p class="cmp-drop-title">Drag &amp; drop reference files, or <button type="button" class="cmp-browse-link" id="btn-cmp-browse-files">browse</button></p>
+          <span class="cmp-drop-sub">Supports Slides (.pptx), Docs (.pdf/.docx/.txt/.md), Sheets (.csv/.xlsx), and Images.</span>
+          <div class="cmp-file-chips" id="cmp-file-chips"></div>
+        </div>
+
+        <div class="cmp-trend-row">
+          <input
+            type="text"
+            id="cmp-trend-niche"
+            class="cms-input"
+            placeholder="Topic or niche to research with Trend Finder..."
+          />
+          <button type="button" class="cms-btn" id="btn-cmp-trend-run" style="white-space:nowrap;">Trend Finder</button>
+        </div>
+
+        <label class="cmp-field">
+          <span>Informative Links (YouTube, articles, docs, one per line)</span>
+          <textarea id="cmp-new-links" class="cms-input" rows="3" placeholder="https://www.youtube.com/watch?v=...&#10;https://..."></textarea>
+        </label>
+
+        <div class="cmp-modal-row">
+          <label class="cmp-field">
+            <span>Output Language</span>
+            <select id="cmp-new-lang" class="cms-input">
+              <option value="en" selected>English (EN)</option>
+              <option value="es">Spanish (ES)</option>
+            </select>
+          </label>
+          <label class="cmp-field">
+            <span>Editorial Tone</span>
+            <select id="cmp-new-tone" class="cms-input">
+              <option value="direct-operator" selected>Direct Operator</option>
+              <option value="executive-strategic">Executive &amp; Strategic</option>
+              <option value="editorial-storyteller">Editorial Storyteller</option>
+              <option value="bold-performance">Bold Performance</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="cmp-field">
+          <span>Visual / Art Direction (optional)</span>
+          <input type="text" id="cmp-new-art-dir" class="cms-input" placeholder="e.g. Moody studio macro, warm amber rim light, minimal editorial" />
+        </label>
+
+        <label class="adaptif-check" style="margin-top:2px;">
+          <input type="checkbox" class="adaptif-check-input" id="cmp-pause-blueprint" checked />
+          <span class="adaptif-check-box" aria-hidden="true">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+          </span>
+          <span style="font-size:0.78rem;color:#cbd5e1;">Pause after Blueprint so I can approve before generating pieces</span>
+        </label>
+      </div>
+
+      <div class="cmp-modal-foot">
+        <button type="button" class="cms-btn" id="btn-cmp-modal-cancel">Cancel</button>
+        <button type="button" class="cms-btn" id="btn-cmp-skip-trends">Skip to Brief →</button>
+        <button type="button" class="cms-btn" id="btn-cmp-step-back" hidden>← Back</button>
+        <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-cmp-step-next" hidden>Next: Sources &amp; AI →</button>
+        <button type="submit" class="adaptif-btn adaptif-btn--sm" id="btn-cmp-modal-submit" hidden>Create Campaign</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Blueprint & Settings Modal -->
+<div id="cmp-blueprint-modal" class="cmp-modal-backdrop" hidden>
+  <div class="cmp-modal cmp-blueprint-modal" role="dialog" aria-modal="true" aria-labelledby="cmp-bp-modal-title">
+    <div class="cmp-modal-head">
+      <div>
+        <span class="adaptif-eyebrow">Blueprint &amp; Settings</span>
+        <h3 id="cmp-bp-modal-title">Edit Campaign Blueprint</h3>
+      </div>
+      <button type="button" class="cms-btn cmp-modal-close" id="btn-cmp-bp-close" aria-label="Close">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="cmp-modal-body">
+      <div class="cmp-modal-row">
+        <label class="cmp-field">
+          <span>Campaign Title</span>
+          <input type="text" id="cmp-edit-title" class="cms-input" />
+        </label>
+        <label class="cmp-field">
+          <span>Status</span>
+          <select id="cmp-edit-status" class="cms-input">
+            <option value="draft">Draft</option>
+            <option value="active">Active</option>
+            <option value="archived">Archived</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="cmp-modal-row">
+        <label class="cmp-field">
+          <span>Campaign Template Pack</span>
+          <select id="cmp-edit-archetype" class="cms-input">
+            <option value="auto">Auto (Let AI choose best pack)</option>
+            {TEMPLATE_PACK_META.map((arch) => (
+              <option value={arch.id}>{arch.name} ({arch.badge})</option>
+            ))}
+          </select>
+        </label>
+        <label class="cmp-field">
+          <span>Primary Funnel Goal</span>
+          <select id="cmp-edit-goal" class="cms-input">
+            <option value="course">Sell Paid Course</option>
+            <option value="plan">Convert to Adaptif Plan</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="cmp-field">
+        <span>Target Adaptif Plan</span>
+        <select id="cmp-edit-plan" class="cms-input">
+          {planNames.map((p) => (
+            <option value={p}>{p}</option>
+          ))}
+        </select>
+      </label>
+
+      <label class="cmp-field">
+        <span>Campaign Brief</span>
+        <textarea id="cmp-edit-brief" class="cms-input" rows="4"></textarea>
+      </label>
+
+      <p class="cmp-template-reason" id="cmp-bp-template-reason" hidden></p>
+
+      <div class="cmp-modal-row">
+        <label class="cmp-field">
+          <span>Strategic Angle</span>
+          <input type="text" id="cmp-bp-angle" class="cms-input" />
+        </label>
+        <label class="cmp-field">
+          <span>Target Audience</span>
+          <input type="text" id="cmp-bp-audience" class="cms-input" />
+        </label>
+      </div>
+
+      <div class="cmp-modal-row">
+        <label class="cmp-field">
+          <span>Output Language</span>
+          <select id="cmp-bp-lang" class="cms-input">
+            <option value="en">English (EN)</option>
+            <option value="es">Spanish (ES)</option>
+          </select>
+        </label>
+        <label class="cmp-field">
+          <span>Editorial Tone</span>
+          <select id="cmp-bp-tone" class="cms-input">
+            <option value="direct-operator">Direct Operator</option>
+            <option value="executive-strategic">Executive &amp; Strategic</option>
+            <option value="editorial-storyteller">Editorial Storyteller</option>
+            <option value="bold-performance">Bold Performance</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="cmp-modal-foot">
+        <button type="button" class="cms-btn" id="btn-cmp-gen-blueprint">Draft Blueprint</button>
+        <button type="button" class="cms-btn" id="btn-cmp-save">Save Changes</button>
+        <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-cmp-approve-generate">Approve &amp; Generate</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Add Piece to Current Campaign -->
+<div class="cmp-modal-backdrop" id="cmp-add-piece-modal" hidden>
+  <div class="cmp-modal" role="dialog" aria-modal="true" aria-labelledby="cmp-add-piece-title" style="max-width:480px;">
+    <div class="cmp-modal-head">
+      <div>
+        <span class="adaptif-eyebrow">Campaign Hub</span>
+        <h3 id="cmp-add-piece-title">Add Piece</h3>
+      </div>
+      <button type="button" class="cms-btn cmp-modal-close" id="btn-cmp-add-piece-close" aria-label="Close">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <div class="cmp-modal-body">
+      <div class="cmp-add-piece-list" id="cmp-add-piece-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Quality Audit & Auto-Rewrite Flagged Slides -->
+<div class="cmp-modal-backdrop" id="cmp-quality-modal" hidden>
+  <div class="cmp-modal" role="dialog" aria-modal="true" aria-labelledby="cmp-quality-title" style="max-width:580px;">
+    <div class="cmp-modal-head">
+      <div>
+        <span class="adaptif-eyebrow">Anti-Slop Quality Audit</span>
+        <h3 id="cmp-quality-title">Slide Deck Quality</h3>
+      </div>
+      <button type="button" class="cms-btn cmp-modal-close" id="btn-cmp-quality-close" aria-label="Close">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <div class="cmp-modal-body">
+      <div class="cmp-qa-metrics" id="cmp-qa-metrics"></div>
+      <div class="cmp-qa-list" id="cmp-qa-list"></div>
+      <div class="cmp-modal-foot">
+        <button type="button" class="cms-btn" id="btn-cmp-quality-done">Done</button>
+        <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-cmp-improve-slides">Improve Flagged Slides</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Launch Kit (Emails, Social Hooks, Ad Copy) -->
+<div class="cmp-modal-backdrop" id="cmp-launch-kit-modal" hidden>
+  <div class="cmp-modal cmp-modal--trends" role="dialog" aria-modal="true" aria-labelledby="cmp-lk-title">
+    <div class="cmp-modal-head">
+      <div>
+        <h3 id="cmp-lk-title">Launch Kit</h3>
+      </div>
+      <div class="cmp-modal-head-right">
+        <div class="adaptif-segmented" role="tablist" aria-label="Launch Kit sections">
+          <button type="button" class="adaptif-segmented-btn is-active" data-lk-tab="emails" role="tab" aria-selected="true">Emails</button>
+          <button type="button" class="adaptif-segmented-btn" data-lk-tab="hooks" role="tab" aria-selected="false">Social Hooks</button>
+          <button type="button" class="adaptif-segmented-btn" data-lk-tab="ads" role="tab" aria-selected="false">Ad Copy</button>
+        </div>
+        <button type="button" class="cms-btn cmp-modal-close" id="btn-cmp-lk-close" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="cmp-modal-body">
+      <div class="cmp-lk-list" id="cmp-lk-content"></div>
+      <div class="cmp-modal-foot">
+        <button type="button" class="cms-btn" id="btn-cmp-lk-regen">Regenerate Kit</button>
+        <button type="button" class="cms-btn" id="btn-cmp-lk-copy-all">Copy All</button>
+        <button type="button" class="cms-btn" id="btn-cmp-lk-download">Download .md</button>
+        <button type="button" class="adaptif-btn adaptif-btn--sm" id="btn-cmp-lk-done">Done</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Confirm Regenerate Entire Campaign -->
+<div class="cmp-modal-backdrop" id="cmp-regen-modal" hidden>
+  <div class="cmp-modal cmp-modal--danger" role="dialog" aria-modal="true" aria-labelledby="cmp-regen-modal-title" style="max-width:460px;">
+    <div class="cmp-modal-head">
+      <div>
+        <span class="adaptif-eyebrow" style="color:#fbbf24;">Overwrite Warning</span>
+        <h3 id="cmp-regen-modal-title">Regenerate Entire Campaign?</h3>
+      </div>
+      <button type="button" class="cms-btn cmp-modal-close" id="btn-cmp-regen-close" aria-label="Close">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <div class="cmp-modal-body">
+      <p class="cmp-modal-desc">
+        This will overwrite the existing Blueprint, Course Landing, Slide Deck, Free Guide, and Blog Post with freshly generated versions. Manual edits inside those pieces may be replaced.
+      </p>
+      <div class="cmp-modal-foot">
+        <button type="button" class="cms-btn" id="btn-cmp-regen-cancel">Cancel</button>
+        <button type="button" class="cms-btn cms-btn--danger" id="btn-cmp-regen-confirm">Regenerate Campaign</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Confirm Delete Campaign -->
+<div class="cmp-modal-backdrop" id="cmp-delete-modal" hidden>
+  <div class="cmp-modal cmp-modal--danger" role="dialog" aria-modal="true" aria-labelledby="cmp-delete-modal-title" style="max-width:440px;">
+    <div class="cmp-modal-head">
+      <div>
+        <span class="adaptif-eyebrow" style="color:#f87171;">Confirm Action</span>
+        <h3 id="cmp-delete-modal-title">Delete Campaign?</h3>
+      </div>
+      <button type="button" class="cms-btn cmp-modal-close" id="btn-cmp-delete-close" aria-label="Close">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <div class="cmp-modal-body">
+      <p class="cmp-modal-desc" id="cmp-delete-modal-desc">
+        This campaign hub will be removed. Choose below whether to also delete its linked pieces.
+      </p>
+      <label class="adaptif-check" style="margin-top:2px;">
+        <input type="checkbox" class="adaptif-check-input" id="cmp-delete-cascade" />
+        <span class="adaptif-check-box" aria-hidden="true">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+        </span>
+        <span style="font-size:0.8rem;color:#cbd5e1;">Also delete linked Course, Guide, and Blog Post</span>
+      </label>
+      <div class="cmp-modal-foot">
+        <button type="button" class="cms-btn" id="btn-cmp-delete-cancel">Cancel</button>
+        <button type="button" class="cms-btn cms-btn--danger" id="btn-cmp-delete-confirm">Delete Campaign</button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -69,8 +69,8 @@ function buildDirectScraperFallback(params: {
   const marketSummary =
     signals.length > 0
       ? isEs
-        ? `Se encontraron ${signals.length} señales reales en vivo mediante el scraper propio de Adaptif para "${niche}" (YouTube, Udemy, Gumroad y web abierta). Puedes usar cualquiera como base directa para tu curso.`
-        : `Found ${signals.length} live market signals via Adaptif's built-in web scraper for "${niche}" across YouTube, Udemy, Gumroad, and the open web.`
+        ? `${signals.length} señales en vivo para "${niche}" en YouTube, Udemy, Gumroad y web.`
+        : `${signals.length} live signals found for "${niche}" across YouTube, Udemy, Gumroad & web.`
       : isEs
         ? `No se encontraron resultados directos para "${niche}". Prueba con un termino mas amplio en ingles o español.`
         : `No direct results were returned for "${niche}". Try a broader keyword.`;
@@ -259,6 +259,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       suggestedPrice: String(t?.suggestedPrice || (kind === "guide" ? "Free" : "$99")),
       targetAudience: String(t?.targetAudience || ""),
       keyModules: Array.isArray(t?.keyModules) ? t.keyModules.map((m: any) => String(m)).slice(0, 6) : [],
+      competitorGaps: Array.isArray(t?.competitorGaps) ? t.competitorGaps.map((g: any) => String(g)).slice(0, 3) : [],
+      freshnessRisks: Array.isArray(t?.freshnessRisks) ? t.freshnessRisks.map((r: any) => String(r)).slice(0, 3) : [],
       referenceUrls: Array.isArray(t?.referenceUrls)
         ? t.referenceUrls.filter((u: any) => typeof u === "string" && u.startsWith("http")).slice(0, 3)
         : []

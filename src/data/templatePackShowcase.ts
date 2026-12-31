@@ -1,4 +1,5 @@
 import type { CourseArchetype } from "../lib/academyDb";
+import { getComponentLayoutsForPack } from "./componentLibrary";
 
 export interface TemplatePackShowcase {
   id: CourseArchetype;
@@ -26,15 +27,67 @@ export interface TemplatePackShowcase {
   signatureBlock: string;
   slideRhythm: string;
   landingSections: string[];
+  recommendedLayouts: string[];
 }
 
-const CYAN_THEME = {
-  accent: "#48c8ff",
-  accentSoft: "rgba(72, 200, 255, 0.22)",
-  secondaryAccent: "#38bdf8",
-  surfaceTint:
-    "radial-gradient(ellipse 85% 60% at 50% 0%, rgba(72, 200, 255, 0.22) 0%, transparent 72%)",
-  palette: ["#48c8ff", "#0ea5e9", "#071426"] as [string, string, string],
+const PACK_THEMES: Record<
+  CourseArchetype,
+  {
+    accent: string;
+    accentSoft: string;
+    secondaryAccent: string;
+    surfaceTint: string;
+    palette: [string, string, string];
+  }
+> = {
+  "image-generation": {
+    accent: "#48c8ff",
+    accentSoft: "rgba(72, 200, 255, 0.22)",
+    secondaryAccent: "#38bdf8",
+    surfaceTint:
+      "radial-gradient(ellipse 85% 60% at 50% 0%, rgba(72, 200, 255, 0.22) 0%, transparent 72%)",
+    palette: ["#48c8ff", "#0ea5e9", "#071426"],
+  },
+  "video-generation": {
+    accent: "#a78bfa",
+    accentSoft: "rgba(167, 139, 250, 0.22)",
+    secondaryAccent: "#c4b5fd",
+    surfaceTint:
+      "radial-gradient(ellipse 85% 60% at 50% 0%, rgba(167, 139, 250, 0.24) 0%, transparent 72%)",
+    palette: ["#a78bfa", "#7c3aed", "#120c24"],
+  },
+  automations: {
+    accent: "#34d399",
+    accentSoft: "rgba(52, 211, 153, 0.20)",
+    secondaryAccent: "#6ee7b7",
+    surfaceTint:
+      "radial-gradient(ellipse 85% 60% at 50% 0%, rgba(52, 211, 153, 0.20) 0%, transparent 72%)",
+    palette: ["#34d399", "#059669", "#061a16"],
+  },
+  "creative-strategy": {
+    accent: "#f59e0b",
+    accentSoft: "rgba(245, 158, 11, 0.20)",
+    secondaryAccent: "#fcd34d",
+    surfaceTint:
+      "radial-gradient(ellipse 85% 60% at 50% 0%, rgba(245, 158, 11, 0.18) 0%, transparent 72%)",
+    palette: ["#f59e0b", "#d97706", "#1a1308"],
+  },
+  "ai-marketing": {
+    accent: "#fb7185",
+    accentSoft: "rgba(251, 113, 133, 0.22)",
+    secondaryAccent: "#fda4af",
+    surfaceTint:
+      "radial-gradient(ellipse 85% 60% at 50% 0%, rgba(251, 113, 133, 0.22) 0%, transparent 72%)",
+    palette: ["#fb7185", "#e11d48", "#1d0b12"],
+  },
+  "ai-web-design": {
+    accent: "#38bdf8",
+    accentSoft: "rgba(56, 189, 248, 0.22)",
+    secondaryAccent: "#7dd3fc",
+    surfaceTint:
+      "radial-gradient(ellipse 85% 60% at 50% 0%, rgba(56, 189, 248, 0.22) 0%, transparent 72%)",
+    palette: ["#38bdf8", "#0284c7", "#061524"],
+  },
 };
 
 export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
@@ -44,7 +97,7 @@ export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
     shortLabel: "Image",
     badge: "Visual AI",
     tagline: "Editorial product shoots, consistent virtual models, and art-directed lookbooks.",
-    ...CYAN_THEME,
+    ...PACK_THEMES["image-generation"],
     courseTitle: "AI Product Photography System",
     courseSubtitle: "Build consistent e-commerce lookbooks without studio rentals.",
     coursePrice: "$79",
@@ -60,6 +113,7 @@ export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
     signatureBlock: "Before / After Contact Sheet",
     slideRhythm: "Dark Cover → Split Light/Dark → Contact Grid → Prompt Recipe → Checklist → CTA",
     landingSections: ["Hero", "Value Strip", "Before / After", "Visual Comparison", "6 Pillars", "System Showcase", "Curriculum", "Deliverables", "FAQ", "Closing CTA"],
+    recommendedLayouts: ["chapter", "split", "grid", "comparison", "prompt-recipe", "checklist", "stat-hero", "diagram"],
   },
   {
     id: "video-generation",
@@ -67,7 +121,7 @@ export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
     shortLabel: "Video",
     badge: "Motion AI",
     tagline: "Storyboards, camera-locked motion ads, and short-form reel pipelines.",
-    ...CYAN_THEME,
+    ...PACK_THEMES["video-generation"],
     courseTitle: "Cinematic AI Product Reels",
     courseSubtitle: "Turn static product shots into thumb-stopping 15s motion ads.",
     coursePrice: "$89",
@@ -83,6 +137,7 @@ export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
     signatureBlock: "Shot-by-Shot Storyboard Timeline",
     slideRhythm: "Dark Cover → Motion Timeline → Split Frame → Camera Prompt → Audio Sync → CTA",
     landingSections: ["Hero", "Value Strip", "Storyboard Preview", "Before / After", "6 Pillars", "Explorer Tabs", "Curriculum", "Outcomes", "FAQ", "Closing CTA"],
+    recommendedLayouts: ["chapter", "timeline", "split", "comparison", "prompt-recipe", "grid", "stat-hero", "checklist"],
   },
   {
     id: "automations",
@@ -90,7 +145,7 @@ export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
     shortLabel: "Auto",
     badge: "Ops & Agents",
     tagline: "No-code workflows, AI agents, and repeatable agency delivery systems.",
-    ...CYAN_THEME,
+    ...PACK_THEMES.automations,
     courseTitle: "Client Onboarding Automation OS",
     courseSubtitle: "Replace manual kickoff tasks with reliable multi-step agent pipelines.",
     coursePrice: "$95",
@@ -106,6 +161,7 @@ export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
     signatureBlock: "Node Workflow & Webhook Matrix",
     slideRhythm: "Dark Cover → Flow Diagram → Light Spec → Webhook Payload → Troubleshooting → CTA",
     landingSections: ["Hero", "Value Strip", "Workflow Diagram", "Before / After", "6 Pillars", "Explorer Tabs", "Curriculum", "Deliverables", "FAQ", "Closing CTA"],
+    recommendedLayouts: ["chapter", "node-flow-diagram", "retry-matrix", "diagram", "comparison", "grid", "timeline", "prompt-recipe", "checklist", "stat-hero"],
   },
   {
     id: "creative-strategy",
@@ -113,7 +169,7 @@ export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
     shortLabel: "Strategy",
     badge: "Brand Systems",
     tagline: "Positioning frameworks, creative briefs, and executive storytelling decks.",
-    ...CYAN_THEME,
+    ...PACK_THEMES["creative-strategy"],
     courseTitle: "AI-Assisted Creative Direction",
     courseSubtitle: "Run sharper moodboards, concept sprints, and client pitch decks.",
     coursePrice: "$69",
@@ -129,6 +185,7 @@ export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
     signatureBlock: "3-Axis Positioning Territory Map",
     slideRhythm: "Dark Cover → Editorial Quote → Light Framework → Venn Territory → Brief Template → CTA",
     landingSections: ["Hero", "Value Strip", "Before / After", "6 Pillars", "Framework Explorer", "Outcomes", "Curriculum", "Deliverables", "FAQ", "Closing CTA"],
+    recommendedLayouts: ["chapter", "quote", "venn", "pillars", "comparison", "grid", "diagram", "checklist", "prompt-recipe"],
   },
   {
     id: "ai-marketing",
@@ -136,7 +193,7 @@ export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
     shortLabel: "Marketing",
     badge: "Growth AI",
     tagline: "High-volume creative testing, hook matrices, and conversion copy systems.",
-    ...CYAN_THEME,
+    ...PACK_THEMES["ai-marketing"],
     courseTitle: "AI Ad Creative Testing System",
     courseSubtitle: "Ship 30+ structured Meta and TikTok ad variants every week.",
     coursePrice: "$79",
@@ -152,6 +209,7 @@ export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
     signatureBlock: "3x4 Hook Matrix & Kill/Scale Table",
     slideRhythm: "Dark Cover → Stat Hero → Hook Matrix → Prompt Recipe → Day-3 Kill Rules → CTA",
     landingSections: ["Hero", "Value Strip", "Metric Strip", "Before / After", "Hook Matrix", "6 Pillars", "Curriculum", "Outcomes", "FAQ", "Closing CTA"],
+    recommendedLayouts: ["chapter", "stat-hero", "hook-matrix", "kill-scale-table", "funnel", "chart", "comparison", "grid", "prompt-recipe", "checklist"],
   },
   {
     id: "ai-web-design",
@@ -159,7 +217,7 @@ export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
     shortLabel: "Web & UI",
     badge: "Design AI",
     tagline: "High-converting landing pages, design tokens, and rapid interactive prototypes.",
-    ...CYAN_THEME,
+    ...PACK_THEMES["ai-web-design"],
     courseTitle: "AI Landing Page Design Systems",
     courseSubtitle: "Ship editorial, responsive web experiences with reusable tokens.",
     coursePrice: "$75",
@@ -175,6 +233,7 @@ export const TEMPLATE_PACK_SHOWCASES: TemplatePackShowcase[] = [
     signatureBlock: "Design Token Spec & Grid Preview",
     slideRhythm: "Dark Cover → Token Spec → Light Grid → Component Anatomy → QA Checklist → CTA",
     landingSections: ["Hero", "Value Strip", "Token Showcase", "Before / After", "6 Pillars", "Explorer Tabs", "Curriculum", "Deliverables", "FAQ", "Closing CTA"],
+    recommendedLayouts: ["chapter", "principle-card", "annotated-wireframe", "thumb-zone-map", "comparison", "grid", "split", "checklist", "prompt-recipe"],
   },
 ];
 
@@ -184,6 +243,14 @@ export function getTemplatePackShowcase(
   return (
     TEMPLATE_PACK_SHOWCASES.find((p) => p.id === id) ||
     TEMPLATE_PACK_SHOWCASES[0]
+  );
+}
+
+// Automatically merge cross-pack reusable live components from componentLibrary.ts
+// so one single definition drives Gallery, Filters, and Campaign Generator.
+for (const pack of TEMPLATE_PACK_SHOWCASES) {
+  pack.recommendedLayouts = Array.from(
+    new Set([...pack.recommendedLayouts, ...getComponentLayoutsForPack(pack.id)])
   );
 }
 

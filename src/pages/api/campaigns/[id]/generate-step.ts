@@ -1,19 +1,24 @@
 import type { APIRoute } from "astro";
-import crypto from "node:crypto";
 import {
   COURSE_ARCHETYPES,
   createAcademyItem,
   defaultFunnelVisibility,
   getAcademyItemById,
   updateAcademyItem,
-  type AcademySlide,
 } from "../../../../lib/academyDb";
 import {
   buildAcademySystemPrompt,
   normalizeGeneratedSlides,
   translateCourseToSpanish,
 } from "../../../../lib/academyGenerator";
-import { auditSlideQuality } from "../../../../lib/coursePipeline";
+import {
+  attachCourseImagesToSlides,
+  auditSlideQuality,
+  draftModuleSlides,
+  enforceDeckRhythm,
+  extractKnowledgeDossier,
+  planCourseOutline,
+} from "../../../../lib/coursePipeline";
 import { generateAndSaveCourseImages } from "../../../../lib/courseImageGenerator";
 import { getTemplatePackShowcase } from "../../../../data/templatePackShowcase";
 import { generateStructuredJson } from "../../../../lib/aiJsonClient";
@@ -24,27 +29,17 @@ import type { UpsellConfig } from "../../../../lib/upsell";
 
 export const prerender = false;
 
-type StepName = "blueprint" | "course" | "guide" | "blog";
-
-function normalizeSlides(rawSlides: any[]): AcademySlide[] {
-  if (!Array.isArray(rawSlides)) return [];
-  return rawSlides.slice(0, 14).map((s, idx) => ({
-    id: String(s?.id || `slide_${idx + 1}_${crypto.randomBytes(2).toString("hex")}`),
-    layout: String(s?.layout || (idx === 0 ? "cover" : idx === rawSlides.length - 1 ? "cta" : "split")) as any,
-    eyebrow: String(s?.eyebrow || `MODULE ${String(idx + 1).padStart(2, "0")}`),
-    title: String(s?.title || `Slide ${idx + 1}`),
-    subtitle: String(s?.subtitle || ""),
-    body: String(s?.body || ""),
-    bullets: Array.isArray(s?.bullets) ? s.bullets.map((b: any) => String(b)).slice(0, 6) : [],
-    ctaLabel: s?.ctaLabel ? String(s.ctaLabel) : undefined,
-    ctaHref: s?.ctaHref ? String(s.ctaHref) : undefined,
-    promptLabel: s?.promptLabel ? String(s.promptLabel) : undefined,
-    promptCode: s?.promptCode ? String(s.promptCode) : undefined,
-    statValue: s?.statValue ? String(s.statValue) : undefined,
-    statLabel: s?.statLabel ? String(s.statLabel) : undefined,
-    surfaceMode: idx % 3 === 1 ? "light" : "dark",
-  }));
-}
+type StepName =
+  | "blueprint"
+  | "slides"
+  | "course-landing"
+  | "course"
+  | "guide-slides"
+  | "guide-landing"
+  | "guide"
+  | "blog"
+  | "improve-slides"
+  | "launch-kit";
 
 export const POST: APIRoute = async ({ params, request, cookies }) => {
   if (!hasValidStudioSession(cookies)) {
@@ -60,7 +55,14 @@ export const POST: APIRoute = async ({ params, request, cookies }) => {
   try {
     const body = await request.json().catch(() => ({}));
     const step = String(body?.step || "") as StepName;
-    const outputLanguage: "en" | "es" = body?.outputLanguage === "es" ? "es" : "en";
+    const savedBp = (campaign.blueprint || {}) as any;
+    const outputLanguage: "en" | "es" =
+      body?.outputLanguage === "es" || (!body?.outputLanguage && savedBp.outputLanguage === "es")
+        ? "es"
+        : "en";
+    const editorialTone = String(body?.editorialTone || savedBp.editorialTone || "direct-operator").trim();
+    const artDirection = String(body?.artDirection || savedBp.artDirection || "").trim();
+    const toneInstruction = `Editorial tone: ${editorialTone.replace(/-/g, " ")}.${artDirection ? ` Visual/brand direction: ${artDirection}.` : ""}`;
     const langRule =
       outputLanguage === "es"
         ? "Write ALL output in clear, natural Spanish (neutral Latin American / global Spanish), keeping technical terms where natural."
@@ -68,6 +70,7 @@ export const POST: APIRoute = async ({ params, request, cookies }) => {
     const archListSummary = COURSE_ARCHETYPES.map((a) => `${a.id}: ${a.name} (${a.tagline})`).join("\n- ");
     const isAutoArch = campaign.archetype === "auto";
     const archMeta = COURSE_ARCHETYPES.find((a) => a.id === campaign.archetype) || COURSE_ARCHETYPES[3];
+    const effectiveArchetype = isAutoArch ? archMeta.id : campaign.archetype;
 
     if (step === "blueprint") {
       const sys = `You are the Adaptif Growth & Curriculum Architect.
@@ -120,6 +123,9 @@ Brief: ${campaign.brief || campaign.title}`;
         blogTitle: String(generated?.blogTitle || `${campaign.title}: Editorial Breakdown`),
         guideTitle: String(generated?.guideTitle || `${campaign.title} Quickstart Guide`),
         courseTitle: String(generated?.courseTitle || campaign.title),
+        outputLanguage,
+        editorialTone,
+        ...(artDirection ? { artDirection } : {}),
       };
 
       const updated = await updateCampaign(campaign.id, {
@@ -132,9 +138,175 @@ Brief: ${campaign.brief || campaign.title}`;
       });
     }
 
+    if (step === "slides" || step === "guide-slides") {
+      const targetKind = step === "slides" ? "course" : "guide";
+      const bp = (campaign.blueprint || {}) as any;
+      const packShowcase = getTemplatePackShowcase(effectiveArchetype);
+      const targetTitle =
+        targetKind === "course"
+          ? String(bp.courseTitle || campaign.title)
+          : String(bp.guideTitle || `${campaign.title}: Free Guide`);
+      const targetPromise =
+        targetKind === "course"
+          ? String(bp.coursePromise || campaign.brief || campaign.title)
+          : String(bp.guideHook || campaign.brief || campaign.title);
+
+      const dossier = await extractKnowledgeDossier(
+        `${campaign.title}\n${campaign.brief || ""}\n${bp.angle || ""}\n${targetPromise}`,
+        targetKind
+      );
+      const outline = await planCourseOutline(dossier, targetTitle, targetKind);
+      const packLayouts = Array.isArray(packShowcase.recommendedLayouts)
+        ? packShowcase.recommendedLayouts
+        : [];
+      const targetMods = outline.modules.slice(0, targetKind === "course" ? 4 : 3);
+      const moduleResults = await Promise.all(
+        targetMods.map((mod) => {
+          const siblingTitles = targetMods
+            .filter((m) => m.moduleNumber !== mod.moduleNumber)
+            .map((m) => `Module ${m.moduleNumber}: ${m.title}`);
+          return draftModuleSlides(dossier, outline, mod, outputLanguage, siblingTitles, packLayouts).catch(() => []);
+        })
+      );
+      const drafted = moduleResults.flat();
+      const rawSlides = [
+        {
+          layout: "cover",
+          eyebrow: targetKind === "course" ? archMeta.badge.toUpperCase() : "FREE GUIDE",
+          title: targetTitle,
+          body: targetPromise,
+          bullets: [],
+        },
+        ...drafted,
+        {
+          layout: "cta",
+          eyebrow: "NEXT STEP",
+          title: targetKind === "course" ? "Ready to ship this system?" : "Apply this playbook today",
+          body: targetPromise,
+          bullets: [],
+        },
+      ];
+      let slides = enforceDeckRhythm(
+        normalizeGeneratedSlides(rawSlides, targetKind),
+        targetKind === "course" ? 16 : 12
+      );
+      const qualityReport = auditSlideQuality(slides);
+
+      const existingId = targetKind === "course" ? campaign.courseId : campaign.guideId;
+      let item = existingId ? await getAcademyItemById(existingId) : null;
+      const landingData: any = {
+        ...(item?.landingData || {}),
+        heroBadge: targetKind === "course" ? archMeta.badge.toUpperCase() : "FREE GUIDE",
+        readTime: `${slides.length} slides`,
+        audience: String(bp.targetAudience || "Creative & AI Teams"),
+        funnelVisibility: defaultFunnelVisibility(item?.landingData?.funnelVisibility),
+        archetype: effectiveArchetype,
+        themePreset: campaign.themePreset,
+        accentColor: packShowcase.accent,
+        qualityReport,
+        slidesReady: true,
+        landingReady: Boolean(item?.landingData?.landingReady),
+        freshness: {
+          verifiedAt: new Date().toISOString(),
+          pack: effectiveArchetype,
+        },
+      };
+
+      if (item) {
+        item = await updateAcademyItem(item.id, {
+          title: targetTitle,
+          subtitle: targetPromise,
+          category: archMeta.name,
+          landingData,
+          slides,
+        });
+      } else {
+        item = await createAcademyItem({
+          kind: targetKind,
+          title: targetTitle,
+          subtitle: targetPromise,
+          description: targetPromise,
+          category: archMeta.name,
+          status: "draft",
+          priceLabel: targetKind === "course" ? "$49" : "Free",
+          accessMode: targetKind === "course" ? "stripe_webhook" : "free_lead",
+          landingData,
+          slides,
+        });
+      }
+
+      const patch = targetKind === "course" ? { courseId: item?.id || null } : { guideId: item?.id || null };
+      const updated = await updateCampaign(campaign.id, patch);
+      return new Response(
+        JSON.stringify({
+          step,
+          campaign: updated,
+          ...(targetKind === "course" ? { course: item } : { guide: item }),
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    if (step === "course-landing" || step === "guide-landing") {
+      const targetKind = step === "course-landing" ? "course" : "guide";
+      const existingId = targetKind === "course" ? campaign.courseId : campaign.guideId;
+      let item = existingId ? await getAcademyItemById(existingId) : null;
+      if (!item) {
+        return new Response(
+          JSON.stringify({ error: `Generate ${targetKind === "course" ? "Course Slides" : "Guide Slides"} first.` }),
+          { status: 400, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      const bp = (campaign.blueprint || {}) as any;
+      const packShowcase = getTemplatePackShowcase(effectiveArchetype);
+      const slideOutline = (item.slides || [])
+        .map((s, i) => `${i + 1}. ${s.title}${s.body ? ` - ${s.body.slice(0, 90)}` : ""}`)
+        .join("\n");
+      const sys = `You write high-converting landing page copy for an Adaptif ${targetKind === "course" ? "paid course" : "free downloadable guide"}. ${toneInstruction}
+Return ONLY valid JSON:
+{
+  "subtitle": "Crisp 1-sentence value proposition",
+  "description": "2-sentence overview",
+  "heroBadge": "SHORT BADGE",
+  "takeaways": ["4-6 specific outcomes"],
+  "faq": [{ "q": "Question", "a": "Direct answer" }]
+}`;
+      const user = `Title: ${item.title}\nAudience: ${bp.targetAudience || "Creative teams"}\nPromise: ${bp.coursePromise || bp.guideHook || campaign.brief || ""}\n\nSLIDES:\n${slideOutline}`;
+      const landingGen = await generateStructuredJson(sys, user);
+
+      const updatedItem = await updateAcademyItem(item.id, {
+        subtitle: String(landingGen?.subtitle || item.subtitle || ""),
+        description: String(landingGen?.description || item.description || ""),
+        landingData: {
+          ...(item.landingData || {}),
+          heroBadge: String(landingGen?.heroBadge || (targetKind === "course" ? archMeta.badge.toUpperCase() : "FREE GUIDE")),
+          takeaways: Array.isArray(landingGen?.takeaways)
+            ? landingGen.takeaways.map(String).slice(0, 6)
+            : item.landingData?.takeaways || [],
+          faq: Array.isArray(landingGen?.faq)
+            ? landingGen.faq.map((f: any) => ({ q: String(f?.q ?? ""), a: String(f?.a ?? "") })).slice(0, 6)
+            : item.landingData?.faq || [],
+          archetype: effectiveArchetype,
+          accentColor: packShowcase.accent,
+          landingReady: true,
+        },
+      });
+
+      return new Response(
+        JSON.stringify({
+          step,
+          campaign,
+          ...(targetKind === "course" ? { course: updatedItem } : { guide: updatedItem }),
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
     if (step === "course") {
       const bp = (campaign.blueprint || {}) as any;
-      const archNote = `Archetype: ${archMeta.name} (${archMeta.badge}). Hero style: ${archMeta.heroStyle}. Specialized landing sections: ${archMeta.specializedSections.join(", ")}. Preferred slide focus: ${archMeta.slideFocus}.`;
+      const packShowcase = getTemplatePackShowcase(effectiveArchetype);
+      const archNote = `Archetype: ${archMeta.name} (${archMeta.badge}). Hero style: ${archMeta.heroStyle}. Specialized landing sections: ${archMeta.specializedSections.join(", ")}. Preferred slide focus: ${archMeta.slideFocus}. ${toneInstruction}`;
       const sys = buildAcademySystemPrompt("course", outputLanguage, archNote);
 
       const user = `Campaign: ${campaign.title}
@@ -144,21 +316,69 @@ Target Audience: ${bp.targetAudience || "Creative teams and AI builders"}
 Suggested Course Title: ${bp.courseTitle || campaign.title}
 Strategic Angle: ${bp.angle || campaign.brief || ""}`;
 
+      // Stage 1: Landing & baseline deck via shared prompt
       const generated = await generateStructuredJson(sys, user);
-      const slides = normalizeGeneratedSlides(generated?.slides || [], "course");
+      let slides = normalizeGeneratedSlides(generated?.slides || [], "course");
+
+      // Stage 2: Upgrade deck depth using staged coursePipeline (dossier -> outline -> module drafts) when available
+      if (campaign.brief && campaign.brief.trim().length >= 30) {
+        try {
+          const dossier = await extractKnowledgeDossier(
+            `${campaign.title}\n${campaign.brief}\n${bp.angle || ""}\n${bp.coursePromise || ""}`,
+            "course"
+          );
+          const outline = await planCourseOutline(dossier, String(generated?.title || bp.courseTitle || campaign.title), "course");
+          if (outline.modules.length >= 3) {
+            const targetMods = outline.modules.slice(0, 4);
+            const packLayouts = Array.isArray(packShowcase.recommendedLayouts)
+              ? packShowcase.recommendedLayouts
+              : [];
+            const moduleResults = await Promise.all(
+              targetMods.map((mod) => {
+                const siblingTitles = targetMods
+                  .filter((m) => m.moduleNumber !== mod.moduleNumber)
+                  .map((m) => `Module ${m.moduleNumber}: ${m.title}`);
+                return draftModuleSlides(dossier, outline, mod, outputLanguage, siblingTitles, packLayouts).catch(() => []);
+              })
+            );
+            const drafted = moduleResults.flat();
+            if (drafted.length >= 10) {
+              const firstCover = slides[0];
+              const lastCta = slides[slides.length - 1];
+              const combined = [
+                ...(firstCover ? [firstCover] : []),
+                ...drafted,
+                ...(lastCta ? [lastCta] : []),
+              ];
+              slides = enforceDeckRhythm(normalizeGeneratedSlides(combined, "course"), 16);
+            }
+          }
+        } catch (pipeErr) {
+          console.warn("[campaign generate-step] Staged pipeline fallback to baseline deck:", pipeErr);
+        }
+      }
       const courseTitle = String(generated?.title || bp.courseTitle || campaign.title);
       const courseSubtitle = String(generated?.subtitle || "");
       const courseDesc = String(generated?.description || "");
       const courseCategory = String(generated?.category || archMeta.name);
 
-      // Always generate Spanish slide deck alongside English so Slide Viewer EN/ES works immediately
-      const esTranslation = await translateCourseToSpanish({
-        title: courseTitle,
-        subtitle: courseSubtitle,
-        description: courseDesc,
-        category: courseCategory,
-        slides,
-      });
+      // Generate Spanish slide deck alongside English so Slide Viewer EN/ES works immediately; avoid redundant ES->ES translation
+      const esTranslation =
+        outputLanguage === "es"
+          ? {
+              titleEs: courseTitle,
+              subtitleEs: courseSubtitle,
+              descriptionEs: courseDesc,
+              categoryEs: courseCategory,
+              slidesEs: slides,
+            }
+          : await translateCourseToSpanish({
+              title: courseTitle,
+              subtitle: courseSubtitle,
+              description: courseDesc,
+              category: courseCategory,
+              slides,
+            });
 
       const upsell: UpsellConfig = {
         mode: campaign.funnelGoal === "plan" ? "custom" : "auto",
@@ -180,20 +400,24 @@ Strategic Angle: ${bp.angle || campaign.brief || ""}`;
 
       const qualityReport = auditSlideQuality(slides);
       let archImages: Record<string, string> = {};
-      if (campaign.archetype === "image-generation") {
-        try {
-          archImages = await generateAndSaveCourseImages(
-            {
-              courseTitle: String(generated?.title || campaign.title),
-              category: String(generated?.category || archMeta.name),
-              niche: campaign.brief || campaign.title,
-              pack: campaign.archetype,
-            },
-            campaign.slug
-          );
-        } catch {
-          archImages = {};
-        }
+      try {
+        archImages = await generateAndSaveCourseImages(
+          {
+            courseTitle: String(generated?.title || campaign.title),
+            category: String(generated?.category || archMeta.name),
+            niche: campaign.brief || campaign.title,
+            pack: effectiveArchetype,
+            paletteHint:
+              artDirection ||
+              `dark obsidian charcoal backdrop accented with ${packShowcase.accent} rim light`,
+          },
+          campaign.slug
+        );
+      } catch {
+        archImages = {};
+      }
+      if (Object.keys(archImages).length > 0) {
+        slides = attachCourseImagesToSlides(slides, archImages);
       }
       const landingData: any = {
         heroBadge: String(generated?.landingData?.heroBadge || archMeta.badge.toUpperCase()),
@@ -207,14 +431,14 @@ Strategic Angle: ${bp.angle || campaign.brief || ""}`;
           : [],
         funnelVisibility: defaultFunnelVisibility(undefined),
         funnel: rawFunnel,
-        archetype: campaign.archetype,
+        archetype: effectiveArchetype,
         themePreset: campaign.themePreset,
-        accentColor: getTemplatePackShowcase(campaign.archetype).accent,
+        accentColor: packShowcase.accent,
         ...(Object.keys(archImages).length > 0 ? { archImages } : {}),
         qualityReport,
         freshness: {
           verifiedAt: new Date().toISOString(),
-          pack: campaign.archetype,
+          pack: effectiveArchetype,
         },
         upsell,
         ...(esTranslation ? esTranslation : {}),
@@ -292,7 +516,7 @@ Target Course to Promote: ${linkedCourse?.title || bp.courseTitle || campaign.ti
 Suggested Guide Title: ${bp.guideTitle || `${campaign.title} Quickstart Guide`}`;
 
       const generated = await generateStructuredJson(sys, user);
-      const slides = normalizeSlides(generated?.slides || []);
+      const slides = normalizeGeneratedSlides(generated?.slides || [], "guide");
       const upsell: UpsellConfig = linkedCourse
         ? {
             mode: "custom",
@@ -319,7 +543,7 @@ Suggested Guide Title: ${bp.guideTitle || `${campaign.title} Quickstart Guide`}`
         audience: String(generated?.audience || bp.targetAudience || "Creative Teams"),
         takeaways: Array.isArray(generated?.takeaways) ? generated.takeaways.map(String).slice(0, 5) : [],
         faq: [],
-        archetype: campaign.archetype,
+        archetype: effectiveArchetype,
         themePreset: campaign.themePreset,
         upsell,
       };
@@ -459,6 +683,151 @@ Funnel Next Step: ${linkedGuide ? `Free Guide "${linkedGuide.title}"` : linkedCo
 
       const updated = await updateCampaign(campaign.id, { blogPostId: post?.id || null });
       return new Response(JSON.stringify({ step, campaign: updated, post }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (step === "improve-slides") {
+      const course = campaign.courseId ? await getAcademyItemById(campaign.courseId) : null;
+      if (!course || !Array.isArray(course.slides) || course.slides.length === 0) {
+        return new Response(JSON.stringify({ error: "No course slides found to improve." }), { status: 404 });
+      }
+
+      const beforeReport = auditSlideQuality(course.slides);
+      if (beforeReport.flaggedSlides.length === 0) {
+        return new Response(
+          JSON.stringify({ step, campaign, course, qualityReport: beforeReport, improvedCount: 0 }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      const targetIndices = beforeReport.flaggedSlides.map((f) => f.slideIndex);
+      const slidesToFix = beforeReport.flaggedSlides.map((f) => ({
+        slideIndex: f.slideIndex,
+        issues: f.issues,
+        slide: course.slides[f.slideIndex],
+      }));
+
+      const sys = `You are a senior curriculum editor fixing quality-flagged slides for a paid course ($45-$100).
+For EACH slide in the input list:
+- Rewrite ONLY the human-readable copy (title, body, bullets, callout) to eliminate ALL AI clichés, repeated opening phrases, and thin vague copy.
+- Add concrete parameters, tool names, exact steps, {{variable}} prompt fragments, or a troubleshooting rule ("If X happens, change Y to Z").
+- Keep id, layout, surfaceMode, eyebrow, image, and structure intact.
+- ${toneInstruction}
+- ${langRule}
+- Never use em-dashes.
+
+Return ONLY valid JSON:
+{
+  "fixed": [
+    { "slideIndex": 0, "slide": { ...updated slide object... } }
+  ]
+}`;
+
+      const generated = await generateStructuredJson(sys, JSON.stringify({ slidesToFix }));
+      const fixedArr = Array.isArray(generated?.fixed) ? generated.fixed : [];
+      const nextSlides = [...course.slides];
+      let improvedCount = 0;
+
+      for (const item of fixedArr) {
+        const idx = Number(item?.slideIndex);
+        if (!Number.isInteger(idx) || !targetIndices.includes(idx) || !item?.slide) continue;
+        const orig = nextSlides[idx];
+        nextSlides[idx] = {
+          ...orig,
+          title: String(item.slide.title || orig.title),
+          body: String(item.slide.body || orig.body),
+          bullets: Array.isArray(item.slide.bullets) ? item.slide.bullets.map(String) : orig.bullets,
+          callout: item.slide.callout !== undefined ? String(item.slide.callout) : orig.callout,
+        };
+        improvedCount++;
+      }
+
+      const afterReport = auditSlideQuality(nextSlides);
+      const updatedCourse = await updateAcademyItem(course.id, {
+        slides: nextSlides,
+        landingData: {
+          ...(course.landingData || {}),
+          qualityReport: afterReport,
+        },
+      });
+
+      return new Response(
+        JSON.stringify({
+          step,
+          campaign,
+          course: updatedCourse,
+          qualityReport: afterReport,
+          improvedCount,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    if (step === "launch-kit") {
+      const bp = (campaign.blueprint || {}) as any;
+      const linkedCourse = campaign.courseId ? await getAcademyItemById(campaign.courseId) : null;
+      const linkedGuide = campaign.guideId ? await getAcademyItemById(campaign.guideId) : null;
+      const linkedBlog = campaign.blogPostId ? await getBlogPostById(campaign.blogPostId) : null;
+
+      const sys = `You are a senior direct-response launch copywriter for Adaptif.
+Create a concise, high-converting Launch Kit promoting this campaign funnel.
+${toneInstruction}
+Language: ${langRule}
+Never use em-dashes or generic AI clichés ("unlock", "game-changer", "revolutionize", "elevate", "seamless").
+
+Return ONLY valid JSON:
+{
+  "emails": [
+    { "subject": "Email 1 subject (curiosity/problem)", "preview": "Preheader max 90 chars", "body": "3-4 crisp paragraphs ending with a clear CTA" },
+    { "subject": "Email 2 subject (proof/framework)", "preview": "Preheader max 90 chars", "body": "3-4 crisp paragraphs ending with a clear CTA" },
+    { "subject": "Email 3 subject (final call/offer)", "preview": "Preheader max 90 chars", "body": "3-4 crisp paragraphs ending with a clear CTA" }
+  ],
+  "socialHooks": [
+    { "platform": "LinkedIn | TikTok | Meta | X", "hook": "Scroll-stopping opening hook (max 20 words)", "angle": "Short angle label" }
+  ],
+  "adCopies": [
+    { "headline": "Punchy headline (max 45 chars)", "primaryText": "2 short conversion sentences", "cta": "Get Access" }
+  ]
+}
+Provide EXACTLY 3 emails, 5 socialHooks, and 3 adCopies.`;
+
+      const user = `Campaign: ${campaign.title}
+Brief: ${campaign.brief || campaign.title}
+Strategic Angle: ${bp.angle || ""}
+Target Audience: ${bp.targetAudience || "Creative & AI Teams"}
+Course Offer: ${linkedCourse ? `${linkedCourse.title} (${linkedCourse.priceLabel || "$49"})` : bp.courseTitle || campaign.title}
+Free Guide: ${linkedGuide ? linkedGuide.title : bp.guideTitle || "Free Companion Guide"}
+Blog Post: ${linkedBlog ? linkedBlog.title : bp.blogTitle || ""}`;
+
+      const generated = await generateStructuredJson(sys, user);
+      const launchKit = {
+        emails: (Array.isArray(generated?.emails) ? generated.emails : []).slice(0, 3).map((e: any) => ({
+          subject: String(e?.subject || "").trim(),
+          preview: String(e?.preview || "").trim(),
+          body: String(e?.body || "").trim(),
+        })),
+        socialHooks: (Array.isArray(generated?.socialHooks) ? generated.socialHooks : []).slice(0, 5).map((h: any) => ({
+          platform: String(h?.platform || "Social").trim(),
+          hook: String(h?.hook || "").trim(),
+          angle: String(h?.angle || "").trim(),
+        })),
+        adCopies: (Array.isArray(generated?.adCopies) ? generated.adCopies : []).slice(0, 3).map((a: any) => ({
+          headline: String(a?.headline || "").trim(),
+          primaryText: String(a?.primaryText || "").trim(),
+          cta: String(a?.cta || "Learn More").trim(),
+        })),
+        generatedAt: new Date().toISOString(),
+      };
+
+      const updated = await updateCampaign(campaign.id, {
+        blueprint: {
+          ...(campaign.blueprint || {}),
+          launchKit,
+        },
+      });
+      return new Response(JSON.stringify({ step, campaign: updated, launchKit }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });

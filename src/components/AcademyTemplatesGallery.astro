@@ -7,6 +7,19 @@ import {
   analyzeSlideVisualMood,
   renderSlideContentHtml
 } from "../lib/slideRenderer";
+import { TEMPLATE_PACK_SHOWCASES } from "../data/templatePackShowcase";
+import { SHARED_COMPONENT_SAMPLE_SLIDES } from "../data/sampleSlides";
+import "../styles/academy/uxSlideComponents.css";
+import "../styles/academy/marketingSlideComponents.css";
+import "../styles/academy/automationSlideComponents.css";
+import "../styles/academy/videoSlideComponents.css";
+import "../styles/academy/slideComponentSurface.css";
+import "../styles/academy/infographicWidgets.css";
+import "../styles/academy/imageGenComponents.css";
+import "../styles/academy/branchNodeGraph.css";
+import "../styles/academy/mediaSplitLayouts.css";
+import "../styles/academy/strategySlideComponents.css";
+import "../styles/academy/slideComponentVariants.css";
 
 interface Props {
   initialSettings: AcademySettings;
@@ -287,17 +300,151 @@ const SAMPLE_SLIDES: Record<string, AcademySlide> = {
       "CTA Clarity: 95"
     ],
     callout: "Ship only creatives scoring 80+ across all five axes."
-  }
+  },
+  "annotated-wireframe": {
+    id: "sample-annotated-wireframe",
+    layout: "annotated-wireframe",
+    eyebrow: "UX AUDIT · DO VS DON'T",
+    title: "Hick's Law: Navigation Audit",
+    body: "Annotated wireframe contrasting cluttered navigation against clear conversion hierarchy.",
+    bullets: [
+      "Overloaded header: 11 competing links increase scan fatigue.",
+      "No visual anchor: Dense hero blocks hide the core promise.",
+      "Competing CTAs: Equal buttons paralyze the next click.",
+      "Grouped nav (4 items): Keep only primary paths visible.",
+      "Single dominant CTA: One high-contrast action pill.",
+      "Immediate proof strip: Anchor confidence right below CTA."
+    ],
+    callout: "If mobile nav exceeds 5 links, collapse secondary pages into a drawer."
+  },
+  "thumb-zone-map": {
+    id: "sample-thumb-zone-map",
+    layout: "thumb-zone-map",
+    eyebrow: "FITTS'S LAW · MOBILE",
+    title: "Mobile Thumb Zone Map",
+    body: "Place primary conversion actions inside the natural one-handed grip arc.",
+    bullets: [
+      "Primary CTAs, checkout triggers, and bottom nav live here (min 48px).",
+      "Secondary filters, scrollable cards, and optional toggles fit here.",
+      "Reserve top corners for brand marks or infrequent actions."
+    ],
+    callout: "Add a sticky bottom CTA if mobile add-to-cart sits above the fold only."
+  },
+  "principle-card": {
+    id: "sample-principle-card",
+    layout: "principle-card",
+    eyebrow: "UX PRINCIPLE",
+    title: "Peak-End Rule",
+    body: "Users judge an entire flow by its emotional peak and its closing confirmation screen.",
+    bullets: [
+      "Perceived UX = (Peak Emotion + Final Step) / 2",
+      "Polish the climax and closing state before edge-case screens.",
+      "Show an instant visual summary, timeline, and next step after checkout.",
+      "Never end a flow with a generic Success toast and a dead end."
+    ],
+    callout: "Audit every flow's final screen before running paid traffic."
+  },
+  "hook-matrix": {
+    id: "sample-hook-matrix",
+    layout: "hook-matrix",
+    eyebrow: "CREATIVE TESTING",
+    title: "The 3x4 Creative Testing Matrix",
+    body: "Pair four buyer angles with three repeatable ad formats every week.",
+    bullets: [
+      "Problem Angle: Call out the costly mistake in frame 1.",
+      "Proof Angle: Lead with a concrete metric or side-by-side result.",
+      "Contrarian Angle: Challenge the default habit buyers accept.",
+      "Demo Angle: Show the outcome in motion before explaining."
+    ],
+    callout: "Name exports by Angle_Format_Hook so winners stay traceable."
+  },
+  "kill-scale-table": {
+    id: "sample-kill-scale-table",
+    layout: "kill-scale-table",
+    eyebrow: "PERFORMANCE RULES",
+    title: "Day-3 Performance Decision Rules",
+    body: "Apply fixed quantitative thresholds across every active ad set.",
+    bullets: [
+      "Thumbstop < 22%: Pause after 1,500 impressions and swap hook.",
+      "CTR < 1.0%: Keep hook, rewrite mid-body proof and CTA.",
+      "CPA under target: Duplicate into broad scaling set after 2x spend.",
+      "Frequency > 2.8: Rotate fresh visual angle inside 48 hours."
+    ],
+    callout: "Spin 3 new visual variations before raising budget on one winner."
+  },
+  "node-flow-diagram": {
+    id: "sample-node-flow-diagram",
+    layout: "node-flow-diagram",
+    eyebrow: "AUTOMATION PIPELINE",
+    title: "Client Onboarding Pipeline",
+    body: "Break complex delivery workflows into explicit, auditable handoffs.",
+    bullets: [
+      "Trigger: Stripe payment webhook enters idempotent queue.",
+      "Enrich: Create workspace record and validate contact fields.",
+      "Decision: Route enterprise plans to kickoff approval gate.",
+      "Action: Send welcome sequence and provision project board."
+    ],
+    callout: "Log every transition ID to replay failures without duplicates."
+  },
+  "retry-matrix": {
+    id: "sample-retry-matrix",
+    layout: "retry-matrix",
+    eyebrow: "RELIABILITY",
+    title: "Error & Retry Matrix",
+    body: "Decide up front which errors auto-retry and which stop for review.",
+    bullets: [
+      "Rate limit hit: Exponential backoff (2s, 6s, 18s) then DLQ.",
+      "Schema error: Never auto-retry; notify owner with payload diff.",
+      "Provider timeout: Fail over to backup model after 20 seconds.",
+      "Repeated event: Deduplicate by event ID and return HTTP 200."
+    ],
+    callout: "Never auto-retry 400 validation errors."
+  },
+  "storyboard-timeline": {
+    id: "sample-storyboard-timeline",
+    layout: "storyboard-timeline",
+    eyebrow: "VIDEO STORYBOARD",
+    title: "15s Product Ad Storyboard",
+    body: "Structure short-form motion ads into four timed visual beats.",
+    bullets: [
+      "00s - 03s Hook: Tight push-in on problem moment with bold caption.",
+      "03s - 07s Agitate: Quick handheld B-roll cuts matching spoken pain point.",
+      "07s - 12s Reveal: Slow orbit shot showcasing hero product in motion.",
+      "12s - 15s CTA: Clean locked frame with single offer line & voiceover."
+    ],
+    callout: "Change framing at 2.5s max so retention holds through the reveal."
+  },
+  "cut-pacing-guide": {
+    id: "sample-cut-pacing-guide",
+    layout: "cut-pacing-guide",
+    eyebrow: "MOTION PACING",
+    title: "Cut Pacing & Multi-Track Guide",
+    body: "Coordinate cuts, camera moves, sound design, and overlays on one rhythm.",
+    bullets: [
+      "2.0s max per cut: Change framing before retention drops.",
+      "Slow dolly (0.3x): Keep subject locked while background glides.",
+      "Hit riser at 02.5s: Sync whoosh & caption pop on every cut.",
+      "3-5 words max: High-contrast center-safe zone for 9:16 feeds."
+    ],
+    callout: "Drop background music by 4dB during spoken proof points."
+  },
+  ...SHARED_COMPONENT_SAMPLE_SLIDES
 };
 
 const SLIDE_CATEGORIES: { id: string; label: string; layouts: string[] }[] = [
   { id: "all", label: "All", layouts: [] },
   { id: "covers", label: "Covers & Dividers", layouts: ["cover", "chapter", "index"] },
-  { id: "content", label: "Content & Grids", layouts: ["split", "bullets", "grid", "pillars", "spread", "checklist"] },
-  { id: "flows", label: "Flows & Diagrams", layouts: ["timeline", "diagram", "venn", "comparison", "funnel"] },
-  { id: "data", label: "Data & Prompts", layouts: ["stat-hero", "chart", "radar", "prompt-recipe", "quote"] },
+  { id: "content", label: "Content & Grids", layouts: ["split", "bullets", "grid", "pillars", "spread", "checklist", "principle-card"] },
+  { id: "flows", label: "Flows & Diagrams", layouts: ["timeline", "diagram", "venn", "comparison", "funnel", "annotated-wireframe", "thumb-zone-map", "node-flow-diagram", "storyboard-timeline", "cut-pacing-guide"] },
+  { id: "data", label: "Data & Prompts", layouts: ["stat-hero", "chart", "radar", "prompt-recipe", "quote", "hook-matrix", "kill-scale-table", "retry-matrix"] },
   { id: "ctas", label: "CTAs", layouts: ["cta"] }
 ];
+
+function getPacksForLayout(layout: string): string[] {
+  return TEMPLATE_PACK_SHOWCASES
+    .filter((p) => Array.isArray(p.recommendedLayouts) && p.recommendedLayouts.includes(layout))
+    .map((p) => p.id);
+}
 
 function getSlideCategory(layout: string): string {
   return SLIDE_CATEGORIES.find((c) => c.layouts.includes(layout))?.id || "content";
@@ -346,7 +493,7 @@ const shellStyle = `--slide-radius: ${cfg.borderRadius}px; --slide-accent: ${cfg
 
   <div id="tg-slides-panel">
   <div class="viewer-shell tg-gallery-shell" id="tg-gallery-shell" style={shellStyle} data-theme-preset="obsidian-editorial">
-    <div class="tg-filter-bar" role="region" aria-label="Filter slide templates">
+    <div class="tg-filter-bar" role="region" aria-label="Filter slide templates" style="flex-wrap:wrap;gap:10px;">
       <div class="tg-filter-pills" role="group" aria-label="Template category filter">
         {SLIDE_CATEGORIES.map((cat) => (
           <button
@@ -358,17 +505,46 @@ const shellStyle = `--slide-radius: ${cfg.borderRadius}px; --slide-accent: ${cfg
           </button>
         ))}
       </div>
+      <div class="tg-filter-pills" role="group" aria-label="Preview accent color theme">
+        <span class="tg-accent-label" style="font-size:0.72rem;color:#94a3b8;margin-right:4px;white-space:nowrap;">Accent Preview:</span>
+        <button type="button" class="tg-filter-btn is-active" data-tg-accent-preview="#48c8ff">
+          <span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#48c8ff;margin-right:5px;vertical-align:middle;"></span>
+          Adaptif Cyan
+        </button>
+        <button type="button" class="tg-filter-btn" data-tg-accent-preview="#facc15">
+          <span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#facc15;margin-right:5px;vertical-align:middle;"></span>
+          Marketing
+        </button>
+        <button type="button" class="tg-filter-btn" data-tg-accent-preview="#a78bfa">
+          <span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#a78bfa;margin-right:5px;vertical-align:middle;"></span>
+          Video
+        </button>
+        <button type="button" class="tg-filter-btn" data-tg-accent-preview="#38bdf8">
+          <span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#38bdf8;margin-right:5px;vertical-align:middle;"></span>
+          Image
+        </button>
+        <button type="button" class="tg-filter-btn" data-tg-accent-preview="#34d399">
+          <span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#34d399;margin-right:5px;vertical-align:middle;"></span>
+          Auto
+        </button>
+        <button type="button" class="tg-filter-btn" data-tg-accent-preview="#fb923c">
+          <span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#fb923c;margin-right:5px;vertical-align:middle;"></span>
+          Strategy
+        </button>
+      </div>
     </div>
 
     <div class="tg-grid">
       {SLIDE_LAYOUT_OPTIONS.map((opt, i) => {
         const sample = SAMPLE_SLIDES[opt.value] || SAMPLE_SLIDES.bullets;
         const catId = getSlideCategory(opt.value);
+        const packList = getPacksForLayout(opt.value);
         return (
           <div
             class="tg-item-card"
             data-tg-open-idx={i}
             data-tg-cat={catId}
+            data-tg-packs={packList.join(",")}
             data-tg-search={`${opt.label} ${opt.value} ${sample.eyebrow} ${sample.title}`.toLowerCase()}
             role="button"
             tabindex="0"
@@ -1076,6 +1252,8 @@ const shellStyle = `--slide-radius: ${cfg.borderRadius}px; --slide-accent: ${cfg
       filterSearchInput.focus();
     });
 
+    let activeFilterPack = "all";
+
     function applyTemplateFilters() {
       const q = (filterSearchInput?.value || "").trim().toLowerCase();
       cards.forEach((card) => {
@@ -1094,6 +1272,41 @@ const shellStyle = `--slide-radius: ${cfg.borderRadius}px; --slide-accent: ${cfg
           b.classList.toggle("is-active", b === btn);
         });
         applyTemplateFilters();
+      });
+    });
+
+    // Mount atmospheric dot-wave previews inside Slide Templates
+    import("../scripts/academy/geminiRenderLoop").then(({ mountGeminiRenderLoops }) => {
+      mountGeminiRenderLoops(document.getElementById("tg-gallery-shell"));
+    }).catch(() => {});
+
+    // Dynamic accent preview: keeps ALL slides visible and tints them with the chosen color
+    document.querySelectorAll<HTMLButtonElement>("[data-tg-accent-preview]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const hex = btn.dataset.tgAccentPreview || "#48c8ff";
+        document.querySelectorAll<HTMLButtonElement>("[data-tg-accent-preview]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+        const shell = document.getElementById("tg-gallery-shell");
+        if (shell) {
+          shell.style.setProperty("--pack-accent", hex);
+          shell.style.setProperty("--clg-accent", hex);
+          shell.style.setProperty("--tg-accent", hex);
+          shell.style.setProperty("--cyan", hex);
+          shell.style.setProperty("--slide-accent", hex);
+          shell.style.setProperty("--color-brand-cyan", hex);
+          shell.dataset.accentActive = "1";
+        }
+        const modal = document.getElementById("tg-preview-modal");
+        if (modal) {
+          modal.style.setProperty("--pack-accent", hex);
+          modal.style.setProperty("--clg-accent", hex);
+          modal.style.setProperty("--tg-accent", hex);
+          modal.style.setProperty("--cyan", hex);
+          modal.style.setProperty("--slide-accent", hex);
+          modal.style.setProperty("--color-brand-cyan", hex);
+          modal.dataset.accentActive = "1";
+        }
       });
     });
 
@@ -2116,5 +2329,84 @@ const shellStyle = `--slide-radius: ${cfg.borderRadius}px; --slide-accent: ${cfg
     flex-direction: column;
     align-items: center;
     gap: 6px;
+  }
+  /* Universal Dynamic Accent Cascade for Slide Templates Preview (uses :global to bypass Astro scope) */
+  :global(#tg-gallery-shell[data-accent-active="1"]) :global(:is(.slide-eyebrow, .slide-title em, .slide-title span, .title-highlight, .uxc-eyebrow, .mkt-eyebrow, .aut-eyebrow, .vid-eyebrow, .ig-node-tag, .ig-meta-key, .ig-prompt-kicker, .bng-tag, .cs-core-kicker, .cs-pillar-num, .mini-num, .iw-spark-note)),
+  :global(#tg-preview-modal[data-accent-active="1"]) :global(:is(.slide-eyebrow, .slide-title em, .slide-title span, .title-highlight, .uxc-eyebrow, .mkt-eyebrow, .aut-eyebrow, .vid-eyebrow, .ig-node-tag, .ig-meta-key, .ig-prompt-kicker, .bng-tag, .cs-core-kicker, .cs-pillar-num, .mini-num, .iw-spark-note)),
+  :global(#tg-gallery-shell[data-accent-active="1"]) .tg-filter-btn.is-active {
+    color: var(--pack-accent, #48c8ff) !important;
+    background-image: none !important;
+    -webkit-text-fill-color: var(--pack-accent, #48c8ff) !important;
+  }
+
+  :global(#tg-gallery-shell[data-accent-active="1"]) :global(:is(.ig-node-tag, .bng-tag, .cs-core-kicker, .cs-pillar-num, .mini-num)),
+  :global(#tg-preview-modal[data-accent-active="1"]) :global(:is(.ig-node-tag, .bng-tag, .cs-core-kicker, .cs-pillar-num, .mini-num)),
+  :global(#tg-gallery-shell[data-accent-active="1"]) .tg-filter-btn.is-active {
+    background: color-mix(in srgb, var(--pack-accent, #48c8ff) 18%, transparent) !important;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pack-accent, #48c8ff) 38%, transparent) !important;
+  }
+
+  :global(#tg-gallery-shell[data-accent-active="1"]) :global(.slide-frame),
+  :global(#tg-preview-modal[data-accent-active="1"]) :global(.slide-frame) {
+    background-image:
+      radial-gradient(ellipse 80% 55% at 80% 0%, color-mix(in srgb, var(--pack-accent, #48c8ff) 20%, transparent), transparent 68%) !important;
+  }
+
+  :global(#tg-gallery-shell[data-accent-active="1"]) :global(.iw-bar-row:first-child .iw-bar-fill),
+  :global(#tg-preview-modal[data-accent-active="1"]) :global(.iw-bar-row:first-child .iw-bar-fill) {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--pack-accent, #48c8ff) 85%, #000000), var(--pack-accent, #48c8ff)) !important;
+    box-shadow: 0 0 12px color-mix(in srgb, var(--pack-accent, #48c8ff) 60%, transparent), inset 0 1px 1px rgba(255, 255, 255, 0.65) !important;
+  }
+
+  :global(#tg-gallery-shell[data-accent-active="1"]) :global(:is(.iw-tl-line, .ig-wire-path, .bng-path, .cs-beam-stem, .cs-beam-branch i)),
+  :global(#tg-preview-modal[data-accent-active="1"]) :global(:is(.iw-tl-line, .ig-wire-path, .bng-path, .cs-beam-stem, .cs-beam-branch i)) {
+    background-color: color-mix(in srgb, var(--pack-accent, #48c8ff) 62%, transparent) !important;
+    stroke: color-mix(in srgb, var(--pack-accent, #48c8ff) 62%, transparent) !important;
+  }
+
+  :global(#tg-gallery-shell[data-accent-active="1"]) :global(.ig-node-port),
+  :global(#tg-preview-modal[data-accent-active="1"]) :global(.ig-node-port) {
+    background: var(--pack-accent, #48c8ff) !important;
+    box-shadow: 0 0 8px var(--pack-accent, #48c8ff) !important;
+  }
+
+  :global(#tg-gallery-shell[data-accent-active="1"]) :global(:is(.slide-eyebrow, .slide-title em, .slide-title span, .title-highlight)),
+  :global(#tg-preview-modal[data-accent-active="1"]) :global(:is(.slide-eyebrow, .slide-title em, .slide-title span, .title-highlight)) {
+    background-color: transparent !important;
+    box-shadow: none !important;
+  }
+
+  /* Compact fit for visual linear node graphs inside 16:9 Slide Templates thumbnails */
+  :global(.tg-gallery-shell .ig-node-flow--visual) {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
+    gap: 0 !important;
+  }
+
+  :global(.tg-gallery-shell .ig-node-card--visual) {
+    min-width: 0 !important;
+    flex: 1 1 0 !important;
+  }
+
+  :global(.tg-gallery-shell .ig-node-card--visual .ig-node-media) {
+    aspect-ratio: 16 / 9 !important;
+  }
+
+  :global(.tg-gallery-shell .ig-node-card--visual .ig-node-body) {
+    padding: 8px 10px 10px !important;
+  }
+
+  :global(.tg-gallery-shell .ig-node-card--visual strong) {
+    font-size: 0.78rem !important;
+  }
+
+  :global(.tg-gallery-shell .ig-node-card--visual p) {
+    font-size: 0.66rem !important;
+    line-height: 1.28 !important;
+  }
+
+  :global(.tg-gallery-shell .ig-wire--visual) {
+    width: 22px !important;
   }
 </style>

@@ -1,0 +1,961 @@
+---
+import { REUSABLE_COMPONENT_LIBRARY } from "../../data/componentLibrary";
+import { TEMPLATE_PACK_SHOWCASES } from "../../data/templatePackShowcase";
+import { SHARED_COMPONENT_SAMPLE_SLIDES } from "../../data/sampleSlides";
+import type { AcademySlide } from "../../lib/academyDb";
+import { renderSlideContentHtml } from "../../lib/slideRenderer";
+import "../../styles/academy/uxSlideComponents.css";
+import "../../styles/academy/marketingSlideComponents.css";
+import "../../styles/academy/automationSlideComponents.css";
+import "../../styles/academy/videoSlideComponents.css";
+import "../../styles/academy/slideComponentSurface.css";
+import "../../styles/academy/infographicWidgets.css";
+import "../../styles/academy/imageGenComponents.css";
+import "../../styles/academy/strategySlideComponents.css";
+import "../../styles/academy/branchNodeGraph.css";
+import "../../styles/academy/mediaSplitLayouts.css";
+import "../../styles/academy/motionGraphics.css";
+import "../../styles/academy/slideComponentVariants.css";
+import "../../styles/campaigns/componentLibraryModal.css";
+
+const packById = new Map(TEMPLATE_PACK_SHOWCASES.map((p) => [p.id, p]));
+const grouped = TEMPLATE_PACK_SHOWCASES.map((pack) => ({
+  pack,
+  items: REUSABLE_COMPONENT_LIBRARY.filter((c) => c.ownerPack === pack.id),
+})).filter((g) => g.items.length > 0);
+
+const PREVIEW_SLIDES: Record<string, AcademySlide> = {
+  "annotated-wireframe": {
+    id: "clg-aw",
+    layout: "annotated-wireframe",
+    eyebrow: "UX AUDIT · DO VS DON'T",
+    title: "Hick's Law: Navigation Audit",
+    body: "Annotated wireframe contrasting cluttered navigation against clear conversion hierarchy.",
+    bullets: [
+      "Overloaded header: 11 competing links increase scan fatigue.",
+      "No visual anchor: Dense hero blocks hide the core promise.",
+      "Competing CTAs: Equal buttons paralyze the next click.",
+      "Grouped nav (4 items): Keep only primary paths visible.",
+      "Single dominant CTA: One high-contrast action pill.",
+      "Immediate proof strip: Anchor confidence right below CTA.",
+    ],
+    callout: "If mobile nav exceeds 5 links, collapse secondary pages into a drawer.",
+  },
+  "thumb-zone-map": {
+    id: "clg-tz",
+    layout: "thumb-zone-map",
+    eyebrow: "FITTS'S LAW · MOBILE",
+    title: "Mobile Thumb Zone Map",
+    body: "Place primary conversion actions inside the natural one-handed grip arc.",
+    bullets: [
+      "Primary CTAs, checkout triggers, and bottom nav live here (min 48px).",
+      "Secondary filters, scrollable cards, and optional toggles fit here.",
+      "Reserve top corners for brand marks or infrequent actions.",
+    ],
+    callout: "Add a sticky bottom CTA if mobile add-to-cart sits above the fold only.",
+  },
+  "principle-card": {
+    id: "clg-pc",
+    layout: "principle-card",
+    eyebrow: "UX PRINCIPLE",
+    title: "Peak-End Rule",
+    body: "Users judge an entire flow by its emotional peak and its closing confirmation screen.",
+    bullets: [
+      "Perceived UX = (Peak Emotion + Final Step) / 2",
+      "Polish the climax and closing state before edge-case screens.",
+      "Show an instant visual summary, timeline, and next step after checkout.",
+      "Never end a flow with a generic Success toast and a dead end.",
+    ],
+    callout: "Audit every flow's final screen before running paid traffic.",
+  },
+  "hook-matrix": {
+    id: "clg-hm",
+    layout: "hook-matrix",
+    eyebrow: "CREATIVE TESTING",
+    title: "The 3x4 Creative Testing Matrix",
+    body: "Pair four buyer angles with three repeatable ad formats every week.",
+    bullets: [
+      "Problem Angle: Call out the costly mistake in frame 1.",
+      "Proof Angle: Lead with a concrete metric or side-by-side result.",
+      "Contrarian Angle: Challenge the default habit buyers accept.",
+      "Demo Angle: Show the outcome in motion before explaining.",
+    ],
+    callout: "Name exports by Angle_Format_Hook so winners stay traceable.",
+  },
+  "kill-scale-table": {
+    id: "clg-ks",
+    layout: "kill-scale-table",
+    eyebrow: "PERFORMANCE RULES",
+    title: "Day-3 Performance Decision Rules",
+    body: "Apply fixed quantitative thresholds across every active ad set.",
+    bullets: [
+      "Thumbstop < 22%: Pause after 1,500 impressions and swap hook.",
+      "CTR < 1.0%: Keep hook, rewrite mid-body proof and CTA.",
+      "CPA under target: Duplicate into broad scaling set after 2x spend.",
+      "Frequency > 2.8: Rotate fresh visual angle inside 48 hours.",
+    ],
+    callout: "Spin 3 new visual variations before raising budget on one winner.",
+  },
+  "node-flow-diagram": {
+    id: "clg-nf",
+    layout: "node-flow-diagram",
+    eyebrow: "AUTOMATION PIPELINE",
+    title: "Client Onboarding Pipeline",
+    body: "Break complex delivery workflows into explicit, auditable handoffs.",
+    bullets: [
+      "Trigger: Stripe payment webhook enters idempotent queue.",
+      "Enrich: Create workspace record and validate contact fields.",
+      "Decision: Route enterprise plans to kickoff approval gate.",
+      "Action: Send welcome sequence and provision project board.",
+    ],
+    callout: "Log every transition ID to replay failures without duplicates.",
+  },
+  "retry-matrix": {
+    id: "clg-rm",
+    layout: "retry-matrix",
+    eyebrow: "RELIABILITY",
+    title: "Error & Retry Matrix",
+    body: "Decide up front which errors auto-retry and which stop for review.",
+    bullets: [
+      "Rate limit hit: Exponential backoff (2s, 6s, 18s) then DLQ.",
+      "Schema error: Never auto-retry; notify owner with payload diff.",
+      "Provider timeout: Fail over to backup model after 20 seconds.",
+      "Repeated event: Deduplicate by event ID and return HTTP 200.",
+    ],
+    callout: "Never auto-retry 400 validation errors.",
+  },
+  "storyboard-timeline": {
+    id: "clg-st",
+    layout: "storyboard-timeline",
+    eyebrow: "VIDEO STORYBOARD",
+    title: "15s Product Ad Storyboard",
+    body: "Structure short-form motion ads into four timed visual beats.",
+    bullets: [
+      "00s - 03s Hook: Tight push-in on problem moment with bold caption.",
+      "03s - 07s Agitate: Quick handheld B-roll cuts matching spoken pain point.",
+      "07s - 12s Reveal: Slow orbit shot showcasing hero product in motion.",
+      "12s - 15s CTA: Clean locked frame with single offer line & voiceover.",
+    ],
+    callout: "Change framing at 2.5s max so retention holds through the reveal.",
+  },
+  "cut-pacing-guide": {
+    id: "clg-cp",
+    layout: "cut-pacing-guide",
+    eyebrow: "MOTION PACING",
+    title: "Cut Pacing & Multi-Track Guide",
+    body: "Coordinate cuts, camera moves, sound design, and overlays on one rhythm.",
+    bullets: [
+      "2.0s max per cut: Change framing before retention drops.",
+      "Slow dolly (0.3x): Keep subject locked while background glides.",
+      "Hit riser at 02.5s: Sync whoosh & caption pop on every cut.",
+      "3-5 words max: High-contrast center-safe zone for 9:16 feeds.",
+    ],
+    callout: "Drop background music by 4dB during spoken proof points.",
+  },
+  grid: {
+    id: "clg-grid",
+    layout: "grid",
+    eyebrow: "VISUAL CONSISTENCY",
+    title: "2x2 Contact Sheet QA",
+    body: "Lock lighting, lens, and product proportions across four matched angles.",
+    bullets: [
+      "Front Hero: Straight-on 50mm frame establishing label legibility.",
+      "45° Side Angle: Verify material texture and rim highlight continuity.",
+      "Macro Detail: Confirm typography sharpness and surface grain.",
+      "Context Shot: Natural desk lighting with consistent color temperature.",
+    ],
+    callout: "Regenerate any angle whose shadows drift more than 15 degrees.",
+  },
+  venn: {
+    id: "clg-venn",
+    layout: "venn",
+    eyebrow: "BRAND POSITIONING",
+    title: "Positioning Territory Overlap",
+    body: "Find the narrow overlap where customer urgency meets your sharpest edge.",
+    bullets: [
+      "Audience Tension",
+      "Market Noise",
+      "Unfair Edge",
+      "Winning Position",
+    ],
+    callout: "If competitors can sign the same claim unchanged, move the overlap.",
+  },
+  ...SHARED_COMPONENT_SAMPLE_SLIDES,
+};
+
+function getRenderedPreviewHtml(layoutId: string): string | null {
+  const sample = PREVIEW_SLIDES[layoutId];
+  if (!sample) return null;
+  return renderSlideContentHtml(sample, 0, false);
+}
+---
+
+<section class="clg-shell">
+  <header class="clg-header">
+    <div>
+      <span class="adaptif-eyebrow">Adaptif Library</span>
+      <h2 class="clg-title">Reusable <span>Components</span></h2>
+      <p class="clg-sub">
+        Live previews grouped by owner pack. Click any component card to inspect it at full scale in Dark or Light mode without leaving this page.
+      </p>
+    </div>
+    <span class="cmp-meta-pill" id="clg-visible-count">{REUSABLE_COMPONENT_LIBRARY.length} components</span>
+  </header>
+
+  <div class="clg-filter-bar" role="region" aria-label="Filter reusable components">
+    <div class="clg-filter-group" role="group" aria-label="Filter by pack">
+      <button type="button" class="clg-filter-btn is-active" data-clg-pack="all">All Packs</button>
+      {TEMPLATE_PACK_SHOWCASES.map((pack) => (
+        <button type="button" class="clg-filter-btn" data-clg-pack={pack.id}>
+          {pack.shortLabel}
+        </button>
+      ))}
+    </div>
+    <div class="clg-filter-group" role="group" aria-label="Filter by status">
+      <button type="button" class="clg-filter-btn is-active" data-clg-status="all">All</button>
+      <button type="button" class="clg-filter-btn" data-clg-status="live">Live</button>
+      <button type="button" class="clg-filter-btn" data-clg-status="planned">Planned</button>
+    </div>
+  </div>
+
+  <div class="clg-groups">
+    {grouped.map(({ pack, items }) => (
+      <section class="clg-group" data-clg-group={pack.id} style="--clg-accent:#48c8ff;--pack-accent:#48c8ff;">
+        <div class="clg-group-head">
+          <div class="clg-group-title-row">
+            <span class="clg-dot" aria-hidden="true"></span>
+            <h3>{pack.name}</h3>
+          </div>
+          <span class="clg-count">{items.length} {items.length === 1 ? "component" : "components"}</span>
+        </div>
+
+        <div class="clg-grid">
+          {items.map((comp) => {
+            const liveHtml = getRenderedPreviewHtml(comp.layoutId);
+            return (
+              <article
+                class="clg-card"
+                data-clg-open={comp.id}
+                data-clg-name={comp.name}
+                data-clg-layout={comp.layoutId}
+                data-clg-status={comp.status}
+                data-clg-reusable={comp.reusableIn.join(",")}
+                data-clg-has-live={liveHtml ? "1" : "0"}
+                role={liveHtml ? "button" : undefined}
+                tabindex={liveHtml ? 0 : undefined}
+              >
+                <div class="clg-preview-frame" data-surface-mode="dark" data-view-mode="widget" data-variant="full">
+                  {liveHtml ? (
+                    <div class="clg-preview-scaler" set:html={liveHtml} />
+                  ) : (
+                    <div class="clg-preview-placeholder">
+                      <span>{comp.layoutId}</span>
+                      <small>{comp.status === "live" ? "Available in Slide Templates" : "Coming soon"}</small>
+                    </div>
+                  )}
+                </div>
+
+                <div class="clg-card-body clg-card-body--minimal">
+                  <h4 class="clg-card-title-only">{comp.name}</h4>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    ))}
+  </div>
+</section>
+
+<!-- Inline Frameless Preview Modal (Dark / Light + Bottom Carousel Navigation) -->
+<div class="cmp-modal-backdrop clg-modal-backdrop" id="clg-preview-modal" hidden>
+  <div class="clg-floating-shell" id="clg-floating-shell" data-variant="full" role="dialog" aria-modal="true" aria-labelledby="clg-modal-title">
+    <div class="clg-floating-head">
+      <div class="clg-modal-title-group">
+        <h3 id="clg-modal-title">Component Preview</h3>
+      </div>
+      <div class="cmp-modal-head-right">
+        <button type="button" class="cms-btn cmp-modal-close" id="btn-clg-replay" aria-label="Replay animation" title="Replay animation">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+        <div class="adaptif-segmented" role="group" aria-label="Display framing">
+          <button type="button" class="adaptif-segmented-btn is-active" data-clg-view-mode="widget">Widget</button>
+          <button type="button" class="adaptif-segmented-btn" data-clg-view-mode="slide">Slide</button>
+        </div>
+        <div class="adaptif-segmented" role="group" aria-label="Component width variant">
+          <button type="button" class="adaptif-segmented-btn is-active" data-clg-variant="full">Full</button>
+          <button type="button" class="adaptif-segmented-btn" data-clg-variant="half">Half (Mobile)</button>
+        </div>
+        <div class="adaptif-segmented" role="group" aria-label="Surface mode preview">
+          <button type="button" class="adaptif-segmented-btn is-active" data-clg-mode="dark">Dark</button>
+          <button type="button" class="adaptif-segmented-btn" data-clg-mode="light">Light</button>
+        </div>
+        <button type="button" class="cms-btn cmp-modal-close" id="btn-clg-modal-close" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="clg-modal-layout">
+      <aside class="clg-info-panel" aria-label="Component details">
+        <div class="clg-info-head">
+          <span class="clg-info-kicker">Component</span>
+          <span class="clg-modal-counter" id="clg-modal-counter">1 / 1</span>
+        </div>
+        <h3 class="clg-info-title" id="clg-info-title">Component Name</h3>
+        <code class="clg-code clg-info-code" id="clg-info-code">layout-id</code>
+        <p class="clg-info-desc" id="clg-info-desc"></p>
+        <div class="clg-info-reuse-block">
+          <span class="clg-reuse-label">Reusable in:</span>
+          <div class="clg-reuse-row" id="clg-info-reusable"></div>
+        </div>
+      </aside>
+
+      <div class="clg-modal-main-col">
+        <div class="clg-modal-viewport">
+          <button type="button" class="cms-btn clg-nav-arrow is-prev" id="btn-clg-prev" aria-label="Previous component">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <div class="clg-modal-stage-wrap">
+            <div class="clg-modal-stage" id="clg-modal-stage" data-surface-mode="dark" data-variant="full" data-view-mode="widget">
+              <div class="clg-modal-canvas" id="clg-modal-canvas"></div>
+            </div>
+          </div>
+          <button type="button" class="cms-btn clg-nav-arrow is-next" id="btn-clg-next" aria-label="Next component">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
+
+        <div class="clg-thumb-strip" id="clg-modal-thumbs" role="tablist" aria-label="Component thumbnails">
+          {REUSABLE_COMPONENT_LIBRARY.filter((c) => Boolean(getRenderedPreviewHtml(c.layoutId))).map((comp) => {
+            const thumbHtml = getRenderedPreviewHtml(comp.layoutId);
+            return (
+              <button
+                type="button"
+                class="clg-thumb-item"
+                role="tab"
+                aria-selected="false"
+                data-clg-thumb={comp.id}
+                data-clg-thumb-name={comp.name}
+                title={comp.name}
+              >
+                <span class="clg-thumb-frame" data-surface-mode="dark" data-view-mode="widget" data-variant="full">
+                  <span class="clg-thumb-scaler" set:html={thumbHtml} />
+                </span>
+                <span class="clg-thumb-label">{comp.layoutId}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="clg-preview-html-map" set:html={JSON.stringify(
+  Object.fromEntries(
+    REUSABLE_COMPONENT_LIBRARY
+      .map((c) => [c.id, getRenderedPreviewHtml(c.layoutId)])
+      .filter((entry): entry is [string, string] => Boolean(entry[1]))
+  )
+)}></script>
+
+<script type="application/json" id="clg-meta-map" set:html={JSON.stringify(
+  Object.fromEntries(
+    REUSABLE_COMPONENT_LIBRARY.map((c) => [
+      c.id,
+      {
+        name: c.name,
+        layoutId: c.layoutId,
+        description: c.description,
+        reusable: c.reusableIn.map((pId) => {
+          const pMeta = packById.get(pId);
+          return { label: pMeta?.shortLabel || pId, accent: pMeta?.accent || "#48c8ff" };
+        }),
+      },
+    ])
+  )
+)}></script>
+
+<script>
+  import { bindGlobalModalEscape, bindModalDismiss, closeModal, openModal } from "../../scripts/modalController";
+  import { disposeGeminiRenderLoops, mountGeminiRenderLoops } from "../../scripts/academy/geminiRenderLoop";
+  import { animateSlideCounters } from "../../scripts/academy/animateCounters";
+
+  (() => {
+    const mapEl = document.getElementById("clg-preview-html-map");
+    const htmlMap: Record<string, string> = mapEl ? JSON.parse(mapEl.textContent || "{}") : {};
+    const metaEl = document.getElementById("clg-meta-map");
+    const metaMap: Record<string, { name: string; layoutId: string; description: string; reusable: { label: string; accent: string }[] }> =
+      metaEl ? JSON.parse(metaEl.textContent || "{}") : {};
+    const modal = document.getElementById("clg-preview-modal");
+    const titleEl = document.getElementById("clg-modal-title");
+    const counterEl = document.getElementById("clg-modal-counter");
+    const infoTitleEl = document.getElementById("clg-info-title");
+    const infoCodeEl = document.getElementById("clg-info-code");
+    const infoDescEl = document.getElementById("clg-info-desc");
+    const infoReuseEl = document.getElementById("clg-info-reusable");
+    const stageEl = document.getElementById("clg-modal-stage");
+    const shellEl = document.getElementById("clg-floating-shell");
+    const canvasEl = document.getElementById("clg-modal-canvas");
+    const thumbBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-clg-thumb]"));
+
+    if (!modal || !stageEl || !canvasEl) return;
+
+    function updateInfoPanel(compId: string, fallbackName: string) {
+      const m = metaMap[compId];
+      if (infoTitleEl) infoTitleEl.textContent = m?.name || fallbackName;
+      if (infoCodeEl) infoCodeEl.textContent = m?.layoutId || compId;
+      if (infoDescEl) infoDescEl.textContent = m?.description || "";
+      if (infoReuseEl) {
+        infoReuseEl.innerHTML = (m?.reusable || [])
+          .map(
+            (r) =>
+              `<span class="clg-reuse-pill" style="--pill-accent:#48c8ff;">${r.label}</span>`
+          )
+          .join("");
+      }
+    }
+
+    let currentIdx = 0;
+
+    function getNavItems() {
+      return thumbBtns.map((btn) => ({
+        id: btn.dataset.clgThumb || "",
+        name: btn.dataset.clgThumbName || "Component Preview",
+        btn,
+      }));
+    }
+
+    function showAtIndex(idx: number) {
+      const items = getNavItems();
+      if (items.length === 0) return;
+      const safeIdx = ((idx % items.length) + items.length) % items.length;
+      const target = items[safeIdx];
+      const html = htmlMap[target.id];
+      if (!html) return;
+      currentIdx = safeIdx;
+      if (titleEl) titleEl.textContent = target.name;
+      if (counterEl) counterEl.textContent = `${safeIdx + 1} / ${items.length}`;
+      updateInfoPanel(target.id, target.name);
+      disposeGeminiRenderLoops(canvasEl);
+      canvasEl.innerHTML = html;
+      requestAnimationFrame(() => {
+        mountGeminiRenderLoops(canvasEl);
+        animateSlideCounters(canvasEl);
+      });
+
+      items.forEach((it, i) => {
+        const active = i === safeIdx;
+        it.btn.classList.toggle("is-active", active);
+        it.btn.setAttribute("aria-selected", active ? "true" : "false");
+        if (active) {
+          it.btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+        }
+      });
+    }
+
+    function openPreview(compId: string, compName: string, packAccent?: string) {
+      if (shellEl) {
+        shellEl.style.setProperty("--pack-accent", "#48c8ff");
+      }
+      const items = getNavItems();
+      const idx = items.findIndex((it) => it.id === compId);
+      if (idx >= 0) {
+        showAtIndex(idx);
+      } else {
+        const html = htmlMap[compId];
+        if (!html) return;
+        if (titleEl) titleEl.textContent = compName;
+        disposeGeminiRenderLoops(canvasEl);
+        canvasEl.innerHTML = html;
+        requestAnimationFrame(() => {
+        mountGeminiRenderLoops(canvasEl);
+        animateSlideCounters(canvasEl);
+      });
+      }
+      openModal(modal);
+    }
+
+    function stepPreview(delta: number) {
+      showAtIndex(currentIdx + delta);
+    }
+
+    document.querySelectorAll<HTMLElement>("[data-clg-open]").forEach((card) => {
+      if (card.dataset.clgHasLive !== "1") return;
+      card.addEventListener("click", () => {
+        const activeFilterBtn = document.querySelector<HTMLElement>("[data-clg-pack].is-active");
+        const dot = activeFilterBtn?.querySelector<HTMLElement>("span");
+        const accent =
+          activeFilterBtn?.dataset.clgPack !== "all" && dot?.style.background
+            ? dot.style.background
+            : getComputedStyle(card).getPropertyValue("--clg-accent").trim();
+        openPreview(card.dataset.clgOpen || "", card.dataset.clgName || "Component Preview", accent || undefined);
+      });
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openPreview(card.dataset.clgOpen || "", card.dataset.clgName || "Component Preview");
+        }
+      });
+    });
+
+    thumbBtns.forEach((btn, idx) => {
+      btn.addEventListener("click", () => showAtIndex(idx));
+    });
+
+    document.getElementById("btn-clg-prev")?.addEventListener("click", () => stepPreview(-1));
+    document.getElementById("btn-clg-next")?.addEventListener("click", () => stepPreview(1));
+    document.getElementById("btn-clg-replay")?.addEventListener("click", () => {
+      canvasEl.querySelectorAll<HTMLElement>("[data-mg-atom]").forEach((el) => {
+        el.classList.add("mg-is-resetting");
+        void el.offsetWidth;
+        el.classList.remove("mg-is-resetting");
+      });
+      animateSlideCounters(canvasEl);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (modal.hidden) return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        stepPreview(-1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        stepPreview(1);
+      }
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-clg-view-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const vm = btn.dataset.clgViewMode === "slide" ? "slide" : "widget";
+        stageEl.setAttribute("data-view-mode", vm);
+        document.querySelectorAll<HTMLButtonElement>("[data-clg-view-mode]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-clg-variant]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const variant = btn.dataset.clgVariant === "half" ? "half" : "full";
+        stageEl.setAttribute("data-variant", variant);
+        shellEl?.setAttribute("data-variant", variant);
+        document.querySelectorAll<HTMLButtonElement>("[data-clg-variant]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-clg-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.clgMode === "light" ? "light" : "dark";
+        stageEl.setAttribute("data-surface-mode", mode);
+        document.querySelectorAll<HTMLElement>(".clg-thumb-frame").forEach((f) => {
+          f.setAttribute("data-surface-mode", mode);
+        });
+        document.querySelectorAll<HTMLButtonElement>("[data-clg-mode]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+      });
+    });
+
+    bindModalDismiss(modal, document.getElementById("btn-clg-modal-close"));
+    bindGlobalModalEscape(() => [modal]);
+
+    // Quick Pack & Status filters
+    let activePack = "all";
+    let activeStatus = "all";
+    const countEl = document.getElementById("clg-visible-count");
+
+    function applyClgFilters() {
+      let totalVisible = 0;
+      document.querySelectorAll<HTMLElement>(".clg-group").forEach((group) => {
+        let groupVisible = 0;
+        group.querySelectorAll<HTMLElement>(".clg-card").forEach((card) => {
+          const cardStatus = card.dataset.clgStatus || "";
+          const reusable = (card.dataset.clgReusable || "").split(",").filter(Boolean);
+          const matchPack = activePack === "all" || reusable.includes(activePack);
+          const matchStatus = activeStatus === "all" || cardStatus === activeStatus;
+          const show = matchPack && matchStatus;
+          card.hidden = !show;
+          if (show) {
+            groupVisible++;
+            totalVisible++;
+          }
+        });
+        group.hidden = groupVisible === 0;
+      });
+      if (countEl) {
+        countEl.textContent = `${totalVisible} ${totalVisible === 1 ? "component" : "components"}`;
+      }
+    }
+
+    document.querySelectorAll<HTMLButtonElement>("[data-clg-pack]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activePack = btn.dataset.clgPack || "all";
+        document.querySelectorAll<HTMLButtonElement>("[data-clg-pack]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+        applyClgFilters();
+      });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>("[data-clg-status]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeStatus = btn.dataset.clgStatus || "all";
+        document.querySelectorAll<HTMLButtonElement>("[data-clg-status]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+        applyClgFilters();
+      });
+    });
+  })();
+</script>
+
+<style>
+  .clg-shell {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 8px 0 40px;
+  }
+
+  .clg-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+
+  .clg-title {
+    margin: 6px 0 6px;
+    font-size: 1.75rem;
+    font-weight: 500;
+    color: #f8fafc;
+    letter-spacing: -0.02em;
+  }
+
+  .clg-title span {
+    font-family: var(--font-serif, "Instrument Serif", Georgia, serif);
+    font-style: italic;
+    color: #48c8ff;
+  }
+
+  .clg-sub {
+    margin: 0;
+    max-width: 66ch;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: #94a3b8;
+  }
+
+  .clg-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  .clg-filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+  }
+
+  .clg-filter-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .clg-filter-btn {
+    appearance: none;
+    border: none;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: #94a3b8;
+    background: rgba(255, 255, 255, 0.04);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .clg-filter-btn:hover {
+    color: #e2e8f0;
+    box-shadow: inset 0 0 0 1px rgba(72, 200, 255, 0.34);
+  }
+
+  .clg-filter-btn.is-active {
+    color: #e0f2fe;
+    background: rgba(16, 179, 240, 0.2);
+    box-shadow: inset 0 0 5px rgba(72, 200, 255, 0.52);
+  }
+
+  .clg-card[hidden],
+  .clg-group[hidden] {
+    display: none !important;
+  }
+
+  .clg-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .clg-group-title-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .clg-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--clg-accent, #48c8ff);
+    box-shadow: 0 0 10px var(--clg-accent, #48c8ff);
+  }
+
+  .clg-group-title-row h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #f8fafc;
+  }
+
+  .clg-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--clg-accent, #7dd3fc);
+    background: color-mix(in srgb, var(--clg-accent, #48c8ff) 14%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--clg-accent, #48c8ff) 32%, transparent);
+  }
+
+  .clg-count {
+    font-size: 0.74rem;
+    color: #94a3b8;
+    white-space: nowrap;
+  }
+
+  .clg-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .clg-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 16px;
+    border: 1px solid transparent;
+    background: var(--volume-bg-l2);
+    box-shadow: var(--shadow-volume-l2);
+    content-visibility: auto;
+    contain-intrinsic-size: 270px;
+    transition:
+      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .clg-card[data-clg-has-live="1"] {
+    cursor: pointer;
+  }
+
+  .clg-card:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--clg-accent, #48c8ff) 28%, transparent);
+    box-shadow: var(--shadow-volume-l3), 0 0 22px -10px color-mix(in srgb, var(--clg-accent, #48c8ff) 42%, transparent);
+  }
+
+  /* Live inline 16:9 scaled slide preview */
+  .clg-preview-frame {
+    position: relative;
+    width: 100%;
+    height: 214px;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-bottom: 1px solid var(--frame-border-frosted);
+    background-color: var(--bg-stage);
+    background-image:
+      radial-gradient(ellipse 80% 60% at 85% 0%, color-mix(in srgb, var(--clg-accent, #48c8ff) 14%, transparent) 0%, transparent 70%),
+      radial-gradient(rgba(72, 200, 255, 0.13) 1px, transparent 1px);
+    background-size: auto, 18px 18px;
+  }
+
+  .clg-preview-scaler {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 960px;
+    height: 540px;
+    padding: 30px 38px;
+    box-sizing: border-box;
+    transform-origin: top left;
+    transform: scale(0.395);
+    pointer-events: none;
+  }
+
+  .clg-preview-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: #94a3b8;
+  }
+
+  .clg-preview-placeholder span {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.82rem;
+    color: var(--clg-accent, #7dd3fc);
+  }
+
+  .clg-preview-placeholder small {
+    font-size: 0.72rem;
+    color: #64748b;
+  }
+
+  .clg-card-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 9px;
+    padding: 14px 16px 16px;
+  }
+
+  .clg-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .clg-card-top h4 {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #f8fafc;
+    line-height: 1.3;
+  }
+
+  .clg-status {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .clg-status.is-live {
+    color: #6ee7b7;
+    background: rgba(16, 185, 129, 0.14);
+    box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.34);
+  }
+
+  .clg-status.is-planned {
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.14);
+    box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.34);
+  }
+
+  .clg-card p {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: #94a3b8;
+  }
+
+  .clg-reuse-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .clg-reuse-label {
+    font-size: 0.7rem;
+    color: #64748b;
+    margin-right: 2px;
+  }
+
+  .clg-reuse-pill {
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 0.66rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pill-accent, #48c8ff) 36%, transparent);
+  }
+
+  .clg-card-foot {
+    margin-top: auto;
+    padding-top: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .clg-foot-tags {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .clg-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.7rem;
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.08);
+    padding: 2px 7px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+
+  .clg-variant-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: #a7f3d0;
+    background: rgba(16, 185, 129, 0.12);
+    box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.3);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+</style>

@@ -1,0 +1,499 @@
+/* =========================================================
+ * Shared High-Contrast Surface Tokens for Slide Components
+ * Single source of truth for Dark, Light, and Split modes
+ * so every current and future reusable component stays legible.
+ * ========================================================= */
+@import "./slideMotion.css";
+
+:root {
+  --sc-light-ink: #0f172a;
+  --sc-light-muted: #334155;
+  --sc-light-subtle: #475569;
+  --sc-light-border: rgba(15, 23, 42, 0.06);
+  --sc-light-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(242, 246, 252, 0.92) 100%);
+  --sc-light-card-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 1px rgba(15, 23, 42, 0.04),
+    0 8px 20px -6px rgba(15, 23, 42, 0.11);
+
+  /* Accessible semantic inks on light surfaces */
+  --sc-ink-rose: #9f1239;
+  --sc-ink-amber: #b45309;
+  --sc-ink-emerald: #047857;
+  --sc-ink-sky: #0369a1;
+  --sc-ink-violet: #6d28d9;
+}
+
+/* Prevent broken 50/50 dark/white seams behind full-width tables & visual modules */
+.slide-card:is([data-surface-mode="split-dark-light"], [data-surface-mode="split-light-dark"]):has(
+  :is(.aut-slide-wrap, .mkt-slide-wrap, .uxc-slide-wrap, .vid-slide-wrap, .ig-shell, .bng-shell, .cs-shell)
+) {
+  background: var(--bg-stage, #070e1d) !important;
+  color: #f8fafc !important;
+}
+
+.slide-card:is([data-surface-mode="split-dark-light"], [data-surface-mode="split-light-dark"]):has(
+  :is(.aut-slide-wrap, .mkt-slide-wrap, .uxc-slide-wrap, .vid-slide-wrap, .ig-shell, .bng-shell, .cs-shell)
+) :is(.slide-title, .slide-eyebrow, .uxc-sub, .mkt-sub, .aut-sub, .vid-sub) {
+  color: #f8fafc !important;
+}
+
+/* Unified headings & subtitles on light and split-light-dark slides */
+[data-surface-mode="light"] :is(.uxc-head, .uxc-thumb-copy, .mkt-head, .aut-head, .vid-head) .slide-title,
+[data-surface-mode="light"] .uxc-slide-wrap .slide-title,
+[data-surface-mode="split-light-dark"] :is(.uxc-head, .uxc-thumb-copy, .mkt-head, .aut-head, .vid-head) .slide-title {
+  color: var(--sc-light-ink) !important;
+}
+
+[data-surface-mode="light"] :is(.uxc-sub, .mkt-sub, .aut-sub, .vid-sub),
+[data-surface-mode="split-light-dark"] :is(.uxc-sub, .mkt-sub, .aut-sub, .vid-sub) {
+  color: var(--sc-light-muted) !important;
+}
+
+/* Unified split heading clamp so titles never cross the 50/50 seam */
+[data-surface-mode="split-light-dark"] :is(.uxc-head, .mkt-head, .aut-head, .vid-head),
+[data-surface-mode="split-dark-light"] :is(.uxc-head, .mkt-head, .aut-head, .vid-head) {
+  max-width: 47%;
+}
+
+/* Unified dark glass callouts spanning the 50/50 seam */
+[data-surface-mode="split-light-dark"] :is(.uxc-callout, .mkt-callout, .aut-callout, .vid-callout),
+[data-surface-mode="split-dark-light"] :is(.uxc-callout, .mkt-callout, .aut-callout, .vid-callout) {
+  background: rgba(6, 14, 28, 0.94) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.14) !important;
+}
+
+/* =========================================================
+ * Global Surface & Frame Hierarchy Bridge (Source of Truth: /brand-style#surfaces)
+ * Replaces heavy wireframe outlines inside all reusable component infographics
+ * with borderless tonal steps + specular lighting + drop shadows.
+ * ========================================================= */
+
+/* L3 Volume: Primary infographic focus cards & devices */
+:is(.clg-preview-frame, .clg-modal-canvas, .clg-thumb-scaler, .slide-block-slot) :is(
+  .uxc-principle-card,
+  .uxc-wire-card,
+  .mkt-matrix-card,
+  .slide-mini-card,
+  .ig-node-card,
+  .ig-model-panel,
+  .ig-render-frame
+) {
+  background: var(--volume-bg-l3);
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-volume-l3);
+}
+
+/* L2 Volume: Supporting nodes, table rows, storyboard shots, timeline tracks */
+:is(.clg-preview-frame, .clg-modal-canvas, .clg-thumb-scaler, .slide-block-slot) :is(
+  .mkt-rule-row,
+  .aut-node,
+  .aut-retry-row,
+  .vid-shot-card,
+  .vid-track-bar,
+  .ig-model-row,
+  .ig-ratio-card
+) {
+  background: var(--volume-bg-l2);
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-volume-l2);
+}
+
+/* L1 Recessed / Quiet inner wells inside L2/L3 infographic cards */
+:is(.clg-preview-frame, .clg-modal-canvas, .clg-thumb-scaler, .slide-block-slot) :is(
+  .uxc-principle-col,
+  .uxc-wire-item,
+  .ig-node-canvas,
+  .ig-meta-row
+) {
+  background: var(--tone-l1);
+  border-color: var(--frame-border-frosted);
+  box-shadow: var(--shadow-volume-l1);
+}
+
+/* Active model selector row uses global active frosted illuminated glass state */
+:is(.clg-preview-frame, .clg-modal-canvas, .clg-thumb-scaler, .slide-block-slot) .ig-model-row.is-active {
+  background: linear-gradient(96.37deg, var(--field-glow-focus-bg-start) 0%, var(--field-glow-focus-bg-end) 100.46%);
+  backdrop-filter: var(--frame-blur-sm);
+  -webkit-backdrop-filter: var(--frame-blur-sm);
+  border: 1px solid transparent;
+  box-shadow:
+    var(--shadow-ui-drop),
+    inset 0px 0px 10px var(--field-glow-focus-inset),
+    inset 0px 1px 0px rgba(255, 255, 255, 0.22);
+}
+
+/* Light-surface override: keep tonal volume crisp without wireframe borders */
+[data-surface-mode="light"] :is(
+  .uxc-principle-card,
+  .uxc-wire-card,
+  .mkt-matrix-card,
+  .mkt-rule-row,
+  .aut-node,
+  .aut-retry-row,
+  .vid-shot-card,
+  .vid-track-bar,
+  .slide-mini-card,
+  .ig-node-card,
+  .ig-model-panel,
+  .ig-model-row,
+  .ig-ratio-card,
+  .ig-render-frame
+) {
+  background: var(--sc-light-card-bg);
+  border-color: transparent;
+  box-shadow: var(--sc-light-card-shadow);
+}
+
+/* Unified light card base for tables, nodes, shots, and tracks */
+[data-surface-mode="light"] :is(
+  .mkt-matrix-card,
+  .mkt-rule-row,
+  .aut-node,
+  .aut-retry-row,
+  .vid-shot-card,
+  .vid-track-bar
+) {
+  background: var(--sc-light-card-bg);
+  box-shadow: var(--sc-light-card-shadow);
+}
+
+/* Unified Editorial Callout Bar (Replaces generic left-border callout style) */
+:is(.clg-preview-frame, .clg-modal-canvas, .clg-thumb-scaler, .slide-block-slot) :is(
+  .sc-chrome-callout,
+  .uxc-callout,
+  .mkt-callout,
+  .aut-callout,
+  .vid-callout,
+  .slide-venn-copy .slide-callout
+) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  font-size: 0.78rem;
+  line-height: 1.42;
+  color: rgba(226, 232, 240, 0.9);
+  background: var(--tone-l1, rgba(255, 255, 255, 0.04));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+:is(.clg-preview-frame, .clg-modal-canvas, .clg-thumb-scaler, .slide-block-slot) :is(
+  .sc-chrome-callout,
+  .uxc-callout,
+  .mkt-callout,
+  .aut-callout,
+  .vid-callout,
+  .slide-venn-copy .slide-callout
+)::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--pack-accent, #48c8ff);
+  box-shadow: 0 0 8px var(--pack-accent, #48c8ff);
+}
+
+[data-surface-mode="light"] :is(
+  .sc-chrome-callout,
+  .uxc-callout,
+  .mkt-callout,
+  .aut-callout,
+  .vid-callout,
+  .slide-venn-copy .slide-callout
+) {
+  color: #334155;
+  background: rgba(15, 23, 42, 0.045);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+/* Unified smooth transition when toggling Dark / Light preview modes */
+.clg-modal-stage {
+  transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+              max-width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* =========================================================
+ * Classic Grid (2x2 Contact Sheet) & Venn (Positioning)
+ * Preview & Shared Styles for Component Library Gallery
+ * ========================================================= */
+.clg-preview-frame .slide-grid-wrap,
+.clg-modal-canvas .slide-grid-wrap,
+.clg-thumb-scaler .slide-grid-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+}
+
+.clg-preview-frame .slide-head-block .slide-title,
+.clg-modal-canvas .slide-head-block .slide-title,
+.clg-thumb-scaler .slide-head-block .slide-title {
+  margin: 0 0 4px;
+  font-size: clamp(1.5rem, 2.2vw, 2.05rem);
+  line-height: 1.08;
+}
+
+.clg-preview-frame .slide-head-block .slide-body,
+.clg-modal-canvas .slide-head-block .slide-body,
+.clg-thumb-scaler .slide-head-block .slide-body {
+  margin: 0;
+  font-size: 0.86rem;
+  color: rgba(203, 213, 225, 0.88);
+}
+
+.clg-preview-frame .slide-cards-grid,
+.clg-modal-canvas .slide-cards-grid,
+.clg-thumb-scaler .slide-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  flex: 1;
+}
+
+.clg-preview-frame .slide-mini-card,
+.clg-modal-canvas .slide-mini-card,
+.clg-thumb-scaler .slide-mini-card {
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--volume-bg-l3);
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-volume-l3);
+}
+
+.clg-preview-frame .mini-num,
+.clg-modal-canvas .mini-num,
+.clg-thumb-scaler .mini-num {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.34);
+}
+
+.clg-preview-frame .mini-text,
+.clg-modal-canvas .mini-text,
+.clg-thumb-scaler .mini-text {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.44;
+  color: #e2e8f0;
+}
+
+/* Venn Positioning Overlap */
+.clg-preview-frame .slide-venn-wrap,
+.clg-modal-canvas .slide-venn-wrap,
+.clg-thumb-scaler .slide-venn-wrap {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 20px;
+  box-sizing: border-box;
+}
+
+.clg-preview-frame .slide-venn-copy,
+.clg-modal-canvas .slide-venn-copy,
+.clg-thumb-scaler .slide-venn-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.clg-preview-frame .slide-venn-copy .slide-title,
+.clg-modal-canvas .slide-venn-copy .slide-title,
+.clg-thumb-scaler .slide-venn-copy .slide-title {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.2vw, 2.05rem);
+  line-height: 1.08;
+}
+
+.clg-preview-frame .slide-venn-copy .slide-body,
+.clg-modal-canvas .slide-venn-copy .slide-body,
+.clg-thumb-scaler .slide-venn-copy .slide-body {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: rgba(203, 213, 225, 0.88);
+}
+
+.clg-preview-frame .slide-venn-copy .slide-callout,
+.clg-modal-canvas .slide-venn-copy .slide-callout,
+.clg-thumb-scaler .slide-venn-copy .slide-callout {
+  padding: 9px 13px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #fef3c7;
+  background: rgba(245, 158, 11, 0.12);
+  box-shadow: inset 3px 0 0 #f59e0b, inset 0 0 0 1px rgba(245, 158, 11, 0.28);
+}
+
+.clg-preview-frame .venn-stage,
+.clg-modal-canvas .venn-stage,
+.clg-thumb-scaler .venn-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 0.92;
+  max-height: 360px;
+  margin: 0 auto;
+}
+
+/* Venn stage stays centered & never clips in Widget mode */
+[data-view-mode="widget"] .venn-stage {
+  width: 100% !important;
+  max-width: 390px !important;
+  max-height: 350px !important;
+  aspect-ratio: 1 / 0.92 !important;
+  margin: 0 auto !important;
+}
+
+.clg-preview-frame .venn-circle,
+.clg-modal-canvas .venn-circle,
+.clg-thumb-scaler .venn-circle {
+  position: absolute;
+  width: 56%;
+  aspect-ratio: 1;
+  border-radius: 999px;
+  padding: 18px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  background: color-mix(in srgb, var(--pack-accent, #48c8ff) 14%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 12px color-mix(in srgb, var(--pack-accent, #48c8ff) 24%, transparent),
+    0 0 16px -4px color-mix(in srgb, var(--pack-accent, #48c8ff) 36%, transparent);
+}
+
+.clg-preview-frame .venn-circle.is-top,
+.clg-modal-canvas .venn-circle.is-top,
+.clg-thumb-scaler .venn-circle.is-top { top: 0; left: 22%; justify-content: flex-start; padding-top: 40px; }
+
+.clg-preview-frame .venn-circle.is-left,
+.clg-modal-canvas .venn-circle.is-left,
+.clg-thumb-scaler .venn-circle.is-left {
+  bottom: 2%; left: 2%;
+  justify-content: flex-end;
+  padding: 20px 38px 44px 18px;
+  background: color-mix(in srgb, var(--pack-accent, #48c8ff) 10%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 12px color-mix(in srgb, var(--pack-accent, #48c8ff) 20%, transparent),
+    0 0 14px -4px color-mix(in srgb, var(--pack-accent, #48c8ff) 28%, transparent);
+}
+
+.clg-preview-frame .venn-circle.is-right,
+.clg-modal-canvas .venn-circle.is-right,
+.clg-thumb-scaler .venn-circle.is-right {
+  bottom: 2%; right: 2%;
+  justify-content: flex-end;
+  padding: 20px 18px 44px 38px;
+  background: color-mix(in srgb, var(--pack-accent, #48c8ff) 12%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 0 12px color-mix(in srgb, var(--pack-accent, #48c8ff) 22%, transparent),
+    0 0 14px -4px color-mix(in srgb, var(--pack-accent, #48c8ff) 32%, transparent);
+}
+
+.clg-preview-frame .venn-idx,
+.clg-modal-canvas .venn-idx,
+.clg-thumb-scaler .venn-idx {
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #fde68a;
+  letter-spacing: 0.08em;
+}
+
+.clg-preview-frame .venn-label,
+.clg-modal-canvas .venn-label,
+.clg-thumb-scaler .venn-label {
+  margin: 0;
+  font-size: 0.7rem;
+  line-height: 1.28;
+  color: #f1f5f9;
+}
+
+.clg-preview-frame .venn-core,
+.clg-modal-canvas .venn-core,
+.clg-thumb-scaler .venn-core {
+  position: absolute;
+  top: 56%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 6px 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #0f172a;
+  background: #f8fafc;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+
+.clg-preview-frame .venn-core-dot,
+.clg-modal-canvas .venn-core-dot,
+.clg-thumb-scaler .venn-core-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #0284c7;
+}
+
+/* Light mode overrides for Grid & Venn previews */
+[data-surface-mode="light"] .slide-head-block .slide-title,
+[data-surface-mode="light"] .slide-venn-copy .slide-title {
+  color: var(--sc-light-ink);
+}
+
+[data-surface-mode="light"] .slide-head-block .slide-body,
+[data-surface-mode="light"] .slide-venn-copy .slide-body {
+  color: var(--sc-light-muted);
+}
+
+[data-surface-mode="light"] .slide-mini-card {
+  background: var(--sc-light-card-bg);
+  box-shadow: var(--sc-light-card-shadow);
+}
+
+[data-surface-mode="light"] .mini-num {
+  color: var(--sc-ink-sky);
+  background: rgba(2, 132, 199, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(2, 132, 199, 0.3);
+}
+
+[data-surface-mode="light"] .mini-text,
+[data-surface-mode="light"] .venn-label {
+  color: var(--sc-light-ink);
+}
+
+[data-surface-mode="light"] .venn-idx {
+  color: var(--sc-ink-amber);
+}
+
+[data-surface-mode="light"] .slide-venn-copy .slide-callout {
+  color: #78350f;
+  background: rgba(245, 158, 11, 0.1);
+}

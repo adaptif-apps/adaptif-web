@@ -312,6 +312,12 @@ function getPipelineStatusLabel(status?: string): string {
                   </div>
                 </div>
 
+                <button type="button" class="cms-btn lead-recent-filter-btn" id="recent-filter-btn" style="white-space: nowrap;" hidden aria-pressed="false" title="Show only new leads that have not been opened yet">
+                  <span class="lead-unread-dot lead-unread-dot--btn" aria-hidden="true"></span>
+                  <span id="recent-filter-label">Unread</span>
+                </button>
+                <button type="button" class="cms-btn" id="clear-recent-btn" style="white-space: nowrap;" hidden title="Mark all leads as opened">Mark All Read</button>
+
                 <button type="button" class="cms-btn lead-dup-filter-btn" id="duplicates-filter-btn" style="white-space: nowrap;" hidden aria-pressed="false" title="Show only duplicate leads">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:13px;height:13px;">
                     <rect x="9" y="9" width="11" height="11" rx="2" />
@@ -347,6 +353,7 @@ function getPipelineStatusLabel(status?: string): string {
                     <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="size" data-col-view="people" checked /><span>Size</span></label>
                     <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="pipeline" data-col-view="people" checked /><span>Pipeline</span></label>
                     <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="sync" data-col-view="people" checked /><span>Sync</span></label>
+                    <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="first-sync" data-col-view="people" checked /><span>First Synced</span></label>
                   </div>
                   <div class="columns-toggle-list" id="columns-list-companies" hidden>
                     <label class="columns-toggle-item"><input type="checkbox" class="leads-checkbox" data-col-toggle="co-fit" data-col-view="companies" checked /><span>Adaptif Fit</span></label>
@@ -396,7 +403,23 @@ function getPipelineStatusLabel(status?: string): string {
                   <th class="col-check">
                     <input type="checkbox" class="leads-checkbox" id="select-all-people" aria-label="Select all leads" />
                   </th>
-                  <th>Lead</th>
+                  <th>
+                    <div class="col-filter-dropdown" data-col-filter="lead">
+                      <input type="hidden" id="filter-sort-lead" value="default" />
+                      <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="col-filter-label" data-base-label="Lead">Lead</span>
+                        <svg class="outreach-dropdown-chevron col-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+                      <div class="outreach-dropdown-menu col-filter-menu" role="listbox" hidden>
+                        <button type="button" class="outreach-dropdown-option is-selected" data-filter-val="default" data-filter-short="" role="option">Default order (Fit)</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="unopened" data-filter-short="Unread" role="option">Unopened first</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="az" data-filter-short="A-Z" role="option">Name (A to Z)</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="za" data-filter-short="Z-A" role="option">Name (Z to A)</button>
+                      </div>
+                    </div>
+                  </th>
                   <th data-col-key="fit">
                     <div class="col-filter-dropdown" data-col-filter="fit">
                       <input type="hidden" id="filter-min-fit" value="0" />
@@ -498,6 +521,22 @@ function getPipelineStatusLabel(status?: string): string {
                       </div>
                     </div>
                   </th>
+                  <th data-col-key="first-sync">
+                    <div class="col-filter-dropdown" data-col-filter="first-sync">
+                      <input type="hidden" id="filter-sort-first-sync" value="default" />
+                      <button type="button" class="col-filter-trigger" aria-haspopup="listbox" aria-expanded="false">
+                        <span class="col-filter-label" data-base-label="First Synced">First Synced</span>
+                        <svg class="outreach-dropdown-chevron col-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+                      <div class="outreach-dropdown-menu col-filter-menu" role="listbox" hidden>
+                        <button type="button" class="outreach-dropdown-option is-selected" data-filter-val="default" data-filter-short="" role="option">Default order (Fit)</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="newest" data-filter-short="New" role="option">Newest first</button>
+                        <button type="button" class="outreach-dropdown-option" data-filter-val="oldest" data-filter-short="Old" role="option">Oldest first</button>
+                      </div>
+                    </div>
+                  </th>
                   <th class="col-actions">Contact</th>
                 </tr>
               </thead>
@@ -566,6 +605,7 @@ function getPipelineStatusLabel(status?: string): string {
                       data-pipeline-status={lead.outreachStatus || "new"}
                       data-klaviyo-synced={lead.klaviyoSyncedAt ? "1" : "0"}
                       data-clickup-synced={lead.clickupTaskId ? "1" : "0"}
+                      data-created-at={lead.createdAt || ""}
                       data-search={`${lead.name} ${lead.role} ${lead.company} ${lead.domain} ${lead.reasons.join(" ")} ${lead.keywords.join(" ")} ${lead.location}`.toLowerCase()}
                     >
                       <td class="col-check">
@@ -716,6 +756,23 @@ function getPipelineStatusLabel(status?: string): string {
                             hidden={Boolean(lead.klaviyoSyncedAt || lead.clickupTaskId)}
                           ></span>
                         </div>
+                      </td>
+                      <td data-col-key="first-sync">
+                        {(() => {
+                          if (!lead.createdAt) return <span class="lead-first-sync is-empty">-</span>;
+                          const d = new Date(lead.createdAt);
+                          if (Number.isNaN(d.getTime())) return <span class="lead-first-sync is-empty">-</span>;
+                          const shortLabel = d.toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                          });
+                          return (
+                            <span class="lead-first-sync" title={`First synced on ${d.toLocaleString("en-US")}`}>
+                              {shortLabel}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td class="col-actions">
                         <div class="lead-actions-row">

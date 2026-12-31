@@ -3,6 +3,7 @@ import { getClickUpConfig, syncLeadItemToClickUp } from "../../../lib/clickupDb"
 import {
   deleteLeadsByIds,
   getScrapeSettings,
+  markLeadsOpened,
   updateLeadConfirmedInfo,
 } from "../../../lib/leadsDb";
 import { reclassifyLegacyGenericEmails } from "../../../lib/scraper/reclassifyEmails";
@@ -17,6 +18,20 @@ export const POST: APIRoute = async ({ request }) => {
     if (action === "reclassify-emails") {
       const summary = await reclassifyLegacyGenericEmails();
       return new Response(JSON.stringify({ ok: true, ...summary }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "mark-opened") {
+      const markAll = body?.all === true;
+      const rawIds = Array.isArray(body?.leadIds)
+        ? body.leadIds
+        : body?.leadId
+        ? [body.leadId]
+        : [];
+      const result = await markLeadsOpened(markAll ? "all" : rawIds);
+      return new Response(JSON.stringify({ ok: true, ...result }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });

@@ -72,6 +72,15 @@ Used for secondary/item header actions and utility controls across both public a
 | --- | --- |
 | `.container` | Centered max-width container (`--container-max`) with responsive horizontal padding |
 | `.glass-panel` | Frosted dark glass surface (`--glass-bg-card`, `--glass-blur-md`, `--border-hairline`, `--shadow-bevel-card`) |
+| `.adaptif-bg-global` | Global Dark/Light page background class (`--bg-global`, `light-dark(#e9eff7, #010307)`) |
+| `.adaptif-bg-stage` | Distinct recessed stage background class (`--bg-stage`, `light-dark(#dfe7f2, #070e1d)`) for nested demos and showcase stages |
+| `.adaptif-bg-dots` | Subtle 18px dot-grid showcase backdrop for widget slides and UI displays (Dark and Light) |
+| `.adaptif-active-glow` | Global active/selected frosted illuminated glass state matching focused search/text fields |
+| `.adaptif-frame` | Base surface transition wrapper for the Surface & Frame Hierarchy system (`/brand-style#surfaces`) |
+| `.adaptif-level-0` .. `.adaptif-level-4` | Tonal elevation steps (`--tone-l0` Canvas, `--tone-l1` Recessed, `--tone-l2` Surface, `--tone-l3` Elevated, `--tone-l4` Floating) |
+| `.adaptif-frame--frosted` | Translucent frosted glass finish that visually recedes (sidebars, toolbars, support containers) |
+| `.adaptif-frame--volume` | Beveled tactile surface finish with specular highlight and drop shadow that visually advances (primary cards, active controls, modals) |
+| `.adaptif-frame--interactive` | Subtle hover lift (`translateY(-1px)`) and border accent shift for clickable framed containers |
 | `.gi-flat-layout` / `.gi-section-band` | Canonical Preferences flat 2-column split-section layout with `1px` hairline dividers |
 | `.gi-section-aside` / `.gi-section-main` / `.gi-section-heading` | Left metadata rail (Roboto heading + description) and right control/content column |
 | `.adaptif-upsell-banner` | Cross-sell / upsell banner card (`.adaptif-upsell-banner--compact` for mid-article/preview) |

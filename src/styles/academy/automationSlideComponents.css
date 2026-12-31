@@ -1,0 +1,175 @@
+/* =========================================================
+ * Automations — Reusable Visual Slide Components
+ * Supports dark, light, split-light-dark, and split-dark-light
+ * ========================================================= */
+
+.aut-slide-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 14px;
+  box-sizing: border-box;
+}
+
+.aut-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aut-head .slide-title {
+  margin: 0 !important;
+  font-size: clamp(1.5rem, 2.2vw, 2.05rem) !important;
+  line-height: 1.08 !important;
+}
+
+.aut-sub {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.38;
+  color: rgba(203, 213, 225, 0.88);
+}
+
+.aut-flow-track {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.aut-node {
+  flex: 1;
+  min-width: 0;
+  padding: 16px 14px;
+  border-radius: 14px;
+  background: rgba(6, 16, 18, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.aut-node-num {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.36);
+}
+
+.aut-node strong {
+  font-size: 0.9rem;
+  color: #f8fafc;
+}
+
+.aut-node p {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.42;
+  color: #cbd5e1;
+}
+
+.aut-arrow {
+  display: inline-flex;
+  align-items: center;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--pack-accent, #48c8ff);
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--pack-accent, #48c8ff) 55%, transparent));
+  animation: autBeamPulse 2.1s ease-in-out infinite;
+}
+
+@keyframes autBeamPulse {
+  0%, 100% { opacity: 0.62; transform: translateX(0); }
+  50% { opacity: 1; transform: translateX(2px); }
+}
+
+.aut-retry-table {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aut-retry-row {
+  display: grid;
+  grid-template-columns: 98px 1fr 1.6fr;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: rgba(6, 16, 18, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.aut-sev-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.aut-sev-pill--retry { color: #fde68a; background: rgba(245, 158, 11, 0.18); box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.42); }
+.aut-sev-pill--pause { color: #fda4af; background: rgba(244, 63, 94, 0.18); box-shadow: inset 0 0 0 1px rgba(244, 63, 94, 0.42); }
+.aut-sev-pill--fallback { color: #7dd3fc; background: rgba(56, 189, 248, 0.18); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42); }
+.aut-sev-pill--ok { color: #6ee7b7; background: rgba(16, 185, 129, 0.18); box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.42); }
+
+.aut-retry-row strong {
+  font-size: 0.82rem;
+  color: #f8fafc;
+}
+
+.aut-retry-row > span:last-child {
+  font-size: 0.78rem;
+  color: #cbd5e1;
+  line-height: 1.38;
+}
+
+.aut-callout {
+  margin-top: auto;
+  padding: 8px 13px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  line-height: 1.38;
+  color: #d1fae5;
+  background: rgba(16, 185, 129, 0.12);
+  box-shadow: inset 3px 0 0 #34d399, inset 0 0 0 1px rgba(52, 211, 153, 0.28);
+}
+
+/* Light & Split surface overrides (shared base lives in slideComponentSurface.css) */
+[data-surface-mode="split-light-dark"] .aut-callout,
+[data-surface-mode="split-dark-light"] .aut-callout {
+  color: #d1fae5 !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 3px 0 0 #34d399, inset 0 0 0 1px rgba(52, 211, 153, 0.28) !important;
+}
+
+[data-surface-mode="light"] .aut-callout {
+  color: #064e3b;
+  background: rgba(16, 185, 129, 0.08);
+  box-shadow: inset 3px 0 0 #059669, inset 0 0 0 1px rgba(5, 150, 105, 0.24);
+}
+
+[data-surface-mode="light"] .aut-node strong,
+[data-surface-mode="light"] .aut-retry-row strong {
+  color: var(--sc-light-ink, #0f172a);
+}
+
+[data-surface-mode="light"] .aut-node p,
+[data-surface-mode="light"] .aut-retry-row > span:last-child {
+  color: var(--sc-light-muted, #334155);
+}
+
+[data-surface-mode="light"] .aut-sev-pill--retry { color: var(--sc-ink-amber, #b45309); background: rgba(245, 158, 11, 0.16); box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.38); }
+[data-surface-mode="light"] .aut-sev-pill--pause { color: #be123c; background: rgba(244, 63, 94, 0.14); box-shadow: inset 0 0 0 1px rgba(225, 29, 72, 0.35); }
+[data-surface-mode="light"] .aut-sev-pill--fallback { color: var(--sc-ink-sky, #0369a1); background: rgba(14, 165, 233, 0.14); box-shadow: inset 0 0 0 1px rgba(2, 132, 199, 0.35); }
+[data-surface-mode="light"] .aut-sev-pill--ok { color: var(--sc-ink-emerald, #047857); background: rgba(16, 185, 129, 0.15); box-shadow: inset 0 0 0 1px rgba(5, 150, 105, 0.36); }

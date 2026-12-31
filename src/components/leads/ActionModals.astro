@@ -79,21 +79,102 @@ const { klaviyoConfig, clickupConfig, clickupLists, leadLists } = Astro.props;
             </div>
           </div>
           <div class="leads-filter-group">
-            <label for="scrape-query-input" class="leads-filter-label">Target Niche or Keywords</label>
-            <input
+            <div class="scrape-label-row">
+              <label for="scrape-query-input" class="leads-filter-label">Target Niche or Keywords</label>
+              <button
+                type="button"
+                class="cms-btn scrape-ai-btn"
+                id="enhance-scrape-keywords-btn"
+                style="white-space: nowrap;"
+                title="Expand your keywords with AI for better recall"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+                </svg>
+                <span class="scrape-ai-btn-label">Enhance with AI</span>
+              </button>
+            </div>
+            <textarea
               id="scrape-query-input"
-              type="text"
-              class="adaptif-input"
+              rows="2"
+              class="adaptif-input scrape-query-textarea"
               placeholder="e.g. Series A SaaS, Brand Designer, Shopify Plus..."
-            />
+            ></textarea>
+            <span class="scrape-ai-hint" id="scrape-ai-hint" hidden></span>
+          </div>
+          <div class="scrape-eta-row" id="scrape-eta-row">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <polyline points="12 7 12 12 15.5 14" />
+            </svg>
+            <span id="scrape-eta-text">Estimated ~10 to 20s for up to 8 leads (4 in parallel)</span>
+          </div>
+          <div class="scrape-progress-panel" id="scrape-progress-panel" hidden>
+            <div class="scrape-progress-head">
+              <span class="scrape-progress-stage" id="scrape-progress-stage">Preparing discovery...</span>
+              <span class="scrape-progress-timer" id="scrape-progress-timer">0:00</span>
+            </div>
+            <div class="scrape-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="scrape-progress-bar">
+              <div class="scrape-progress-fill is-indeterminate" id="scrape-progress-fill"></div>
+            </div>
+            <div class="scrape-progress-meta" id="scrape-progress-meta">Scanning sources and checking MX records in parallel.</div>
           </div>
         </div>
         <div class="adaptif-modal-foot">
           <span class="settings-saved-note" id="scrape-run-status" hidden></span>
-          <button type="button" class="cms-btn" data-close-modal="scrape-modal-backdrop">Cancel</button>
-          <button type="button" class="adaptif-btn adaptif-btn--sm" id="start-scrape-run-btn">Start Discovery</button>
+          <button type="button" class="cms-btn" id="minimize-scrape-run-btn" style="white-space: nowrap;" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width: 14px; height: 14px;">
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>Minimize</span>
+          </button>
+          <button type="button" class="cms-btn" data-close-modal="scrape-modal-backdrop" id="cancel-scrape-run-btn" style="white-space: nowrap;">Cancel</button>
+          <button type="button" class="adaptif-btn adaptif-btn--sm" id="start-scrape-run-btn" style="white-space: nowrap;">Start Discovery</button>
         </div>
       </div>
+    </div>
+
+    <!-- Minimized 100vw Top Scrape Progress Bar -->
+    <div class="scrape-top-bar" id="scrape-top-bar" role="status" aria-live="polite" hidden>
+      <div class="scrape-top-bar-inner" id="scrape-top-bar-expand-area">
+        <span class="scrape-top-bar-dot" aria-hidden="true"></span>
+        <span class="scrape-top-bar-stage" id="scrape-top-bar-stage">Starting discovery...</span>
+        <span class="scrape-top-bar-sep" aria-hidden="true">·</span>
+        <span class="scrape-top-bar-meta" id="scrape-top-bar-meta">Scanning sources in parallel</span>
+        <span class="scrape-top-bar-timer" id="scrape-top-bar-timer">0:00</span>
+      </div>
+      <div class="scrape-top-bar-actions">
+        <button type="button" class="cms-btn scrape-top-bar-btn" id="scrape-top-bar-cancel-btn" style="white-space: nowrap;">Cancel</button>
+        <button type="button" class="cms-btn scrape-top-bar-btn" id="scrape-top-bar-expand-btn" style="white-space: nowrap;">Expand</button>
+        <button type="button" class="cms-btn cms-btn-circle icon-mini-btn scrape-top-bar-close" id="scrape-top-bar-close-btn" aria-label="Close progress bar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="scrape-top-bar-track" aria-hidden="true">
+        <div class="scrape-top-bar-fill is-indeterminate" id="scrape-top-bar-fill"></div>
+      </div>
+    </div>
+
+    <!-- Scrape Completion Notification Toast -->
+    <div class="scrape-result-toast" id="scrape-result-toast" role="status" aria-live="polite" hidden>
+      <div class="scrape-result-toast-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z" />
+        </svg>
+      </div>
+      <div class="scrape-result-toast-body">
+        <div class="scrape-result-toast-title" id="scrape-result-toast-title">Scrape completed</div>
+        <div class="scrape-result-toast-rec" id="scrape-result-toast-rec"></div>
+      </div>
+      <button type="button" class="cms-btn cms-btn-circle icon-mini-btn scrape-result-toast-close" id="scrape-result-toast-close" aria-label="Close notification">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
     </div>
 
     <!-- Klaviyo Target List Picker Modal -->

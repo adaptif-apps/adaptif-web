@@ -294,14 +294,9 @@
     align-items: center;
     gap: 0.5rem;
     flex: 1 1 560px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    row-gap: 0.45rem;
     min-width: 0;
-  }
-
-  @media (max-width: 1180px) {
-    .leads-toolbar-left {
-      flex-wrap: wrap;
-    }
   }
 
   /* Smoothly collapse non-essential filter dropdowns in Duplicates mode while keeping search bar width locked */
@@ -326,7 +321,10 @@
 
   .leads-toolbar.is-duplicates-mode #smart-list-dropdown,
   .leads-toolbar.is-duplicates-mode #smart-reach-dropdown,
-  .leads-toolbar.is-duplicates-mode #smart-size-dropdown {
+  .leads-toolbar.is-duplicates-mode #smart-size-dropdown,
+  .leads-toolbar.is-recent-mode #smart-list-dropdown,
+  .leads-toolbar.is-recent-mode #smart-reach-dropdown,
+  .leads-toolbar.is-recent-mode #smart-size-dropdown {
     max-width: 0;
     opacity: 0;
     transform: translateX(-8px) scale(0.95);
@@ -673,7 +671,8 @@
   #people-table-wrap .leads-table th.col-check { width: 42px; }
   #people-table-wrap .leads-table th[data-col-key="size"] { width: 54px; }
   #people-table-wrap .leads-table th[data-col-key="pipeline"] { width: 104px; }
-  #people-table-wrap .leads-table th[data-col-key="sync"] { width: 112px; }
+  #people-table-wrap .leads-table th[data-col-key="sync"] { width: 84px; }
+  #people-table-wrap .leads-table th[data-col-key="first-sync"] { width: 158px; }
   #people-table-wrap .leads-table th.col-actions { width: 122px; }
 
   #people-tbody .leads-row {
@@ -835,6 +834,50 @@
   .leads-table th:last-child,
   .leads-table td:last-child {
     padding-right: 1.15rem;
+  }
+
+  /* Glowing cyan unread dot to the left of unopened lead names */
+  .lead-unread-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    background: var(--color-brand-cyan);
+    box-shadow: 0 0 8px rgba(72, 200, 255, 0.85), 0 0 2px rgba(72, 200, 255, 1);
+    transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .lead-unread-dot--btn {
+    width: 6px;
+    height: 6px;
+  }
+
+  .leads-row[data-unread="1"] .lead-name-btn {
+    color: var(--color-text-white);
+  }
+
+  .lead-first-sync {
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+  }
+
+  .lead-first-sync.is-empty {
+    opacity: 0.45;
+  }
+
+  .lead-recent-filter-btn.is-active {
+    background: linear-gradient(
+      96.37deg,
+      var(--field-glow-focus-bg-start) 0%,
+      var(--field-glow-focus-bg-end) 100.46%
+    );
+    box-shadow:
+      0px 4px 6px rgba(0, 0, 0, 0.2),
+      inset 0px 0px 6px var(--field-glow-focus-inset);
+    color: var(--field-glow-cyan);
   }
 
   /* Duplicate lead pill badge & active filter pill */

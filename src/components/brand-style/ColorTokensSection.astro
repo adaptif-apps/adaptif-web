@@ -1,0 +1,34 @@
+---
+// Extracted Color Palette & Surface Tokens section for Adaptif Brand Style
+interface ColorToken {
+  name: string;
+  token: string;
+  hex: string;
+  role: string;
+}
+
+interface Props {
+  colorTokens: ColorToken[];
+}
+
+const { colorTokens } = Astro.props;
+---
+
+<section class="bs-section" data-bs-screen="colors" hidden>
+  <div class="bs-section-head">
+    <span class="adaptif-eyebrow">02 · Colors</span>
+    <h2>Palette &amp; Surface Tokens</h2>
+  </div>
+  <div class="bs-color-list">
+    {colorTokens.map((c) => (
+      <button type="button" class="bs-color-row" data-copy-hex={c.hex}>
+        <span class="bs-color-swatch" style={`background:${c.hex};`}></span>
+        <span class="bs-color-info">
+          <strong>{c.name}</strong>
+          <span class="bs-color-role">{c.role}</span>
+        </span>
+        <code>{c.hex}</code>
+      </button>
+    ))}
+  </div>
+</section>
